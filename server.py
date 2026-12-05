@@ -28,6 +28,7 @@ USERNAME = "admin"
 ROOT = Path(__file__).resolve().parent / "shared"
 UI_FILE = Path(__file__).resolve().parent / "ui.html"
 HOSTING_UI_FILE = Path(__file__).resolve().parent / "hosting.html"
+DEV_UI_FILE = Path(__file__).resolve().parent / "dev.html"
 LANDING_UI_FILE = Path(__file__).resolve().parent / "landing.html"
 MAIN_NAVIGATION_FILE = Path(__file__).resolve().parent / "main_navigation.html"
 MAX_UPLOAD = 512 * 1024 * 1024
@@ -223,6 +224,10 @@ class FileHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self._proxy_hosted_route(): return
         route = urlsplit(self.path)
+        if route.path == "/ws/dev":
+            import dev_terminal
+            dev_terminal.websocket(self)
+            return
         # Keep the previous authenticated Agentic Chat query URL working while
         # the bare root becomes the static public landing page.
         if route.path == "/" and query_value(route.query, "view") == "agentic":
@@ -238,12 +243,18 @@ class FileHandler(BaseHTTPRequestHandler):
         if not self.authenticate():
             return
         q = route.query
-        if (route.path in ("/admin", "/admin/login", "/agentic", "/host", "/host/new", "/host/existing")
+        if (route.path in ("/admin", "/admin/login", "/agentic", "/host", "/host/new", "/host/existing", "/dev")
                 or re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path)):
-            page_file = HOSTING_UI_FILE if (route.path in ("/host", "/host/new", "/host/existing") or re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path)) else UI_FILE
+            page_file = HOSTING_UI_FILE if (route.path in ("/host", "/host/new", "/host/existing") or re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path)) else DEV_UI_FILE if route.path == "/dev" else UI_FILE
             self.serve_html_page(page_file, inject_navigation=True, admin=True)
         elif route.path == "/api/capabilities":
-            self.json_reply(200, {"management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True})
+            self.json_reply(200, {"devTerminal": True, "management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True})
+        elif route.path == "/api/dev/status":
+            import dev_terminal
+            dev_terminal.api_status(self)
+        elif route.path == "/api/dev/sessions":
+            import dev_terminal
+            dev_terminal.api_sessions(self)
         elif route.path == "/api/hosting/status":
             try:
                 import hosting
@@ -350,6 +361,8 @@ class FileHandler(BaseHTTPRequestHandler):
             except ValueError:
                 limit = 300
             self.json_reply(200, server_logs.logs(limit))
+        elif route.path.startswith("/assets/xterm/"):
+            self.serve_xterm_asset(route.path)
         elif route.path.startswith("/assets/pdfjs/"):
             self.serve_pdfjs_asset(route.path)
         elif route.path == "/ws/chat":
@@ -368,6 +381,27 @@ class FileHandler(BaseHTTPRequestHandler):
             self.zip_directory(query_value(q, "path"))
         else:
             self.reply(404, b"Not found")
+
+    def serve_xterm_asset(self, route_path):
+        """Serve only pinned terminal emulator files from the admin asset bundle."""
+        names = {"xterm.js": "text/javascript; charset=utf-8",
+                 "xterm.css": "text/css; charset=utf-8",
+                 "addon-fit.js": "text/javascript; charset=utf-8"}
+        name = route_path.removeprefix("/assets/xterm/")
+        if name not in names:
+            self.reply(404, b"Not found")
+            return
+        base = Path(__file__).resolve().parent / "assets" / "xterm"
+        target = base / name
+        try:
+            if target.is_symlink() or not target.resolve(strict=True).is_relative_to(base.resolve()):
+                self.reply(404, b"Not found")
+                return
+            body = target.read_bytes()
+        except (OSError, ValueError):
+            self.reply(404, b"Not found")
+            return
+        self.reply(200, body, names[name], (("Cache-Control", "private, max-age=604800"),))
 
     def serve_pdfjs_asset(self, route_path):
         """Serve only the pinned PDF.js runtime assets, never arbitrary local files."""
@@ -661,6 +695,14 @@ class FileHandler(BaseHTTPRequestHandler):
 
     def do_DELETE(self):
         if self._proxy_hosted_route(): return
+        if not self.authenticate():
+            return
+        route = urlsplit(self.path)
+        match = re.fullmatch(r"/api/dev/sessions/([A-Za-z0-9_-]{32,64})", route.path)
+        if match:
+            import dev_terminal
+            dev_terminal.close_session(self, match.group(1))
+            return
         self.reply(405, b"Method not allowed")
 
     def do_POST(self):
@@ -671,6 +713,14 @@ class FileHandler(BaseHTTPRequestHandler):
         data = self.read_json(12 * 1024 * 1024 if route.path == "/api/agent/ask" else 65536)
         if data is None:
             self.json_reply(400, {"error": "Invalid JSON request"})
+            return
+        if route.path == "/api/dev/sessions":
+            import dev_terminal
+            dev_terminal.create_session(self, data)
+            return
+        if route.path == "/api/dev/tickets":
+            import dev_terminal
+            dev_terminal.issue_ticket(self, data)
             return
         if route.path == "/api/hosting/apps":
             try:
@@ -1079,6 +1129,7 @@ class FileHandler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         # Log route only: query strings may contain filenames or search terms.
         route = urlsplit(getattr(self, "path", "")).path[:160]
+        route = re.sub(r"^/api/dev/sessions/[A-Za-z0-9_-]{32,64}$", "/api/dev/sessions/[session]", route)
         if route != "/api/logs":
             try: body_bytes = int(self.headers.get("Content-Length", "0"))
             except (ValueError, AttributeError): body_bytes = 0
@@ -1119,6 +1170,12 @@ def main():
         raise SystemExit(f"Could not bind server: {exc}")
     server.password = password
     try:
+        # Keep the in-process terminal gateway available with the supervised
+        # server. Import failure must not prevent ordinary file hosting.
+        import dev_terminal  # noqa: F401
+    except Exception as exc:
+        print(f"[WARN] Dev terminal gateway unavailable: {type(exc).__name__}", flush=True)
+    try:
         import hosting
         recovered=hosting.recover_applications()
         if recovered:print(f"Recovered {len(recovered)} previously active hosted application(s).",flush=True)
@@ -1134,6 +1191,10 @@ def main():
     except KeyboardInterrupt:
         print("\nStopping server.")
     finally:
+        import sys
+        terminal = sys.modules.get("dev_terminal")
+        if terminal is not None:
+            terminal.shutdown()
         server.server_close()
 
 

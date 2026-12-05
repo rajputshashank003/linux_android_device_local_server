@@ -17,6 +17,8 @@ _ALLOWED = {
     'result_count', 'provider', 'model', 'selected_count', 'query_chars',
     'task', 'source_count', 'error_type', 'outcome', 'action', 'http_status',
     'message_count', 'online_count', 'file_count', 'item_count', 'bytes',
+    'session_ref', 'connection_state', 'disconnect_reason', 'reconnect_attempt',
+    'auth_result', 'close_code',
 }
 _SENSITIVE = re.compile(r'(?i)(?:sk-or-v1-[a-z0-9_-]{12,}|sk-[a-z0-9_-]{20,}|eyJ[a-z0-9_-]{40,}|bearer\s+[a-z0-9._~+/=-]{12,})')
 _QUERY = re.compile(r"(?P<url>\b/(?:[^\s?\"']*))\?[^\s\"']*")
