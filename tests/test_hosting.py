@@ -103,7 +103,9 @@ class HostingUnitTests(unittest.TestCase):
         app_db.init()
         host_arch=__import__('os').uname().machine.lower()
         node_arch={'aarch64':'arm64','arm64':'arm64','x86_64':'x64','amd64':'x64','armv7l':'arm'}[host_arch]
-        with patch.object(hosting,'node_toolchain',return_value={'available':True,'node':'/termux/bin/node','npm':'/termux/bin/npm','version':'v22.0.0','architecture':node_arch}), \
+        with patch.dict(os.environ, {'MYFOREVER_ADMIN_ORIGIN':'https://files.example.test',
+                                     'MYFOREVER_HOSTED_APPS_ORIGIN':'https://apps.example.test'}), \
+             patch.object(hosting,'node_toolchain',return_value={'available':True,'node':'/termux/bin/node','npm':'/termux/bin/npm','version':'v22.0.0','architecture':node_arch}), \
              patch.object(hosting,'_check_port_available'), patch.object(hosting.threading,'Thread') as thread:
             result=hosting.create_node_source({'name':'sum-server','owner':'rajputshashank003','repository':'sum-server','branch':'main','containerPort':8080,'public':True})
         self.assertEqual(result['deploymentType'],'node-source')
@@ -241,6 +243,9 @@ class HostingUnitTests(unittest.TestCase):
                 if row and row['status']=='failed':raise AssertionError(row['error'])
                 time.sleep(.1)
             raise AssertionError(f'{app_id} did not become ready')
+        origin_patch=patch.dict(os.environ, {'MYFOREVER_ADMIN_ORIGIN':'https://files.example.test',
+                                             'MYFOREVER_HOSTED_APPS_ORIGIN':'https://apps.example.test'})
+        origin_patch.start();self.addCleanup(origin_patch.stop)
         proxy=ThreadingHTTPServer(('127.0.0.1',0),FileHandler);proxy.password='hosting-test-password'
         proxy_thread=threading.Thread(target=proxy.serve_forever,daemon=True);proxy_thread.start()
         self.addCleanup(proxy.shutdown);self.addCleanup(proxy.server_close);self.addCleanup(proxy_thread.join,2)
@@ -248,7 +253,8 @@ class HostingUnitTests(unittest.TestCase):
             row=app_db.get_hosted_app(app_id,hosting.OWNER)
             with urlopen(f"http://127.0.0.1:{row['host_port']}/",timeout=2) as response:
                 direct=json.loads(response.read())
-            with urlopen(f"http://127.0.0.1:{proxy.server_port}/hosted/{app_id}/",timeout=2) as response:
+            request=Request(f"http://127.0.0.1:{proxy.server_port}/hosted/{app_id}/",headers={'Host':'apps.example.test'})
+            with urlopen(request,timeout=2) as response:
                 routed=json.loads(response.read())
             expected={'id':app_id,'port':str(row['host_port'])}
             self.assertEqual(direct,expected);self.assertEqual(routed,expected)
@@ -357,9 +363,64 @@ class HostedProxyTests(unittest.TestCase):
         self.child.terminate();self.child.wait(timeout=3)
         self.state_patch.stop();self.db_patch.stop();self.temp.cleanup()
 
-    def test_explicit_public_route_proxies_to_only_registered_loopback_target_without_basic_auth(self):
-        with urlopen(self.base+f'/hosted/{self.app_id}/hello',timeout=3) as response:
-            self.assertEqual(response.status,200);self.assertEqual(response.read(),self.body)
+    def test_public_deployment_creation_fails_before_side_effects_without_isolated_origin(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('MYFOREVER_ADMIN_ORIGIN', None)
+            os.environ.pop('MYFOREVER_HOSTED_APPS_ORIGIN', None)
+            with self.assertRaisesRegex(ValueError, 'distinct HTTPS origins'):
+                hosting.create_application({'name':'test','image':'nginx:alpine','public':True})
+            with self.assertRaisesRegex(ValueError, 'distinct HTTPS origins'):
+                hosting.create_node_source({'name':'test','owner':'owner','repository':'repo','public':True})
+
+    def test_public_application_origin_must_be_distinct_https_hostname(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('MYFOREVER_ADMIN_ORIGIN', None)
+            os.environ.pop('MYFOREVER_HOSTED_APPS_ORIGIN', None)
+            self.assertIsNone(hosting.public_app_origins())
+            with self.assertRaisesRegex(ValueError, 'distinct HTTPS origins'):
+                hosting.require_public_app_origin()
+        with patch.dict(os.environ, {'MYFOREVER_ADMIN_ORIGIN':'https://files.example.test',
+                                     'MYFOREVER_HOSTED_APPS_ORIGIN':'http://apps.example.test'}):
+            self.assertIsNone(hosting.public_app_origins())
+        with patch.dict(os.environ, {'MYFOREVER_ADMIN_ORIGIN':'https://files.example.test',
+                                     'MYFOREVER_HOSTED_APPS_ORIGIN':'https://files.example.test'}):
+            self.assertIsNone(hosting.public_app_origins())
+
+    def test_public_route_fails_closed_on_admin_origin_without_app_origin(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('MYFOREVER_ADMIN_ORIGIN', None)
+            os.environ.pop('MYFOREVER_HOSTED_APPS_ORIGIN', None)
+            with self.assertRaises(HTTPError) as error:
+                urlopen(self.base+f'/hosted/{self.app_id}/hello',timeout=3)
+            self.assertEqual(error.exception.code,401)
+
+    def test_legacy_public_record_is_not_advertised_without_separate_origin(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('MYFOREVER_ADMIN_ORIGIN', None)
+            os.environ.pop('MYFOREVER_HOSTED_APPS_ORIGIN', None)
+            with patch.object(hosting,'_alive_status',return_value=True), \
+                 patch.object(hosting,'_deployment_runtime_details',return_value={}):
+                value=hosting.public_app(app_db.get_hosted_app(self.app_id,hosting.OWNER))
+        self.assertFalse(value['public'])
+        self.assertIsNone(value['publicUrl'])
+        self.assertFalse(value['publicationConfigured'])
+        self.assertIn('separate HTTPS origin',value['publicationNotice'])
+
+    def test_public_route_redirects_to_separate_origin_and_is_served_there(self):
+        class NoRedirect(__import__('urllib.request').request.HTTPRedirectHandler):
+            def redirect_request(self,*args,**kwargs):return None
+        opener=__import__('urllib.request').request.build_opener(NoRedirect)
+        with patch.dict(os.environ, {'MYFOREVER_ADMIN_ORIGIN':'https://files.example.test',
+                                     'MYFOREVER_HOSTED_APPS_ORIGIN':'https://apps.example.test'}):
+            request=Request(self.base+f'/hosted/{self.app_id}/hello',headers={'Host':'files.example.test'})
+            with self.assertRaises(HTTPError) as redirected:
+                opener.open(request,timeout=3)
+            self.assertEqual(redirected.exception.code,308)
+            self.assertEqual(redirected.exception.headers.get('Location'),
+                             f'https://apps.example.test/hosted/{self.app_id}/hello')
+            request=Request(self.base+f'/hosted/{self.app_id}/hello',headers={'Host':'apps.example.test'})
+            with urlopen(request,timeout=3) as response:
+                self.assertEqual(response.status,200);self.assertEqual(response.read(),self.body)
 
     def test_private_app_route_requires_existing_authentication(self):
         app_db.update_hosted_app(self.app_id,hosting.OWNER,public=False)

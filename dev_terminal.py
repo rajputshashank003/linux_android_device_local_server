@@ -1,0 +1,445 @@
+"""Authenticated, bounded PTY sessions for MyForever's private Dev page."""
+import base64, errno, fcntl, hashlib, hmac, json, os, pty, re, select
+import secrets, signal, socket, struct, termios, threading, time, urllib.parse
+from collections import deque
+import server_logs
+
+MAX_SESSIONS=3
+MAX_BUFFER=192*1024
+MAX_FRAME=16*1024
+MAX_INPUT=8*1024
+TICKET_TTL=45
+AUTH_LEASE=360
+CONTROLLER_LEASE=45
+DETACHED_IDLE=3600
+ID_RE=re.compile(r"^[A-Za-z0-9_-]{32,64}$")
+GUID="258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+
+def same_origin(handler):
+    raw=handler.headers.get("Origin",""); host=handler.headers.get("Host","")
+    try:
+        parsed=urllib.parse.urlsplit(raw)
+        if (parsed.scheme not in ("http","https") or not parsed.netloc or parsed.netloc.lower()!=host.lower()
+            or parsed.path or parsed.query or parsed.fragment or parsed.username or parsed.password): return None
+        if handler.headers.get("Sec-Fetch-Site","same-origin").lower() not in ("same-origin","none"): return None
+        return parsed.scheme.lower()+"://"+parsed.netloc.lower()
+    except ValueError: return None
+
+def termux_shell():
+    prefix=os.environ.get("PREFIX","")
+    if not prefix:return None
+    shell=os.environ.get("SHELL") or os.path.join(prefix,"bin","bash")
+    try:
+        shell=os.path.realpath(shell); bindir=os.path.realpath(os.path.join(prefix,"bin"))
+        if os.path.commonpath((shell,bindir))!=bindir or os.path.basename(shell) not in ("bash","zsh"):return None
+        return shell if os.path.isfile(shell) and os.access(shell,os.X_OK) else None
+    except (OSError,ValueError):return None
+
+def available_memory_bytes():
+    try:
+        with open("/proc/meminfo", encoding="ascii") as stream:
+            for line in stream:
+                if line.startswith("MemAvailable:"):
+                    return int(line.split()[1]) * 1024
+    except (OSError, ValueError, IndexError):
+        return None
+    return None
+
+def proc_cwd(pid):
+    try:return os.readlink("/proc/"+str(int(pid))+"/cwd")[:512]
+    except (OSError,ValueError):return "Unavailable"
+
+def session_processes(sid, active_only=False):
+    found=[]
+    try:names=os.listdir("/proc")
+    except OSError:return found
+    for name in names:
+        if not name.isdigit():continue
+        try:
+            with open("/proc/"+name+"/stat",encoding="ascii") as f: stat=f.read()
+            fields=stat[stat.rfind(")")+2:].split()
+            if int(fields[3])==sid and (not active_only or fields[0]!="Z"):found.append(int(name))
+        except (OSError,ValueError,IndexError):pass
+    return found
+
+class ControllerBusy(RuntimeError):
+    """An existing browser still holds the terminal control lease."""
+
+class TicketStore:
+    """Short-lived, single-use WebSocket tickets; retain only token hashes."""
+    def __init__(self):self.lock=threading.RLock();self.items={};self.issued=deque()
+    def issue(self,owner,sid,purpose,origin):
+        if purpose not in ("connect","reauth") or not ID_RE.fullmatch(sid or ""):raise ValueError
+        now=time.monotonic()
+        with self.lock:
+            while self.issued and now-self.issued[0]>60:self.issued.popleft()
+            if len(self.issued)>=30:raise RuntimeError("Too many terminal authorization requests; wait and retry")
+            self.issued.append(now)
+            if len(self.items)>512:self.items={k:v for k,v in self.items.items() if v[4]>now}
+            token=secrets.token_urlsafe(32)
+            self.items[hashlib.sha256(token.encode()).digest()]=(owner,sid,purpose,origin,now+TICKET_TTL)
+            return token
+    def consume(self,token,origin,sid=None,purpose=None):
+        if not isinstance(token,str) or not 40<=len(token)<=128:return None
+        key=hashlib.sha256(token.encode("ascii","ignore")).digest()
+        with self.lock:
+            item=self.items.get(key)
+            if not item or item[4]<time.monotonic() or not hmac.compare_digest(item[3],origin or ""):return None
+            if sid is not None and not hmac.compare_digest(item[1],sid):return None
+            if purpose is not None and item[2]!=purpose:return None
+            self.items.pop(key,None)
+            return item
+
+class Session:
+    def __init__(self,owner,shell,cwd):
+        self.id=secrets.token_urlsafe(24);self.owner=owner;self.created=time.time();self.born=time.monotonic()
+        self.activity=self.born;self.detached=self.born;self.lock=threading.RLock();self.buffer=bytearray()
+        self.base=0;self.sequence=0;self.attached=False;self.controller=None;self.controller_activity=0.0;self.closed=False;self.cleaned=False
+        self.exit_code=None;self.reaped=False;self.fd=-1;self.pid=-1
+        pid,fd=pty.fork()
+        if pid==0:
+            try:
+                os.chdir(cwd);env=os.environ.copy()
+                env.update(TERM="xterm-256color",COLORTERM="truecolor",HOME=os.path.expanduser("~"),PWD=cwd,HISTFILE=os.devnull)
+                os.execve(shell,[shell,"-il"],env)
+            except BaseException:os._exit(127)
+        self.pid=pid;self.fd=fd
+        fcntl.fcntl(fd,fcntl.F_SETFL,fcntl.fcntl(fd,fcntl.F_GETFL)|os.O_NONBLOCK)
+        self.resize(24,80)
+        self.reader=threading.Thread(target=self._pump,name="myforever-pty-output",daemon=True);self.reader.start()
+    def _pump(self):
+        while not self.closed:
+            try:
+                ready,_,_=select.select([self.fd],[],[],0.5)
+                if not ready:
+                    got,status=os.waitpid(self.pid,os.WNOHANG)
+                    if got:
+                        with self.lock:self.exit_code=os.waitstatus_to_exitcode(status);self.reaped=True;self.closed=True
+                    continue
+                data=os.read(self.fd,16384)
+                if not data:break
+                with self.lock:
+                    self.buffer.extend(data);self.sequence+=len(data)
+                    if len(self.buffer)>MAX_BUFFER:
+                        trim=len(self.buffer)-MAX_BUFFER;del self.buffer[:trim];self.base+=trim
+                    self.activity=time.monotonic()
+            except (OSError, ValueError) as exc:
+                if isinstance(exc, OSError) and exc.errno not in (errno.EIO,errno.EBADF):pass
+                break
+        try:
+            got,status=os.waitpid(self.pid,os.WNOHANG);code=os.waitstatus_to_exitcode(status) if got else None
+            if got:self.reaped=True
+        except (ChildProcessError,OSError):code=None
+        with self.lock:
+            if self.exit_code is None:self.exit_code=code
+            self.closed=True
+    def resize(self,rows,cols):
+        rows=max(5,min(100,int(rows)));cols=max(20,min(300,int(cols)))
+        if self.fd<0 or self.closed:return False
+        try:fcntl.ioctl(self.fd,termios.TIOCSWINSZ,struct.pack("HHHH",rows,cols,0,0));return True
+        except OSError:return False
+    def write(self,data):
+        if self.fd<0 or self.closed:return False
+        view=memoryview(data)
+        while view:
+            try:
+                _,ready,_=select.select([],[self.fd],[],2)
+                if not ready:return False
+                n=os.write(self.fd,view[:4096]);view=view[n:]
+            except OSError:return False
+        self.activity=time.monotonic();return True
+    def snapshot(self,cursor):
+        with self.lock:
+            cursor=max(self.base,min(int(cursor),self.sequence))
+            return bytes(self.buffer[cursor-self.base:]),self.sequence,self.base
+    def state(self):
+        try:fg=os.tcgetpgrp(self.fd) if self.fd>=0 else -1
+        except OSError:fg=-1
+        return {"id":self.id,"state":"exited" if self.closed else "running","connected":self.attached,
+            "cwd":proc_cwd(self.pid),"createdAt":self.created,"sequence":self.sequence}
+    def attach(self):
+        with self.lock:
+            now=time.monotonic()
+            if self.closed or (self.attached and now-self.controller_activity<=CONTROLLER_LEASE):return None
+            self.attached=True;self.controller=secrets.token_hex(12);self.controller_activity=now
+            self.activity=now
+            return self.controller
+    def is_controller(self,token):
+        with self.lock:return self.attached and self.controller==token
+    def touch_controller(self,token):
+        with self.lock:
+            if not self.attached or self.controller!=token:return False
+            self.controller_activity=time.monotonic();return True
+    def release_stale_controller(self,now=None):
+        with self.lock:
+            now=time.monotonic() if now is None else now
+            if self.attached and now-self.controller_activity>CONTROLLER_LEASE:
+                self.attached=False;self.controller=None;self.controller_activity=0.0;self.detached=now
+                return True
+            return False
+    def detach(self,token):
+        with self.lock:
+            if self.controller==token:self.attached=False;self.controller=None;self.controller_activity=0.0;self.detached=time.monotonic()
+    def terminate(self):
+        with self.lock:
+            if self.cleaned:return
+            self.cleaned=True;self.closed=True;self.attached=False;self.controller=None
+        if self.reaped:
+            if self.fd>=0:
+                try:os.close(self.fd)
+                except OSError:pass
+                self.fd=-1
+            return
+        try:fg=os.tcgetpgrp(self.fd) if self.fd>=0 else -1
+        except OSError:fg=-1
+        groups=set()
+        for pid in session_processes(self.pid):
+            try:groups.add(os.getpgid(pid))
+            except OSError:pass
+        groups.add(self.pid)
+        if fg>1:groups.add(fg)
+        for sig in (signal.SIGHUP,signal.SIGTERM):
+            for group in groups:
+                try:os.killpg(group,sig)
+                except OSError:pass
+            time.sleep(.05)
+        for group in groups:
+            try:os.killpg(group,signal.SIGKILL)
+            except OSError:pass
+        if self.fd>=0:
+            try:os.close(self.fd)
+            except OSError:pass
+            self.fd=-1
+        try:os.waitpid(self.pid,os.WNOHANG)
+        except (ChildProcessError,OSError):pass
+
+class TerminalManager:
+    def __init__(self):
+        self.lock=threading.RLock();self.sessions={};self.tickets=TicketStore();self.shell=termux_shell()
+        self.stop_event=threading.Event()
+        threading.Thread(target=self._sweep,name="myforever-dev-sweeper",daemon=True).start()
+        server_logs.record("terminal.gateway_started",action="startup",outcome="ready" if self.shell else "unavailable")
+    def status(self):
+        with self.lock:active=sum(not s.closed for s in self.sessions.values())
+        available=available_memory_bytes()
+        return {"available":bool(self.shell),"shell":os.path.basename(self.shell) if self.shell else None,
+            "activeSessions":active,"maximumSessions":MAX_SESSIONS,"availableMemoryBytes":available,
+            "memoryPressure":available is not None and available<128*1024*1024}
+    def list(self,owner):
+        with self.lock:sessions=[s for s in self.sessions.values() if s.owner==owner]
+        return sorted((s.state() for s in sessions),key=lambda x:x["createdAt"])
+    def get(self,owner,sid):
+        if not ID_RE.fullmatch(sid or ""):return None
+        with self.lock:s=self.sessions.get(sid)
+        return s if s and hmac.compare_digest(s.owner,owner) else None
+    def create(self,owner):
+        if not self.shell or not os.path.isdir(os.environ.get("PREFIX","")):raise RuntimeError("Termux shell is unavailable")
+        available=available_memory_bytes()
+        if available is not None and available<128*1024*1024:raise RuntimeError("Available memory is below the 128 MiB terminal safety threshold")
+        cwd=os.path.expanduser("~")
+        if not os.path.isdir(cwd):raise RuntimeError("Termux home directory is unavailable")
+        with self.lock:
+            self._prune()
+            if sum(not s.closed for s in self.sessions.values())>=MAX_SESSIONS:raise RuntimeError("Terminal session limit reached; close an unused session first")
+            s=Session(owner,self.shell,cwd);self.sessions[s.id]=s
+        server_logs.record("terminal.session_created",action="create",outcome="success")
+        return s.state()
+    def close(self,owner,sid):
+        s=self.get(owner,sid)
+        if not s:return False
+        s.terminate()
+        with self.lock:self.sessions.pop(sid,None)
+        server_logs.record("terminal.session_terminated",action="terminate",outcome="success");return True
+    def issue(self,owner,sid,purpose,origin):
+        s=self.get(owner,sid)
+        if not s or s.closed:raise ValueError
+        if purpose=="connect" and s.attached and time.monotonic()-s.controller_activity<=CONTROLLER_LEASE:
+            raise ControllerBusy("This terminal is still controlled by another browser connection.")
+        return self.tickets.issue(owner,sid,purpose,origin)
+    def _prune(self):
+        for sid,s in list(self.sessions.items()):
+            if s.closed:s.terminate();self.sessions.pop(sid,None)
+    def shutdown(self):
+        self.stop_event.set()
+        with self.lock:sessions=list(self.sessions.values())
+        for session in sessions:self.close(session.owner,session.id)
+        server_logs.record("terminal.gateway_stopped",action="shutdown",outcome="complete")
+    def _sweep(self):
+        while not self.stop_event.wait(30):
+            now=time.monotonic()
+            with self.lock:sessions=list(self.sessions.values())
+            for s in sessions:
+                if s.release_stale_controller(now):
+                    server_logs.record("terminal.controller_stale",action="detach",outcome="reclaimed",session_ref=s.id[:8],connection_state="RECONNECTING",disconnect_reason="heartbeat_lease_expired")
+                try:fg=os.tcgetpgrp(s.fd) if s.fd>=0 else -1
+                except OSError:fg=-1
+                children=session_processes(s.pid,active_only=True) if not s.closed else []
+                active_command=any(pid!=s.pid for pid in children)
+                idle=(not s.closed and not s.attached and fg==s.pid and not active_command
+                      and now-s.detached>=DETACHED_IDLE and now-s.activity>=DETACHED_IDLE)
+                if s.closed or idle:self.close(s.owner,s.id)
+
+MANAGER=TerminalManager()
+
+def shutdown():
+    MANAGER.shutdown()
+
+def _send(sock,opcode,payload=b""):
+    n=len(payload)
+    if n<126:h=bytes((0x80|opcode,n))
+    elif n<65536:h=bytes((0x80|opcode,126))+struct.pack("!H",n)
+    else:h=bytes((0x80|opcode,127))+struct.pack("!Q",n)
+    sock.sendall(h+payload)
+def _exact(sock,n,deadline):
+    out=bytearray()
+    while len(out)<n:
+        if time.monotonic()>deadline:raise TimeoutError
+        try:part=sock.recv(n-len(out))
+        except socket.timeout:
+            continue
+        if not part:raise EOFError
+        out.extend(part)
+    return bytes(out)
+def _read(sock):
+    deadline=time.monotonic()+8;a,b=_exact(sock,2,deadline)
+    if a&0x70 or not a&0x80 or not b&0x80:raise ValueError("Invalid frame")
+    op,n=a&15,b&127
+    if n==126:n=struct.unpack("!H",_exact(sock,2,deadline))[0]
+    elif n==127:n=struct.unpack("!Q",_exact(sock,8,deadline))[0]
+    if n>MAX_FRAME or (op>=8 and n>125):raise ValueError("Frame too large")
+    mask=_exact(sock,4,deadline);data=bytearray(_exact(sock,n,deadline))
+    for i in range(n):data[i]^=mask[i%4]
+    return op,bytes(data)
+
+def websocket(handler):
+    origin=same_origin(handler)
+    offered=[x.strip() for x in handler.headers.get("Sec-WebSocket-Protocol","").split(",")]
+    ticket=next((x[7:] for x in offered if x.startswith("ticket.")),"")
+    key=handler.headers.get("Sec-WebSocket-Key","")
+    connection={x.strip().lower() for x in handler.headers.get("Connection","").split(",")}
+    try:good_key=len(base64.b64decode(key,validate=True))==16
+    except (ValueError,base64.binascii.Error):good_key=False
+    claim=MANAGER.tickets.consume(ticket,origin) if origin else None
+    if (handler.command!="GET" or handler.headers.get("Upgrade","").lower()!="websocket" or "upgrade" not in connection
+        or handler.headers.get("Sec-WebSocket-Version")!="13" or not good_key or not claim
+        or "myforever-dev-v1" not in offered or claim[2]!="connect"):
+        server_logs.record("terminal.websocket_rejected",handler.client_address[0],outcome="rejected",auth_result="rejected",connection_state="AUTHENTICATING",disconnect_reason="invalid_ticket_or_origin")
+        handler.reply(403,b"Terminal connection was not authorized");return
+    session=MANAGER.get(claim[0],claim[1])
+    if not session:handler.reply(410,b"Terminal session is no longer available");return
+    control=session.attach()
+    if not control:
+        server_logs.record("terminal.websocket_rejected",handler.client_address[0],outcome="controller_busy",auth_result="authorized",session_ref=session.id[:8],connection_state="CONNECTING",disconnect_reason="controller_lease_active")
+        handler.reply(409,b"This terminal session is already controlled in another tab");return
+    session_ref=session.id[:8]
+    accept=base64.b64encode(hashlib.sha1((key+GUID).encode("ascii")).digest()).decode("ascii")
+    server_logs.record("terminal.websocket_opened",handler.client_address[0],outcome="authorized",auth_result="authorized",session_ref=session_ref,connection_state="CONNECTING")
+    handler.protocol_version="HTTP/1.1"
+    reason="transport_closed";close_code=1006
+    try:
+        handler.send_response(101,"Switching Protocols")
+        for name,value in (("Upgrade","websocket"),("Connection","Upgrade"),("Sec-WebSocket-Accept",accept),("Sec-WebSocket-Protocol","myforever-dev-v1"),("Cache-Control","no-store")):handler.send_header(name,value)
+        handler.end_headers();handler.wfile.flush();handler.connection.settimeout(1)
+        _send(handler.connection,1,json.dumps({"type":"ready","session":session.state()},separators=(",",":")).encode())
+        opcode,payload=_read(handler.connection);initial=json.loads(payload.decode("utf-8"))
+        if opcode!=1 or not isinstance(initial,dict) or initial.get("type")!="attach":raise ValueError("Attach required")
+        cursor=initial.get("cursor",0)
+        if not isinstance(cursor,int) or cursor<0 or cursor>session.sequence:raise ValueError("Invalid cursor")
+        requested_cursor=cursor
+        replay,sequence,base=session.snapshot(cursor)
+        replay_start=sequence-len(replay);cursor=sequence
+        if requested_cursor<base:_send(handler.connection,1,b'{"type":"notice","message":"Earlier output was discarded from the reconnect buffer."}')
+        for offset in range(0,len(replay),8192):
+            chunk=replay[offset:offset+8192]
+            _send(handler.connection,2,struct.pack("!Q",replay_start+offset+len(chunk))+chunk)
+        auth_until=time.monotonic()+AUTH_LEASE;ping_at=time.monotonic()+25;last_pong=time.monotonic();last_state=0
+        _send(handler.connection,1,json.dumps({"type":"attached","session":session.state(),"sequence":cursor},separators=(",",":")).encode())
+        while not session.closed:
+            if not session.is_controller(control):reason="controller_lease_reclaimed";close_code=4001;break
+            now=time.monotonic();data,end,base=session.snapshot(cursor)
+            live_start=max(cursor,base)
+            if cursor<base:cursor=base;_send(handler.connection,1,b'{"type":"notice","message":"Older output exceeded the reconnect buffer."}')
+            if data:
+                for offset in range(0,len(data),8192):
+                    chunk=data[offset:offset+8192]
+                    _send(handler.connection,2,struct.pack("!Q",live_start+offset+len(chunk))+chunk)
+                cursor=end
+            if now>=auth_until:
+                reason="auth_lease_expired";close_code=1008;_send(handler.connection,8,struct.pack("!H",close_code));break
+            if now>=ping_at:
+                _send(handler.connection,9,struct.pack("!I",int(now)&0xffffffff));ping_at=now+25
+                if now-last_pong>75:reason="heartbeat_timeout";close_code=4002;break
+            if now-last_state>=2:
+                _send(handler.connection,1,json.dumps({"type":"state","session":session.state(),"sequence":cursor},separators=(",",":")).encode());last_state=now
+            try:
+                readable,_,_=select.select([handler.connection],[],[],0.1)
+                if not readable:continue
+                opcode,payload=_read(handler.connection)
+            except (socket.timeout,TimeoutError):continue
+            if not session.touch_controller(control):reason="controller_lease_reclaimed";close_code=4001;break
+            if opcode==8:
+                reason="client_close";close_code=1000
+                try:_send(handler.connection,8,payload[:125])
+                except OSError:pass
+                break
+            if opcode==9:_send(handler.connection,10,payload[:125]);continue
+            if opcode==10:last_pong=time.monotonic();continue
+            if opcode!=1:raise ValueError("Invalid terminal message")
+            message=json.loads(payload.decode("utf-8"))
+            if not isinstance(message,dict):raise ValueError("Invalid terminal message")
+            kind=message.get("type")
+            if kind=="input":
+                value=message.get("data")
+                if not isinstance(value,str) or len(value.encode("utf-8"))>MAX_INPUT:
+                    _send(handler.connection,1,b'{"type":"error","message":"Input is limited to 8 KiB per message."}')
+                    continue
+                if not session.write(value.encode("utf-8")):_send(handler.connection,1,b'{"type":"error","message":"Terminal input could not be delivered."}')
+            elif kind=="resize":
+                rows,cols=message.get("rows"),message.get("cols")
+                if not isinstance(rows,int) or not isinstance(cols,int):raise ValueError("Invalid terminal size")
+                session.resize(rows,cols)
+            elif kind=="heartbeat":
+                _send(handler.connection,1,json.dumps({"type":"heartbeat","at":message.get("at")},separators=(",",":")).encode())
+            elif kind=="reauth":
+                renewed=MANAGER.tickets.consume(message.get("ticket",""),origin,session.id,"reauth")
+                if not renewed or renewed[0]!=session.owner:
+                    reason="reauth_rejected";close_code=1008;server_logs.record("terminal.auth_refresh",handler.client_address[0],outcome="rejected",auth_result="rejected",session_ref=session_ref,connection_state="CONNECTED",disconnect_reason=reason)
+                    _send(handler.connection,8,struct.pack("!H",close_code));break
+                auth_until=time.monotonic()+AUTH_LEASE
+                server_logs.record("terminal.auth_refresh",handler.client_address[0],outcome="success",auth_result="authorized",session_ref=session_ref,connection_state="CONNECTED")
+                _send(handler.connection,1,b'{"type":"authorized"}')
+            else:raise ValueError("Unsupported terminal message")
+    except (OSError,EOFError,TimeoutError):reason="transport_error"
+    except (ValueError,UnicodeError,json.JSONDecodeError):reason="invalid_protocol_message";close_code=1002
+    finally:
+        session.detach(control);handler.close_connection=True
+        server_logs.record("terminal.websocket_closed",handler.client_address[0],outcome="closed",session_ref=session_ref,connection_state="RECONNECTING",disconnect_reason=reason,close_code=close_code)
+
+def api_status(handler):handler.json_reply(200,MANAGER.status())
+def api_sessions(handler,owner="admin"):handler.json_reply(200,{"sessions":MANAGER.list(owner)})
+def create_session(handler,data,owner="admin"):
+    if not same_origin(handler):handler.json_reply(403,{"error":"Terminal requests must come from this MyFile site."});return
+    if data:handler.json_reply(400,{"error":"Terminal session creation accepts no command or path."});return
+    try:handler.json_reply(201,MANAGER.create(owner))
+    except RuntimeError as exc:handler.json_reply(503,{"error":str(exc)})
+    except OSError:handler.json_reply(503,{"error":"The Termux shell could not be started."})
+def issue_ticket(handler,data,owner="admin"):
+    origin=same_origin(handler)
+    if not origin:handler.json_reply(403,{"error":"Terminal requests must come from this MyFile site."});return
+    try:
+        sid=data.get("sessionId");purpose=data.get("purpose","connect")
+        value=MANAGER.issue(owner,sid,purpose,origin)
+        server_logs.record("terminal.auth_ticket",handler.client_address[0],action=purpose,outcome="issued",auth_result="authorized",session_ref=sid[:8] if isinstance(sid,str) and ID_RE.fullmatch(sid) else None,connection_state="AUTHENTICATING")
+        handler.json_reply(200,{"ticket":value,"expiresInSeconds":TICKET_TTL})
+    except ValueError:
+        server_logs.record("terminal.auth_ticket",handler.client_address[0],action="issue",outcome="rejected",auth_result="rejected",connection_state="AUTHENTICATING",disconnect_reason="session_unavailable")
+        handler.json_reply(404,{"error":"Terminal session is unavailable."})
+    except ControllerBusy as exc:
+        sid=data.get("sessionId")
+        server_logs.record("terminal.auth_ticket",handler.client_address[0],action="connect",outcome="busy",auth_result="authorized",session_ref=sid[:8] if isinstance(sid,str) and ID_RE.fullmatch(sid) else None,connection_state="RECONNECTING",disconnect_reason="controller_lease_active")
+        handler.json_reply(409,{"error":str(exc)})
+    except RuntimeError as exc:handler.json_reply(429,{"error":str(exc)})
+def close_session(handler,sid,owner="admin"):
+    if not same_origin(handler):handler.json_reply(403,{"error":"Terminal requests must come from this MyFile site."});return
+    if not MANAGER.close(owner,sid):handler.json_reply(404,{"error":"Terminal session is unavailable."});return
+    handler.json_reply(200,{"closed":True})

@@ -791,7 +791,9 @@ def _run_node_source_job(app_id, spec):
 
 
 def create_node_source(data):
-    spec=_validate_source_spec(data);tools=node_toolchain()
+    spec=_validate_source_spec(data)
+    if spec["public"]:require_public_app_origin()
+    tools=node_toolchain()
     if not tools["available"]:raise RuntimeError(tools["message"])
     host_arch=os.uname().machine.lower();node_arch=tools["architecture"]
     arch_compatible={"aarch64":{"arm64"},"arm64":{"arm64"},"x86_64":{"x64"},"amd64":{"x64"},"armv7l":{"arm"}}
@@ -822,6 +824,7 @@ def create_node_source(data):
 
 def create_application(data):
     spec = _validate_spec(data)
+    if spec["public"]:require_public_app_origin()
     runtime = detect_runtime()
     if not runtime.available: raise RuntimeError("Runtime unavailable: " + runtime.message)
     app_db.init(); _dirs()
@@ -900,7 +903,12 @@ def _deployment_runtime_details(app):
 
 def public_app(app, include_log=False):
     if not app:return None
-    result={k:app[k] for k in ("id","name","image_reference","host_port","health_path","status","public","error","created_at","updated_at")}
+    origins=public_app_origins()
+    effective_public=bool(app["public"] and origins)
+    result={k:app[k] for k in ("id","name","image_reference","host_port","health_path","status","error","created_at","updated_at")}
+    result["public"]=effective_public
+    result["publicationConfigured"]=bool(origins)
+    result["publicationNotice"]=(None if origins else "Public apps need a separate HTTPS origin before they can be published safely.")
     result["container_port"] = app["container_port"] or None
     result["route"] = f"/hosted/{app['id']}/"
     result["environmentKeys"] = app["environmentKeys"]
@@ -912,7 +920,7 @@ def public_app(app, include_log=False):
         else:
             result["status"]="stopped"
             if not result["error"]:result["error"]="Managed process is not running."
-    result["publicUrl"] = result["route"] if app["public"] else None
+    result["publicUrl"] = origins["apps"]+result["route"] if effective_public else None
     result["deploymentType"] = "node-source" if is_node_source(app) else "oci-image"
     result.update(_deployment_runtime_details(app))
     source=parse_source_reference(app.get("image_reference")) if is_node_source(app) else None
@@ -1124,9 +1132,12 @@ def runtime_status():
     resources=_resource_snapshot()
     if free is not None and free<LOW_STORAGE_WARNING_BYTES and "Hosting storage has less than 1 GiB free; image pulls may fail." not in resources["warnings"]:
         resources["warnings"].append("PRoot image storage has less than 1 GiB free; image pulls may fail.")
+    origins=public_app_origins()
     return {"available":runtime.available,"runtime":runtime.as_dict(),"backends":runtime_inventory().get("backends",[]),"limitations":runtime_inventory().get("limitations",[]),"nodeSource":node_toolchain(),"storageFreeBytes":free,
             "resources":resources,"security":"PRoot is not isolation and Node source runs directly as the Termux user; deploy only trusted administrator-selected applications.",
-            "publicRouting":"Stable authenticated-server path /hosted/<id>/; external reachability has not been tested."}
+            "publicPublishingAvailable":bool(origins),
+            "publicPublishingMessage":None if origins else "Public publication is disabled until separate HTTPS admin and hosted-app origins are configured.",
+            "publicRouting":"Published apps use the separately configured HTTPS hosted-app origin; route the hostname to this server before enabling publication."}
 
 
 def deployment_job(app_id):
@@ -1134,6 +1145,48 @@ def deployment_job(app_id):
     app=get_application(app_id)
     if not app:return None
     return {"app":app,"job":dict(job) if job else None}
+
+
+def public_app_origins():
+    """Return separately configured HTTPS admin/app origins, or None to disable publishing."""
+    admin_raw=os.environ.get("MYFOREVER_ADMIN_ORIGIN", "").strip()
+    apps_raw=os.environ.get("MYFOREVER_HOSTED_APPS_ORIGIN", "").strip()
+    if not admin_raw or not apps_raw:
+        return None
+    try:
+        values=[]
+        for raw in (admin_raw, apps_raw):
+            parsed=urllib.parse.urlsplit(raw)
+            if (parsed.scheme.lower()!="https" or not parsed.hostname or parsed.username or parsed.password
+                    or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+                return None
+            port=parsed.port
+            host=parsed.hostname.encode("idna").decode("ascii").lower()
+            authority=host+(f":{port}" if port and port!=443 else "")
+            values.append((f"https://{authority}",host,port or 443))
+        if values[0][1]==values[1][1]:
+            return None
+        return {"admin":values[0][0],"adminHost":values[0][1],"adminPort":values[0][2],
+                "apps":values[1][0],"appsHost":values[1][1],"appsPort":values[1][2]}
+    except (UnicodeError, ValueError):
+        return None
+
+
+def require_public_app_origin():
+    origins=public_app_origins()
+    if not origins:
+        raise ValueError("Publishing requires distinct HTTPS origins configured with MYFOREVER_ADMIN_ORIGIN and MYFOREVER_HOSTED_APPS_ORIGIN.")
+    return origins
+
+
+def _request_authority(handler):
+    try:
+        parsed=urllib.parse.urlsplit("//"+handler.headers.get("Host", ""))
+        if not parsed.hostname:return None
+        host=parsed.hostname.encode("idna").decode("ascii").lower()
+        return host,parsed.port or 443
+    except (UnicodeError, ValueError):
+        return None
 
 
 def _route_app(path):
@@ -1146,11 +1199,21 @@ def is_hosted_path(path):
 
 
 def proxy_request(handler):
-    """Proxy only a registered app port; only explicitly published apps bypass auth."""
+    """Proxy a registered app; public bypass is permitted only on its separate HTTPS origin."""
     app=_route_app(handler.path)
     if app is None:
         handler.reply(404,b"Hosted application not found"); return
-    if not app["public"] and not handler.authenticate(): return
+    origins=public_app_origins()
+    authority=_request_authority(handler)
+    app_authority=(origins["appsHost"],origins["appsPort"]) if origins else None
+    admin_authority=(origins["adminHost"],origins["adminPort"]) if origins else None
+    public_origin_request=bool(app["public"] and app_authority and authority==app_authority)
+    if app["public"] and origins and authority==admin_authority:
+        split=urllib.parse.urlsplit(handler.path)
+        destination=origins["apps"]+split.path+("?"+split.query if split.query else "")
+        handler.reply(308,b"",headers=(("Location",destination),("Referrer-Policy","no-referrer")))
+        return
+    if not public_origin_request and not handler.authenticate(): return
     if app["status"] != "running" or not _owned_process_alive(app):
         handler.reply(503,b"Hosted application is stopped or unavailable"); return
     split=urllib.parse.urlsplit(handler.path)
