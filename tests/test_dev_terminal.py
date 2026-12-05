@@ -4,6 +4,11 @@ import os
 import socket
 import select
 import struct
+import subprocess
+import shlex
+import shutil
+import tempfile
+from pathlib import Path
 import threading
 import time
 import unittest
@@ -148,6 +153,156 @@ class DevTerminalTests(unittest.TestCase):
         claim = store.consume(ticket, 'https://files.example', sid, 'connect')
         self.assertEqual(claim[0:3], ('admin', sid, 'connect'))
         self.assertIsNone(store.consume(ticket, 'https://files.example'))
+
+    def test_extra_key_toolbar_sequences_and_modifier_encoding(self):
+        from pathlib import Path
+        page = Path(__file__).resolve().parents[1].joinpath('dev.html').read_text()
+        self.assertIn('role="toolbar" aria-label="Termux extra keys"', page)
+        for key in ('ESC', 'TAB', 'CTRL', 'ALT', 'HOME', 'END', 'PGUP', 'PGDN', 'UP', 'DOWN',
+                    'LEFT', 'RIGHT', 'SLASH', 'MINUS', 'PIPE', 'TILDE', 'CTRL+C', 'CTRL+D', 'CTRL+Z'):
+            self.assertIn(key, page)
+        self.assertIn("event.target.closest('button')", page)
+        self.assertIn("event.pointerType!=='keyboard')event.preventDefault()", page)
+        self.assertNotIn("addEventListener('touchstart'", page)
+        helpers = page.split('/* EXTRA_KEY_FUNCTIONS_BEGIN */', 1)[1].split('/* EXTRA_KEY_FUNCTIONS_END */', 1)[0]
+        probe = helpers + r"""
+console.log(JSON.stringify({keys:extraKeySequences,shortcuts:extraShortcutSequences,ctrlA:modifiedTerminalInput('a',true,false),altX:modifiedTerminalInput('x',false,true),ctrlUp:modifiedTerminalInput(extraKeySequences.UP,true,false),altUp:modifiedTerminalInput(extraKeySequences.UP,false,true),ctrlAltPgdn:modifiedTerminalInput(extraKeySequences.PGDN,true,true)}));
+"""
+        result = subprocess.run(['node', '-e', probe], capture_output=True, text=True, check=True, timeout=5)
+        values = json.loads(result.stdout)
+        self.assertEqual(values['keys'], {'ESC':'\x1b','TAB':'\t','HOME':'\x1b[H','END':'\x1b[F',
+            'PGUP':'\x1b[5~','PGDN':'\x1b[6~','UP':'\x1b[A','DOWN':'\x1b[B','RIGHT':'\x1b[C',
+            'LEFT':'\x1b[D','SLASH':'/','MINUS':'-','PIPE':'|','TILDE':'~'})
+        self.assertEqual(values['shortcuts'], {'CTRL+C':'\x03','CTRL+D':'\x04','CTRL+Z':'\x1a'})
+        self.assertEqual(values['ctrlA'], '\x01')
+        self.assertEqual(values['altX'], '\x1bx')
+        self.assertEqual(values['ctrlUp'], '\x1b[1;5A')
+        self.assertEqual(values['altUp'], '\x1b[1;3A')
+        self.assertEqual(values['ctrlAltPgdn'], '\x1b[6;7~')
+        self.assertEqual(page.count('term.onData(data=>sendTerminalInput(data))'), 1)
+
+    @unittest.skipUnless(dev_terminal.MANAGER.shell and shutil.which('node'), 'Termux shell and Node.js are required')
+    def test_extra_key_sequences_reach_a_real_pty_exactly_once_over_websocket(self):
+        from pathlib import Path
+        sid = self.create()
+        _, grant = self.api('/api/dev/tickets', 'POST', {'sessionId': sid})
+        sock, response = self.ws_connect(grant['ticket'])
+        self.addCleanup(sock.close)
+        self.assertIn(b'101 Switching Protocols', response)
+        opcode, payload = self.recv_frame(sock)
+        self.assertEqual(json.loads(payload)['type'], 'ready')
+        sock.sendall(self.client_frame(1, json.dumps({'type':'attach','cursor':0}).encode()))
+        attached = False
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not attached:
+            try: opcode, payload = self.recv_frame(sock)
+            except socket.timeout: continue
+            if opcode == 1: attached = json.loads(payload).get('type') == 'attached'
+        self.assertTrue(attached)
+
+        page = Path(__file__).resolve().parents[1].joinpath('dev.html').read_text()
+        helpers = page.split('/* EXTRA_KEY_FUNCTIONS_BEGIN */', 1)[1].split('/* EXTRA_KEY_FUNCTIONS_END */', 1)[0]
+        probe = helpers + r"""
+console.log(JSON.stringify([...Object.values(extraKeySequences),...Object.values(extraShortcutSequences),modifiedTerminalInput('a',true,false),modifiedTerminalInput(extraKeySequences.UP,true,false),modifiedTerminalInput('x',false,true),modifiedTerminalInput(extraKeySequences.UP,false,true),modifiedTerminalInput(extraKeySequences.PGDN,true,true),...Array(5).fill(extraKeySequences.UP)]));
+"""
+        result = subprocess.run(['node', '-e', probe], capture_output=True, text=True, check=True, timeout=5)
+        sequences = json.loads(result.stdout)
+        expected = ''.join(sequences).encode()
+        program = ('import sys,tty; tty.setraw(sys.stdin.fileno()); sys.stdout.write("EXTRA_READY"); '
+                   f'sys.stdout.flush(); data=sys.stdin.buffer.read({len(expected)}); '
+                   'sys.stdout.write("EXTRA_HEX:"+data.hex()+"\\n"); sys.stdout.flush()')
+        command = 'python -c ' + shlex.quote(program) + '\n'
+        sock.sendall(self.client_frame(1, json.dumps({'type':'input','data':command}).encode()))
+        output = bytearray()
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline and b'EXTRA_READY' not in output:
+            try: opcode, payload = self.recv_frame(sock)
+            except socket.timeout: continue
+            if opcode == 2: output.extend(payload[8:])
+        self.assertIn(b'EXTRA_READY', output)
+        for sequence in sequences:
+            sock.sendall(self.client_frame(1, json.dumps({'type':'input','data':sequence}).encode()))
+        deadline = time.monotonic() + 8
+        marker = b'EXTRA_HEX:' + expected.hex().encode()
+        while time.monotonic() < deadline and marker not in output:
+            try: opcode, payload = self.recv_frame(sock)
+            except socket.timeout: continue
+            if opcode == 2: output.extend(payload[8:])
+        self.assertIn(marker, output, 'PTY byte capture must match one exact sequence for each toolbar action')
+        with urlopen(self.request('/api/dev/sessions/' + sid, 'DELETE'), timeout=5) as response:
+            self.assertEqual(response.status, 200)
+        self.sessions.remove(sid)
+
+    @unittest.skipUnless(dev_terminal.MANAGER.shell, 'Termux Bash/Zsh is unavailable')
+    def test_arrow_home_end_and_control_keys_work_in_interactive_shell(self):
+        sid = self.create()
+        session = dev_terminal.MANAGER.get('admin', sid)
+        session.write(b"printf 'EXTRA_HISTORY_MARK\\n'\n")
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and session.snapshot(0)[0].count(b'EXTRA_HISTORY_MARK') < 2:
+            time.sleep(.05)
+        self.assertGreaterEqual(session.snapshot(0)[0].count(b'EXTRA_HISTORY_MARK'), 2)
+        session.write(b'\x1b[A\n')
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and session.snapshot(0)[0].count(b'EXTRA_HISTORY_MARK') < 4:
+            time.sleep(.05)
+        self.assertGreaterEqual(session.snapshot(0)[0].count(b'EXTRA_HISTORY_MARK'), 4,
+                                'Up must recall the previous shell command')
+
+        session.write(b"printf 'HOME_END_OK\\n'; echo END_OF_LINE")
+        session.write(b'\x1b[H')
+        session.write(b'echo PREFIX; ')
+        session.write(b'\x1b[F\n')
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and b'HOME_END_OK' not in session.snapshot(0)[0]:
+            time.sleep(.05)
+        output = session.snapshot(0)[0]
+        self.assertIn(b'PREFIX', output)
+        self.assertIn(b'HOME_END_OK', output)
+        self.assertIn(b'END_OF_LINE', output)
+
+        session.write(b'cat\n')
+        time.sleep(.1)
+        session.write(b'\x04')
+        session.write(b"echo AFTER_CTRL_D\n")
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and b'AFTER_CTRL_D' not in session.snapshot(0)[0]:
+            time.sleep(.05)
+        self.assertIn(b'AFTER_CTRL_D', session.snapshot(0)[0], 'Ctrl+D exits the foreground reader, not the shell')
+
+        session.write(b'sleep 10\n')
+        time.sleep(.15)
+        session.write(b'\x1a')
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline and b'Stopped' not in session.snapshot(0)[0]:
+            time.sleep(.05)
+        self.assertIn(b'Stopped', session.snapshot(0)[0], 'Ctrl+Z suspends the foreground process')
+        session.write(b'kill %1; echo AFTER_CTRL_Z\n')
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and b'AFTER_CTRL_Z' not in session.snapshot(0)[0]:
+            time.sleep(.05)
+        self.assertIn(b'AFTER_CTRL_Z', session.snapshot(0)[0])
+
+    @unittest.skipUnless(dev_terminal.MANAGER.shell and os.access('/system/bin/vi', os.X_OK),
+                         'Termux shell and Android Toybox vi are required')
+    def test_extra_key_escape_and_arrows_work_in_android_vi(self):
+        sid = self.create()
+        session = dev_terminal.MANAGER.get('admin', sid)
+        with tempfile.TemporaryDirectory(prefix='myforever-extra-keys-') as directory:
+            target = os.path.join(directory, 'editor.txt')
+            session.write(('vi ' + shlex.quote(target) + '\n').encode())
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and b'\x1b[2J' not in session.snapshot(0)[0]:
+                time.sleep(.05)
+            session.write(b'iEXTRA_KEYS_VI_OK')
+            session.write(b'\x1b')
+            session.write(b'\x1b[H\x1b[F')
+            session.write(b':wq\n')
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline and not os.path.isfile(target):
+                time.sleep(.05)
+            self.assertTrue(os.path.isfile(target), 'Escape and editor navigation should return vi to command mode and save')
+            self.assertIn(b'EXTRA_KEYS_VI_OK', Path(target).read_bytes())
 
     @unittest.skipUnless(dev_terminal.MANAGER.shell, 'Termux Bash/Zsh is unavailable')
     def test_websocket_ticket_connects_to_real_shell_and_reauthenticates(self):
