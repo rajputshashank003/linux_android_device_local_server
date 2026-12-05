@@ -174,6 +174,36 @@ class FileHandler(BaseHTTPRequestHandler):
         self.end_headers()
         return False
 
+    def same_origin_mutation(self):
+        """Reject browser cross-origin requests before any authenticated mutation."""
+        fetch_site=self.headers.get("Sec-Fetch-Site", "").strip().lower()
+        if fetch_site and fetch_site not in ("same-origin", "none"):
+            return False
+        origin=self.headers.get("Origin")
+        if not origin:
+            return True  # Preserve authenticated non-browser clients without browser metadata.
+        try:
+            parsed=urlsplit(origin)
+            if (parsed.scheme.lower() not in ("http", "https") or not parsed.hostname or parsed.username
+                    or parsed.password or parsed.path or parsed.query or parsed.fragment):
+                return False
+            request_host=urlsplit("//"+self.headers.get("Host", ""))
+            if not request_host.hostname:
+                return False
+            origin_name=parsed.hostname.encode("idna").decode("ascii").lower()
+            request_name=request_host.hostname.encode("idna").decode("ascii").lower()
+            origin_port=parsed.port or (443 if parsed.scheme.lower()=="https" else 80)
+            request_port=request_host.port or (443 if parsed.scheme.lower()=="https" else 80)
+            return origin_name==request_name and origin_port==request_port
+        except (UnicodeError, ValueError):
+            return False
+
+    def allow_same_origin_mutation(self):
+        if self.same_origin_mutation():
+            return True
+        self.json_reply(403, {"error":"Cross-origin state-changing requests are not allowed."})
+        return False
+
     def reply(self, status, body=b"", content_type="text/plain; charset=utf-8", headers=()):
         try:
             self.send_response(status)
@@ -645,6 +675,8 @@ class FileHandler(BaseHTTPRequestHandler):
         if self._proxy_hosted_route(): return
         if not self.authenticate():
             return
+        if not self.allow_same_origin_mutation():
+            return
         route = urlsplit(self.path)
         if route.path == "/api/clipboard":
             data = self.read_json()
@@ -697,6 +729,8 @@ class FileHandler(BaseHTTPRequestHandler):
         if self._proxy_hosted_route(): return
         if not self.authenticate():
             return
+        if not self.allow_same_origin_mutation():
+            return
         route = urlsplit(self.path)
         match = re.fullmatch(r"/api/dev/sessions/([A-Za-z0-9_-]{32,64})", route.path)
         if match:
@@ -708,6 +742,8 @@ class FileHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self._proxy_hosted_route(): return
         if not self.authenticate():
+            return
+        if not self.allow_same_origin_mutation():
             return
         route = urlsplit(self.path)
         data = self.read_json(12 * 1024 * 1024 if route.path == "/api/agent/ask" else 65536)
@@ -750,6 +786,8 @@ class FileHandler(BaseHTTPRequestHandler):
                 elif action == "restart": result=hosting.restart_application(app_id)
                 elif action == "redeploy": result=hosting.redeploy_application(app_id)
                 elif action == "publish":
+                    if bool(data.get("public")):
+                        hosting.require_public_app_origin()
                     app=app_db.update_hosted_app(app_id,hosting.OWNER,public=bool(data.get("public")))
                     result=hosting.public_app(app) if app else None
                 elif action == "delete":

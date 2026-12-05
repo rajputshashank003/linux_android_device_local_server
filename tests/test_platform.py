@@ -226,6 +226,42 @@ class PlatformPersistenceTests(unittest.TestCase):
         finally:
             http.shutdown(); http.server_close(); thread.join(timeout=2)
 
+    def test_cross_origin_mutations_are_rejected_for_post_put_and_delete(self):
+        http = ThreadingHTTPServer(('127.0.0.1', 0), FileHandler)
+        http.password = 'unit-test-password'
+        thread = threading.Thread(target=http.serve_forever, daemon=True)
+        thread.start()
+        base = f'http://127.0.0.1:{http.server_port}'
+        token = 'Basic ' + base64.b64encode(b'admin:unit-test-password').decode()
+        try:
+            # A simple text/plain form body can be crafted as JSON; Origin and
+            # Fetch Metadata must be checked before the API parses or acts on it.
+            body = b'{"action":"delete","confirm":"unused"}'
+            for method, path in (('POST', '/api/hosting/apps'), ('PUT', '/api/clipboard'),
+                                 ('DELETE', '/api/dev/sessions/' + ('a' * 32))):
+                with self.subTest(method=method):
+                    req = Request(base + path, data=body if method != 'DELETE' else None, method=method,
+                                  headers={'Authorization': token, 'Origin': 'https://attacker.example',
+                                           'Sec-Fetch-Site': 'cross-site', 'Content-Type': 'text/plain'})
+                    with self.assertRaises(HTTPError) as rejected:
+                        urlopen(req, timeout=3)
+                    self.assertEqual(rejected.exception.code, 403)
+            # Same-site is not same-origin; subdomains are distinct browser origins.
+            req = Request(base + '/api/dev/sessions', data=b'{}', method='POST', headers={
+                'Authorization': token, 'Origin': 'https://apps.example.test',
+                'Sec-Fetch-Site': 'same-site', 'Content-Type': 'text/plain'})
+            with self.assertRaises(HTTPError) as rejected:
+                urlopen(req, timeout=3)
+            self.assertEqual(rejected.exception.code, 403)
+            req = Request(base + '/api/dev/sessions', data=b'{}', method='POST', headers={
+                'Authorization': token, 'Origin': 'null', 'Sec-Fetch-Site': 'cross-site',
+                'Content-Type': 'text/plain'})
+            with self.assertRaises(HTTPError) as rejected:
+                urlopen(req, timeout=3)
+            self.assertEqual(rejected.exception.code, 403)
+        finally:
+            http.shutdown(); http.server_close(); thread.join(timeout=2)
+
     def test_standalone_agentic_route_requires_auth_and_serves_full_chat_page(self):
         http = ThreadingHTTPServer(('127.0.0.1', 0), FileHandler)
         http.password = 'unit-test-password'
