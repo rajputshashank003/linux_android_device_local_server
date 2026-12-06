@@ -1,0 +1,5 @@
+#!/usr/bin/env sh
+# Commit authorship rule (see skills/COMMITS_AND_FORMATTING.md):
+# - Commits are authored as rajputshashank003, never as an AI agent or another local account.
+# - Messages carry no AI-agent attribution (Co-Authored-By trailers, "Generated with ..." lines).
+sh "$(git rev-parse --show-toplevel)/scripts/check_commit_message.sh" "$1"

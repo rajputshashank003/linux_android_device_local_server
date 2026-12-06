@@ -23,4 +23,4 @@ Use tests and redacted private logs. Never print password/token files or full en
 
 ### Local React preview
 
-Install pinned packages with `cd client && npm ci`, then run `../scripts/preview_frontend.sh`. Open `http://127.0.0.1:5173` on the same device. This Vite preview is loopback-only and UI-only; it does not connect to the backend. The admin route preview is available at `http://127.0.0.1:5173/admin`. Run browser smoke tests with `npm run e2e` after installing the Playwright Chromium browser.
+Install pinned packages with `cd client && npm ci` (this also installs the Git hooks; see [COMMITS_AND_FORMATTING.md](COMMITS_AND_FORMATTING.md)), then run `../scripts/preview_frontend.sh`. Open `http://127.0.0.1:5173` on the same device. This Vite preview is loopback-only and UI-only; it does not connect to the backend. The admin route preview is available at `http://127.0.0.1:5173/admin`. Run browser smoke tests with `npm run e2e` after installing the Playwright Chromium browser.

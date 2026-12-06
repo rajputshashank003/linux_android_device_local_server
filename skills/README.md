@@ -23,6 +23,7 @@ This is the concise, source-checked reference for maintainers and AI coding agen
 | Business rules/conventions | BUSINESS_LOGIC.md, CODING_CONVENTIONS.md |
 | Tests and setup | TESTING.md, DEVELOPMENT_GUIDE.md |
 | Documentation upkeep | CHANGE_MANAGEMENT.md |
+| Commit author, no agent attribution, Prettier/pre-commit | [COMMITS_AND_FORMATTING.md](COMMITS_AND_FORMATTING.md) |
 | Complex subsystems | modules/ and integrations/ |
 | Agent entry points | agents/ |
 | Frontend migration | ../docs/frontend-revamp/ and migration/README.md |

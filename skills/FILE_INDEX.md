@@ -34,6 +34,8 @@
 | scripts/inventory_frontend.py | Generates legacy and client frontend inventories; static scan only. |
 | scripts/audit_test_strength.py | Flags common weak/skipped assertions in frontend tests. |
 | scripts/check_dist_fresh.sh | Rebuilds client assets and checks committed bundle freshness. |
+| scripts/check_commit_message.sh | commit-msg rule: author must be rajputshashank003; rejects AI-agent attribution. |
+| client/.husky/, client/.prettierrc.cjs | Pre-commit (Prettier, ESLint --fix, related Vitest via lint-staged) and commit-msg hooks; Prettier config. |
 | scripts/preview_frontend.sh | Starts loopback-only UI preview with Vite. |
 | tests/test_frontend_serving.py | Manifest allowlisting, opt-in routing and Basic Auth checks for staged pages. |
 | tests/test_migration_inventory.py | Checks generated inventories and scanner behavior. |

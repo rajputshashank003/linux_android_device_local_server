@@ -27,6 +27,7 @@ REQUIRED = (
     "skills/SECURITY.md",
     "skills/DEVELOPMENT_GUIDE.md",
     "skills/CHANGE_MANAGEMENT.md",
+    "skills/COMMITS_AND_FORMATTING.md",
     "skills/migration/README.md",
     "skills/modules/FRONTEND_REACT.md",
     "skills/agents/UNIVERSAL_AGENT_INSTRUCTIONS.md",

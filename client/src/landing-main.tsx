@@ -5,4 +5,10 @@ import Landing from './screens/Landing/Landing';
 import './index.css';
 const root = document.getElementById('root');
 if (!root) throw new Error('MyForever root element is missing.');
-createRoot(root).render(<React.StrictMode><ThemeProvider><Landing /></ThemeProvider></React.StrictMode>);
+createRoot(root).render(
+	<React.StrictMode>
+		<ThemeProvider>
+			<Landing />
+		</ThemeProvider>
+	</React.StrictMode>,
+);
