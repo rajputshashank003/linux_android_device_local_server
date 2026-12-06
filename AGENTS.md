@@ -34,6 +34,12 @@ MyForever is a Python HTTP file server with a single-page frontend in `ui.html`.
 - For inline JavaScript edits, extract scripts from `ui.html` and run `node --check` when Node is available.
 - Report browser/device checks only when actually performed. Do not claim public access or model inference was tested unless it was tested against the real service.
 
+## Commits and formatting
+
+- Commit only as `rajputshashank003` (`git config user.name rajputshashank003`, email `120770676+rajputshashank003@users.noreply.github.com`). Never commit under an agent name or another account, and never add AI attribution (`Co-Authored-By: <agent>`, "Generated with …") to commit messages. The `commit-msg` hook rejects both.
+- Client code is formatted by Prettier through the pre-commit hook (run `npm ci` in `client/` once to install it). Never use `--no-verify`.
+- Details: [skills/COMMITS_AND_FORMATTING.md](skills/COMMITS_AND_FORMATTING.md).
+
 ## Mandatory project knowledge system
 
 Before performing any task in this repository:

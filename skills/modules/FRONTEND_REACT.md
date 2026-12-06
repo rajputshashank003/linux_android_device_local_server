@@ -19,6 +19,7 @@ This is the current staged migration contract. The vanilla HTML pages remain the
 - Verify source contracts before porting. Legacy timings, limits, messages, focus behavior, storage keys and stale-response guards are observable requirements.
 - Do not remove source-coupled Python assertions before replacement behavior tests land in the same change.
 - Compare old and new behavior with isolated fixtures; never use production files or DB for destructive tests.
+- Formatting is Prettier's job; the pre-commit hook formats staged files and CI runs `npm run format:check` ([rules](../COMMITS_AND_FORMATTING.md)).
 - `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, Python tests and knowledge validation are required for frontend slices.
 - Do not claim parity or Android verification from a successful build.
 

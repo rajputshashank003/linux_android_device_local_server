@@ -31,7 +31,7 @@ Shared file operations reject path traversal/symlinks and upload through bounded
 
 Foreground local start: create shared/ if absent, then bash run_myforever.sh; visit http://127.0.0.1:8000/admin. Persistent Termux commands are in README and myforever_service.sh; do not start competing port 8000 servers.
 
-Full suite: python -m unittest discover -s tests -q. Other checks: `python -m execution_engine.diagnostics`; Python `py_compile`; `bash -n myforever_service.sh myforever_android_watchdog.sh termux/boot/10-myforever.sh`; `python scripts/validate_knowledge.py`. For the staged client, run npm ci/typecheck/lint/test/build in `client/`.
+Full suite: python -m unittest discover -s tests -q. Other checks: `python -m execution_engine.diagnostics`; Python `py_compile`; `bash -n myforever_service.sh myforever_android_watchdog.sh termux/boot/10-myforever.sh`; `python scripts/validate_knowledge.py`. For the staged client, run npm ci/format:check/typecheck/lint/test/build in `client/`; `npm ci` installs Git hooks that Prettier-format staged client files and reject commits not authored as `rajputshashank003` or carrying AI attribution (skills/COMMITS_AND_FORMATTING.md).
 
 ## Frontend migration status
 

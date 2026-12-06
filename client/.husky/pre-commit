@@ -1,0 +1,12 @@
+#!/usr/bin/env sh
+# Formats and lints staged client files (Prettier -> ESLint --fix -> related Vitest) and re-stages them.
+# Installed by `npm ci` / `npm install` in client/ (the `prepare` script). Never bypass with --no-verify.
+export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin"
+if ! git diff --cached --name-only --diff-filter=ACMR | grep -q '^client/'; then
+  exit 0
+fi
+if [ ! -d client/node_modules ]; then
+  echo 'pre-commit: client/node_modules is missing. Run `npm ci` in client/ and commit again.' >&2
+  exit 1
+fi
+cd client && npx --no-install lint-staged
