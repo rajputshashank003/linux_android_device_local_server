@@ -23,6 +23,21 @@
 | dev.py | Development source-reload utility. |
 | execution_engine/ | Controlled runtime diagnostics; separate from hosting deployment. |
 
+## Frontend migration records and scripts
+
+| Path | Purpose |
+|---|---|
+| docs/frontend-revamp/ | Migration decisions, inventory, baseline, architecture, parity and test/security reports. |
+| client/ | Staged React/Vite source and committed build; current screens are previews, not a full replacement. |
+| frontend_serving.py | Opt-in Vite manifest asset allowlist and public/admin entry closure. |
+| skills/migration/ | Generated source inventory, parity matrix, test/divergence ledgers and lessons. |
+| scripts/inventory_frontend.py | Generates legacy and client frontend inventories; static scan only. |
+| scripts/audit_test_strength.py | Flags common weak/skipped assertions in frontend tests. |
+| scripts/check_dist_fresh.sh | Rebuilds client assets and checks committed bundle freshness. |
+| scripts/preview_frontend.sh | Starts loopback-only UI preview with Vite. |
+| tests/test_frontend_serving.py | Manifest allowlisting, opt-in routing and Basic Auth checks for staged pages. |
+| tests/test_migration_inventory.py | Checks generated inventories and scanner behavior. |
+
 ## Scripts/configuration
 
 | Path | Purpose |
@@ -34,7 +49,7 @@
 | termux/boot/10-myforever.sh | Boot hook source for installation under Termux home. |
 | diagnose_myserver.sh | Non-destructive platform diagnostics. |
 | configure_openrouter.sh, configure_cloudflared_token.sh | Interactive private credential setup. |
-| requirements-agent.txt | Optional pypdf requirement. No Python project manifest or npm manifest is tracked. |
+| requirements-agent.txt | Optional pypdf requirement. Frontend package/build pipeline is being added under `client/`; no frontend package existed at baseline. |
 | .gitignore | Excludes Shared user data, private config/state/logs and bytecode. |
 
 ## Tests and docs

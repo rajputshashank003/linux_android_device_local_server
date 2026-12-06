@@ -1,0 +1,31 @@
+{
+  "_index-BgFWu5Q6.css": {
+    "file": "static/index-BgFWu5Q6.css",
+    "src": "_index-BgFWu5Q6.css"
+  },
+  "_index-C2a4oC7J.js": {
+    "file": "static/index-C2a4oC7J.js",
+    "name": "index",
+    "css": [
+      "static/index-BgFWu5Q6.css"
+    ]
+  },
+  "admin.html": {
+    "file": "static/admin-DKWy4MyS.js",
+    "name": "admin",
+    "src": "admin.html",
+    "isEntry": true,
+    "imports": [
+      "_index-C2a4oC7J.js"
+    ]
+  },
+  "index.html": {
+    "file": "static/landing-DT5SiQOn.js",
+    "name": "landing",
+    "src": "index.html",
+    "isEntry": true,
+    "imports": [
+      "_index-C2a4oC7J.js"
+    ]
+  }
+}

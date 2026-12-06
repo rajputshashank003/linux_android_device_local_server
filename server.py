@@ -258,23 +258,62 @@ class FileHandler(BaseHTTPRequestHandler):
             import dev_terminal
             dev_terminal.websocket(self)
             return
+        import frontend_serving
+        react_landing = frontend_serving.enabled("landing")
+        react_admin = frontend_serving.enabled("admin")
+        # Public landing assets are limited to the entry's manifest dependency closure.
+        if route.path.startswith("/static/"):
+            asset = frontend_serving.asset_path(self.path)
+            if asset is None:
+                self.reply(404, b"Not found")
+                return
+            if not frontend_serving.is_public_asset(self.path) and not self.authenticate():
+                return
+            self.reply(200, asset.read_bytes(), frontend_serving.asset_content_type(asset), (
+                ("X-Content-Type-Options", "nosniff"),
+                ("Cache-Control", "private, max-age=31536000, immutable"),
+            ))
+            return
         # Keep the previous authenticated Agentic Chat query URL working while
         # the bare root becomes the static public landing page.
         if route.path == "/" and query_value(route.query, "view") == "agentic":
             if not self.authenticate():
                 return
-            self.serve_html_page(UI_FILE, inject_navigation=True, admin=True)
+            if react_admin:
+                import frontend_serving
+                page = frontend_serving.page_path("admin")
+                if page is None:
+                    self.reply(500, b"React frontend build is missing")
+                else:
+                    self.serve_html_page(page, admin=True)
+            else:
+                self.serve_html_page(UI_FILE, inject_navigation=True, admin=True)
             return
         # Only this static document is public. Every API, file, and admin route
         # continues through the existing server-side Basic authentication check.
         if route.path == "/":
-            self.serve_html_page(LANDING_UI_FILE)
+            if react_landing:
+                import frontend_serving
+                page = frontend_serving.page_path("landing")
+                if page is None:
+                    self.reply(500, b"React frontend build is missing")
+                else:
+                    self.serve_html_page(page)
+            else:
+                self.serve_html_page(LANDING_UI_FILE)
             return
         if not self.authenticate():
             return
         q = route.query
         if (route.path in ("/admin", "/admin/login", "/agentic", "/host", "/host/new", "/host/existing", "/dev")
                 or re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path)):
+            if route.path in ("/admin", "/admin/login", "/agentic") and react_admin:
+                page = frontend_serving.page_path("admin")
+                if page is None:
+                    self.reply(500, b"React frontend build is missing")
+                else:
+                    self.serve_html_page(page, admin=True)
+                return
             page_file = HOSTING_UI_FILE if (route.path in ("/host", "/host/new", "/host/existing") or re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path)) else DEV_UI_FILE if route.path == "/dev" else UI_FILE
             self.serve_html_page(page_file, inject_navigation=True, admin=True)
         elif route.path == "/api/capabilities":

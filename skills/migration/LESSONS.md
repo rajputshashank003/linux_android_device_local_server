@@ -1,0 +1,10 @@
+# Migration lessons (append-only)
+
+| ID | Date | Fingerprint / scope | Wrong approach | Why rejected | Correct approach | Enforced by |
+|---|---|---|---|---|---|---|
+| M-001 | 2026-12-06 | Vite proxy / Origin validation | Rewrite every proxied Origin to `http://127.0.0.1:8000`. | Makes a cross-site request appear same-origin and weakens `same_origin_mutation()`. | Keep Vite loopback-only and preserve browser `Origin` and `Host`; test positive and hostile HTTP + WebSocket proxy flows. | Plan review; tests pending |
+| M-002 | 2026-12-06 | Source baseline / feature branch | Treat Resume Codex feature branch as `origin/main`. | It is unmerged; baseline `origin/main` is `db902bf`. | Build migration branch from fetched `origin/main`; preserve the separate feature and include it before Dev cutover. | Git baseline checks |
+
+| M-003 | 2026-12-06 | Client preview dependency install | Let Framer Motion's broad `motion-dom` semver range resolve to the newest minor | Framer Motion 12.6.2's generated code imported exports removed by motion-dom 12.43.0; Vite dev dependency prebundle failed | Pin `motion-dom` and `motion-utils` to the compatible 12.6.1 / 12.5.0 pair via npm overrides and verify with clean `npm ci`, dev server, typecheck and build | dependency override + build checks |
+
+| M-004 | 2026-12-06 | Client dependency security review | Keep old scaffold tool versions just because they match an existing repo | Fresh npm audit found advisories including high/critical issues in the initial Vite/React Router/Vitest toolchain | Upgrade to patched same-compatible releases, perform a clean npm ci, rerun all scripts and audit until npm reports zero vulnerabilities | lockfile + CI checks + security report |

@@ -25,9 +25,18 @@ This is the concise, source-checked reference for maintainers and AI coding agen
 | Documentation upkeep | CHANGE_MANAGEMENT.md |
 | Complex subsystems | modules/ and integrations/ |
 | Agent entry points | agents/ |
+| Frontend migration | ../docs/frontend-revamp/ and migration/README.md |
 
 ## Accuracy and scope
+
+The vanilla-to-React migration is staged; read `migration/README.md` before frontend work.
 
 “Verified in source” describes code; “tested” describes an actually run check; “historical” identifies prior reports; “device-dependent” means local Android/Termux configuration determines behavior. Runtime metrics, credentials, private deployments and database records are not copied here.
 
 Generated/vendor assets under assets/pdfjs/ and assets/xterm/, user Shared files, caches, bytecode, configs, logs, databases and model weights are excluded from individual indexing. Their purpose and boundaries are documented instead.
+
+## React frontend migration
+
+See [`../docs/frontend-revamp/`](../docs/frontend-revamp/) for the staged migration plan, [`migration/README.md`](migration/README.md) for phase status, and [`FRONTEND.md`](FRONTEND.md) for current frontend behavior and local preview commands. The React client is a preview scaffold; legacy pages remain authoritative and served by default.
+
+- [React frontend migration](modules/FRONTEND_REACT.md): current staged client architecture and security constraints.
