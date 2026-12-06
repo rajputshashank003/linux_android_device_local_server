@@ -33,3 +33,22 @@ MyForever is a Python HTTP file server with a single-page frontend in `ui.html`.
 - Run `python -m py_compile` on modified Python files.
 - For inline JavaScript edits, extract scripts from `ui.html` and run `node --check` when Node is available.
 - Report browser/device checks only when actually performed. Do not claim public access or model inference was tested unless it was tested against the real service.
+
+## Mandatory project knowledge system
+
+Before performing any task in this repository:
+
+1. Read skills/README.md.
+2. Read skills/agents/UNIVERSAL_AGENT_INSTRUCTIONS.md.
+3. Read the relevant project documentation.
+4. Verify implementation details against source code.
+5. Follow documented development conventions.
+6. Update affected skills and summary.md after code changes.
+
+Documentation maintenance is mandatory for every development task.
+
+The skills directory is the shared knowledge source for all agents. Keep this file focused on repository-wide safety rules rather than duplicating module documentation.
+
+## Knowledge maintenance
+
+Read skills/CHANGE_MANAGEMENT.md for changes affecting architecture, APIs, data, configuration, dependencies, security or workflows. Run python scripts/validate_knowledge.py for documentation updates. It checks files and local links; it does not synchronize source facts automatically.

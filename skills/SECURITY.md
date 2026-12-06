@@ -1,0 +1,20 @@
+# Security boundaries
+
+## Authentication
+
+The backend uses one admin HTTP Basic credential. window.akret is not server-side authentication and must not replace backend checks. Root landing is public; management/files/health/log/database routes require Basic auth. State-changing methods apply same-origin checks. Dev socket has separate ticket/origin/session authorization.
+
+## Critical boundaries
+
+- server.py: safe_path, symlink checks, upload bounds/temp writes, MIME policy, Basic auth, mutation Origin checks, request body bounds and response headers.
+- dev_terminal.py: a real PTY as the Termux app user. One-use, short-lived ticket hash is bound to origin/session/purpose; WebSocket checks protocol and controller/auth lease. This grants shell access.
+- hosting.py: executes app code under same Termux user via PRoot or Node. PRoot is not kernel-isolated Docker and is not safe multi-tenant containment. Use trusted admin-selected workloads.
+- db_explorer.py: SQLite read-only URI/query_only, metadata-validated identifiers and redaction.
+- agent.py/local_ai.py: keys remain server-side; external processing only when OpenRouter selected; local AI is loopback-only.
+- server_logs.py/hosting.py: bounded logs with redaction; avoid prompt, credentials, environment values and private paths.
+
+Responses set nosniff, no-store, CSP, Referrer-Policy. Hosted public origin rules are documented in docs/security-hosted-app-origins.md. Do not assume proxy headers are trustworthy identity.
+
+Do not commit Shared files, database/runtime state, credentials, backups or model files. Do not expose arbitrary command execution or runtime sockets. This is a single-admin personal environment, not a multi-tenant platform.
+
+No dependency scanner manifest/workflow is currently tracked. Add security automation only after confirming tool compatibility; never auto-upgrade production packages.

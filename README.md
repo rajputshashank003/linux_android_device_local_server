@@ -1,5 +1,10 @@
 # MyForever — local file server for Termux and Python
 
+
+## Repository knowledge for coding agents
+
+AI coding agents should begin with [AGENTS.md](AGENTS.md), [skills/README.md](skills/README.md), and [skills/agents/UNIVERSAL_AGENT_INSTRUCTIONS.md](skills/agents/UNIVERSAL_AGENT_INSTRUCTIONS.md). The portable [summary.md](summary.md) provides a compact handoff; task-specific architecture, API, database, security, operations, and test notes are indexed in skills/. Keep relevant docs current when implementation changes.
+
 MyForever is a password-protected file manager that runs on your device. It uses Python's standard library, so the core server does not need pip packages, a database, root access, or a Cloudflare account.
 
 The server listens on port `8000` and serves files from the `shared/` folder beside the scripts. The public landing page is at `/`; the existing password-protected application is at `/admin` (and the existing dedicated routes remain available). The first run creates the Shared folder if needed and asks you to choose a password for the current server session. Sign in with username `admin` and that password. An optional **Agent** tab can search supported documents and answer questions through OpenRouter; it requires your own OpenRouter API key and sends selected excerpts to that provider.

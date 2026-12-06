@@ -1,0 +1,38 @@
+# Function and call-flow index
+
+Curated high-impact entry points. Recheck exact signatures in source before changes; helper details are grouped by module.
+
+| Symbol | Inputs → result | Dependencies, callers and side effects |
+|---|---|---|
+| server.FileHandler.authenticate | Request headers → bool or 401 | Protects admin/API/file routes; constant-time Basic credential comparison. |
+| server.FileHandler.same_origin_mutation / allow_same_origin_mutation | Request headers → bool or 403 | Applied before browser mutations; checks Fetch Metadata and Origin/Host. |
+| server.safe_path(raw, allow_root=True) | Shared relative path → Path or None | Used by file operations; rejects traversal, symlinks and resolved paths outside Shared. |
+| FileHandler.do_GET / do_POST / do_PUT / do_DELETE | HTTP request → page/API/file/action | Route dispatch; mutation methods authenticate and apply origin checks; service exceptions map to response codes. |
+| app_db._connect / init | None → SQLite connection/schema status | Uses MYFOREVER_DB_PATH or private default, WAL/FK/busy timeout; refuses DB under Shared; migrations v1–v3. |
+| app_db.create_conversation/list_conversations/get_conversation/add_message/rename_conversation/delete_conversation | Owner/id/content → records/bool | Validate owner and persist conversation history in SQLite. |
+| app_db.upsert_document/retrieve_chunks/save_index_job/last_index_job | Chunk metadata/query/job → persisted index results | Called by rag.py; local bounded lexical index. |
+| agent.scan_files/status/ask | Shared listing or question/client/model/selected paths/history → status/list/answer | Safe extraction and bounded OpenRouter API request; tag state is local ignored JSON. |
+| local_ai.status/start_download/activate/unload/optimize_memory/chat/summarize_pdf/logs | Model/action/question/path → status/result | Fixed model allowlist, verified file and resource/runtime checks, local inference, no remote fallback. |
+| rag.start/status/retrieve/remove | Selected Shared paths/query → job/status/chunks | Safe path validation, one worker, SQLite writes and lexical retrieval. |
+| chat.Hub and handle_websocket | Socket/messages → bounded room events | In-memory chat and WebSocket framing; route is HTTP-authenticated. |
+| dev_terminal.TerminalManager.create/get/list/close/issue/status | Owner/session/purpose/origin → session/status/ticket | Real PTY and one-use ticket hashes. websocket(handler) enforces ticket/origin/controller/auth lease and streams bounded input/output. |
+| hosting.create_application/create_node_source | Validated spec → queued deployment | Separate image/source workflows, unique ID/host port, DB metadata and worker. |
+| hosting._run_job/_run_node_source_job/_spawn/_spawn_source/_wait_ready | App/spec → runtime process/readiness | Image/source preparation, structured subprocess argv, bounded/redacted logs and HTTP readiness. |
+| hosting.start_application/stop_application/restart_application/delete_application/redeploy_application/recover_applications | App ID → status/public app | Per-app lock, ID/owner lookup and per-app process action; recovery reattaches or starts prior active rows once after server start. |
+| hosting.runtime_status/list_applications/get_application/app_logs | None/app ID → capability or app/log data | Public serialization hides secret environment values. |
+| hosting.proxy_request/is_hosted_path/public_app_origins/require_public_app_origin | Request/origin → restricted proxy result | Only known app ports/origins; do not expose arbitrary forwarding. |
+| db_explorer.overview/table | None/table/page/limit/search/sort → redacted rows | Read-only URI/query_only, SQLite metadata allowlist, parameterized search and bounded pages. |
+| health.snapshot/memory_snapshot | Probe flag → measured or unavailable metrics | OS/process/model/DB status; unavailable values stay null/unavailable. |
+| lan_host.server_readiness/health_recovery_decision/classify_network_state/main | Observations → readiness/policy/supervisor loop | Local backend separated from LAN/internet/tunnel/public reachability; bounded retry/recovery. |
+| ReliabilityState methods | State path/fields/events → bounded journal | Atomic private persistence; refuses unsafe state path and excludes credentials/request bodies. |
+| server_logs.record/logs | Event/details/limit → bounded redacted logs | Allowlisted event fields and secret/query redaction. |
+| execution_engine.diagnostics.run_diagnostics | Config → report/exit status | Fixed process/filesystem/loopback probes; doesn't install runtime or infer OCI from executable presence. |
+
+## Typical call chains
+
+- HTTP → FileHandler auth/origin → service module → SQLite/files/process.
+- Agentic: /api/agentic/ask → conversation lookup/history → local_ai.chat or agent.ask → persistence/activity.
+- Index: /api/rag/index → memory guard → rag.start → safe extraction → app_db chunks.
+- Hosting: create API → validate and allocate port → persistent row/private config → worker/runtime → health path → optional proxy.
+- Terminal: session API → PTY → ticket API → /ws/dev → replay/live input. Reconnect uses session identity; it must not create a replacement shell unnecessarily.
+- Service: myforever_service.sh → detached lan_host.py → owned backend/network children → authenticated readiness.
