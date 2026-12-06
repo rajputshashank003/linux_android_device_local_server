@@ -233,6 +233,90 @@ console.log(JSON.stringify([...Object.values(extraKeySequences),...Object.values
             self.assertEqual(response.status, 200)
         self.sessions.remove(sid)
 
+    @unittest.skipUnless(dev_terminal.MANAGER.shell and shutil.which('node'), 'Termux shell and Node.js are required')
+    def test_large_unicode_paste_is_chunked_and_keeps_websocket_and_pty_alive(self):
+        from hashlib import sha256
+        from pathlib import Path
+
+        page = Path(__file__).resolve().parents[1].joinpath('dev.html').read_text()
+        helpers = page.split('/* TERMINAL_INPUT_HELPERS_BEGIN */', 1)[1].split('/* TERMINAL_INPUT_HELPERS_END */', 1)[0]
+        pasted = ('clipboard café 😀 line\n').encode('utf-8').decode('utf-8') * 1400
+        probe = helpers + '\nconsole.log(JSON.stringify(splitTerminalInput(' + json.dumps(pasted) + ')));\n'
+        result = subprocess.run(['node', '-e', probe], capture_output=True, text=True, check=True, timeout=5)
+        chunks = json.loads(result.stdout)
+        self.assertGreater(len(chunks), 1)
+        self.assertEqual(''.join(chunks), pasted)
+        self.assertTrue(all(len(chunk.encode('utf-8')) <= 4096 for chunk in chunks))
+
+        sid = self.create()
+        _, grant = self.api('/api/dev/tickets', 'POST', {'sessionId': sid})
+        sock, response = self.ws_connect(grant['ticket'])
+        self.addCleanup(sock.close)
+        self.assertIn(b'101 Switching Protocols', response)
+        opcode, payload = self.recv_frame(sock)
+        self.assertEqual(json.loads(payload)['type'], 'ready')
+        sock.sendall(self.client_frame(1, json.dumps({'type':'attach','cursor':0}).encode()))
+        attached = False
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline and not attached:
+            try:
+                opcode, payload = self.recv_frame(sock)
+            except socket.timeout:
+                continue
+            if opcode == 1:
+                attached = json.loads(payload).get('type') == 'attached'
+        self.assertTrue(attached)
+
+        expected = pasted.encode('utf-8')
+        digest = sha256(expected).hexdigest()
+        program = ('import sys,tty,hashlib; tty.setraw(sys.stdin.fileno()); '
+                   'sys.stdout.write("PASTE_READY"); sys.stdout.flush(); '
+                   f'data=sys.stdin.buffer.read({len(expected)}); '
+                   'print("PASTE_SHA256:"+hashlib.sha256(data).hexdigest(), flush=True)')
+        command = 'python -c ' + shlex.quote(program) + '\n'
+        sock.sendall(self.client_frame(1, json.dumps({'type':'input','data':command}).encode()))
+        output = bytearray()
+        deadline = time.monotonic() + 8
+        while time.monotonic() < deadline and b'PASTE_READY' not in output:
+            try:
+                opcode, payload = self.recv_frame(sock)
+            except socket.timeout:
+                continue
+            if opcode == 2:
+                output.extend(payload[8:])
+        self.assertIn(b'PASTE_READY', output)
+
+        for chunk in chunks:
+            message = json.dumps({'type':'input','data':chunk}, ensure_ascii=True).encode()
+            self.assertLessEqual(len(message), dev_terminal.MAX_FRAME)
+            self.assertLessEqual(len(chunk.encode('utf-8')), dev_terminal.MAX_INPUT)
+            sock.sendall(self.client_frame(1, message))
+        marker = ('PASTE_SHA256:' + digest).encode()
+        deadline = time.monotonic() + 15
+        while time.monotonic() < deadline and marker not in output:
+            try:
+                opcode, payload = self.recv_frame(sock)
+            except socket.timeout:
+                continue
+            if opcode == 2:
+                output.extend(payload[8:])
+        self.assertIn(marker, output, 'the full UTF-8 paste should arrive in order at the same PTY')
+
+        sock.sendall(self.client_frame(1, json.dumps({'type':'heartbeat','at':99}).encode()))
+        heartbeat = False
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline and not heartbeat:
+            try:
+                opcode, payload = self.recv_frame(sock)
+            except socket.timeout:
+                continue
+            if opcode == 1 and json.loads(payload).get('type') == 'heartbeat':
+                heartbeat = True
+        self.assertTrue(heartbeat, 'the WebSocket must remain connected after a large paste')
+        session = dev_terminal.MANAGER.get('admin', sid)
+        self.assertIsNotNone(session)
+        self.assertFalse(session.closed)
+
     @unittest.skipUnless(dev_terminal.MANAGER.shell, 'Termux Bash/Zsh is unavailable')
     def test_arrow_home_end_and_control_keys_work_in_interactive_shell(self):
         sid = self.create()
