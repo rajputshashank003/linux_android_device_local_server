@@ -18,6 +18,7 @@ export default function useAgent() {
 		[filter, setFilter] = useState(''),
 		[configured, setConfigured] = useState(false),
 		[local, setLocal] = useState<Record<string, unknown>>({}),
+		[optimization, setOptimization] = useState<Record<string, unknown> | null>(null),
 		[rag, setRag] = useState<Record<string, unknown>>({}),
 		[answer, setAnswer] = useState(''),
 		[sources, setSources] = useState<Array<Record<string, unknown>>>([]),
@@ -303,6 +304,7 @@ export default function useAgent() {
 			setStatus('Checking memory before optimization…');
 			const result = await agentApi.localAction('memory/optimize');
 			setLocal(result);
+			setOptimization(result);
 			setStatus(String(result.message || 'Memory optimization completed.'));
 		} catch (error) {
 			setStatus(error instanceof Error ? error.message : 'Memory optimization failed.');
@@ -332,6 +334,7 @@ export default function useAgent() {
 			setFilter,
 			configured,
 			local,
+			optimization,
 			rag,
 			answer,
 			sources,
@@ -362,6 +365,7 @@ export default function useAgent() {
 			filter,
 			configured,
 			local,
+			optimization,
 			rag,
 			answer,
 			sources,

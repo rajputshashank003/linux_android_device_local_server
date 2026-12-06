@@ -16,6 +16,7 @@ export type AgentValue = {
 	setFilter: (value: string) => void;
 	configured: boolean;
 	local: Record<string, unknown>;
+	optimization: Record<string, unknown> | null;
 	rag: Record<string, unknown>;
 	answer: string;
 	sources: Array<Record<string, unknown>>;

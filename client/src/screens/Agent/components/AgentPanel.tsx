@@ -57,7 +57,14 @@ export default function AgentPanel(): React.JSX.Element {
 						{v.provider === 'local' && (
 							<button
 								className='button'
-								disabled={Boolean((v.local.download as Record<string, unknown> | undefined)?.running)}
+								disabled={
+									Boolean((v.local.download as Record<string, unknown> | undefined)?.running) ||
+									(selectedModel?.installed
+										? !v.local.engineAvailable ||
+											v.local.availableMemoryMb == null ||
+											Number(v.local.availableMemoryMb) < Number(v.local.minimumMemoryMbToLoad || Number.POSITIVE_INFINITY)
+										: !v.local.downloadSpaceOk)
+								}
 								onClick={() =>
 									void v.localAction(
 										v.local.activeModel === v.model ? 'models/unload' : selectedModel?.installed ? 'models/activate' : 'models/download',
@@ -95,6 +102,22 @@ export default function AgentPanel(): React.JSX.Element {
 					{v.provider === 'local' && !v.local.inferenceReady && (
 						<p className='notice'>
 							The selected local model is not loaded yet. Install or load an available model to enable local answers.
+						</p>
+					)}
+					{v.provider === 'local' && (
+						<p className='agent-runtime-status'>
+							Available memory: {v.local.availableMemoryMb == null ? 'unavailable' : `${String(v.local.availableMemoryMb)} MiB`} /{' '}
+							{String(v.local.totalMemoryMb || '?')} MiB · CPU {String(v.local.cpuArchitecture || 'unavailable')} · storage{' '}
+							{v.local.diskFreeMb == null ? 'unavailable' : `${String(v.local.diskFreeMb)} MiB free`}
+							{v.local.memoryPressure ? ' · Memory pressure; inference paused.' : ''}
+						</p>
+					)}
+					{v.optimization && (
+						<p className='agent-runtime-status' role='status'>
+							{String(v.optimization.message || 'Memory optimization completed.')} Available RAM:{' '}
+							{String((v.optimization.before as Record<string, unknown> | undefined)?.availableMemoryMb ?? 'unavailable')} →{' '}
+							{String((v.optimization.after as Record<string, unknown> | undefined)?.availableMemoryMb ?? 'unavailable')} MiB. Model files
+							are preserved.
 						</p>
 					)}
 					{v.provider === 'local' && Boolean((v.local.download as Record<string, unknown> | undefined)?.running) && (

@@ -69,6 +69,16 @@ describe('Agent', () => {
 		expect(screen.getByText('6/6 files selected · 0/3 images')).toBeInTheDocument();
 	});
 
+	it('shows an explicit loading state while backend requests are pending', () => {
+		vi.mocked(agentApi.status).mockReturnValueOnce(new Promise(() => {}));
+		render(<Agent />);
+		expect(screen.getByText('Loading files and model configuration…')).toBeInTheDocument();
+	});
+	it('shows an empty state when the backend has no files', async () => {
+		vi.mocked(agentApi.files).mockResolvedValueOnce({ items: [] });
+		render(<Agent />);
+		expect(await screen.findByText('No matching files.')).toBeInTheDocument();
+	});
 	it('shows backend loading failures including unauthorized responses', async () => {
 		vi.mocked(agentApi.status).mockRejectedValueOnce(new Error('Request failed (401)'));
 		render(
