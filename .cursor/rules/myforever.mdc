@@ -1,0 +1,6 @@
+---
+description: Shared MyForever repository knowledge and safety rules
+alwaysApply: true
+---
+
+Before repository work, read AGENTS.md, skills/README.md and skills/agents/UNIVERSAL_AGENT_INSTRUCTIONS.md, then consult relevant skills. Verify source, preserve unrelated changes and functionality, run applicable tests, and update affected docs plus summary.md after code changes. Do not include secrets or modify production without task scope.

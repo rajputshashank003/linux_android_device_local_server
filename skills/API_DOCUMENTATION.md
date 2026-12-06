@@ -1,0 +1,60 @@
+# HTTP and WebSocket APIs
+
+All requests route through server.FileHandler. Unless marked public, HTTP routes require the existing admin Basic password; the application has one admin credential, not a multi-user account model. State-changing methods also check same-origin metadata. JSON request bodies are bounded.
+
+## Pages and file routes
+
+| Method/path | Authentication and behavior |
+|---|---|
+| GET / | Public landing.html; legacy /?view=agentic requires auth. |
+| GET /admin, /admin/login, /agentic | Authenticated ui.html. |
+| GET /host, /host/new, /host/existing, /deployed/<safe-id> | Authenticated hosting.html. |
+| GET /dev | Authenticated dev.html. |
+| GET /assets/xterm/* and /assets/pdfjs/* | Authenticated fixed allowlisted assets. |
+| GET /preview?path=, /download?path=, /zip?path= | Authenticated Shared file stream/archive. |
+| /hosted/<id>/... | Hosting proxy dispatch before generic auth; publication and separate-origin policy determine public/private access. |
+
+## Read APIs
+
+| GET path | Result |
+|---|---|
+| /api/capabilities | Feature availability booleans; not an authorization grant. |
+| /api/list?path= and /api/search?q= | Shared entries/search results. |
+| /api/clipboard | In-memory shared text/update time. |
+| /api/agent/status and /api/agent/files | Agent config and bounded file list. |
+| /api/local-ai/status?model= and /api/local-ai/logs | Model status and logs, no key values. |
+| /api/conversations?owner= and /api/conversations/<id>?owner= | Owner-scoped persistent conversations. |
+| /api/agentic/activity?owner=&after=&limit=&requestId=&conversationId= | Bounded owner-scoped in-memory activity. |
+| /api/rag/status | Index job/doc status. |
+| /api/health/live, /api/health/ready, /api/health?probe= | Liveness, DB readiness, broader health; authenticated. |
+| /api/agentic/metrics/memory | Measured memory, nullable if unavailable. |
+| /api/database/overview and /api/database/table?name=&page=&limit=&search=&sort=&direction= | Read-only schema/table data; maximum 100 rows per page. |
+| /api/hosting/status, /api/hosting/apps, /api/hosting/apps/<id>, /api/hosting/apps/<id>/logs | Runtime inventory, deployments, diagnostics/log tail. |
+| /api/direct-hosting/status and /api/direct-hosting/logs | Optional direct-host status/logs. |
+| /api/logs?limit= | Redacted bounded events. |
+| /api/dev/status and /api/dev/sessions | PTY capability and sessions. |
+
+## Mutations
+
+- PUT /api/clipboard: text up to 32 KiB.
+- PUT /api/agent/tags: file/tag metadata validated by agent module.
+- PUT /api/mkdir and /api/upload: Shared paths; upload is bounded to 512 MiB and streamed.
+- POST /api/rename, /api/move, /api/delete: structured Shared operations.
+- POST /api/dev/sessions: empty object; creates actual shell, accepts no command or path.
+- POST /api/dev/tickets: sessionId and connect/reauth purpose; short-lived one-use ticket.
+- DELETE /api/dev/sessions/<id>: closes only selected session.
+- POST /api/hosting/apps or /api/hosting/source: OCI image or separate Node source config, returns queued deployment.
+- POST /api/hosting/apps/<id>: start/stop/restart/redeploy/publish/delete; delete requires confirmation ID.
+- POST /api/conversations, /api/conversations/message, /rename, /delete: owner-scoped CRUD.
+- POST /api/agentic/ask and /api/agent/ask: conversation-aware or file-grounded assistant.
+- POST /api/rag/index and /api/rag/remove: selected Shared file indexing.
+- POST /api/local-ai/models/download, /models/activate, /models/unload, /models/delete, /memory/optimize, /chat, /documents/summarize: fixed local model workflows.
+- POST /api/direct-hosting/<action>: optional diagnostics/config/start/stop/DNS operations. Review direct_host.py before operational use.
+
+## WebSockets
+
+/ws/chat is reached after the HTTP auth gate and carries in-memory chat. Display names are not verified identities.
+
+/ws/dev performs its own security check: authenticated ticket issuance, one-use ticket in Sec-WebSocket-Protocol, same-origin match, correct protocol, live owner/session match, a single-controller lease and renewable auth lease. PTY output replay is bounded. Terminal access equals Termux-user shell access.
+
+Errors generally use a JSON error field and 400/401/403/404/409/429/500/503 responses as appropriate. Preserve server-side authorization.
