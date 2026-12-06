@@ -37,3 +37,18 @@ Curated high-impact entry points. Recheck exact signatures in source before chan
 - Hosting: create API → validate and allocate port → persistent row/private config → worker/runtime → health path → optional proxy.
 - Terminal: session API → PTY → ticket API → /ws/dev → replay/live input. Reconnect uses session identity; it must not create a replacement shell unnecessarily.
 - Service: myforever_service.sh → detached lan_host.py → owned backend/network children → authenticated readiness.
+
+
+## Frontend serving helpers
+
+| Function | File | Behavior / side effects |
+|---|---|---|
+| `enabled_pages(environ=None)` | `frontend_serving.py` | Parses the comma-separated opt-in selector without mutating state. |
+| `enabled(page, environ=None)` | `frontend_serving.py` | Checks a page selector; default environment enables no React pages. |
+| `_manifest(dist_dir=None)` | `frontend_serving.py` | Reads the Vite manifest; returns `None` for absent/invalid data. |
+| `_closure(entry_key, manifest)` | `frontend_serving.py` | Walks static and dynamic imports and computes the manifest file closure. |
+| `static_files(dist_dir=None)` | `frontend_serving.py` | Returns all staged assets and the public landing dependency closure. |
+| `page_path(page, dist_dir=None)` | `frontend_serving.py` | Resolves only the fixed landing/admin entry filenames. |
+| `asset_path(request_path, dist_dir=None)` | `frontend_serving.py` | Resolves only exact manifest-listed paths under the built static directory; rejects traversal and outside symlinks. |
+| `is_public_asset(request_path, dist_dir=None)` | `frontend_serving.py` | Checks membership in the landing entry closure. |
+| `asset_content_type(path)` | `frontend_serving.py` | Uses Python's MIME database with binary fallback. |

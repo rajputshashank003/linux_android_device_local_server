@@ -4,7 +4,7 @@ Portable handoff for an AI coding agent. The checked-out repository is the sourc
 
 ## Purpose and stack
 
-MyForever (rajputshashank003/linux_android_device_local_server) is a self-hosted file workspace for Termux/Android and ordinary Python. Backend: Python 3 ThreadingHTTPServer in server.py. Frontend: vanilla JavaScript/CSS in HTML documents. Persistence: SQLite via app_db.py. Core dependencies are Python standard library; optional PDF extraction uses pypdf. There is no npm build pipeline.
+MyForever (rajputshashank003/linux_android_device_local_server) is a self-hosted file workspace for Termux/Android and ordinary Python. Backend: Python 3 ThreadingHTTPServer in server.py. Frontend: vanilla JavaScript/CSS in HTML documents. Persistence: SQLite via app_db.py. Core dependencies are Python standard library; optional PDF extraction uses pypdf. The React + TypeScript frontend migration is staged under `docs/frontend-revamp/`; legacy pages remain the serving default until each page passes parity review. At the recorded baseline no React client existed; an opt-in preview client now lives under `client/` (Vite build committed in `client/dist`, served by `frontend_serving.py` only when `MYFOREVER_REACT_PAGES` is set; `/static/` is closed otherwise). It migrates no admin features yet; do not enable it in production.
 
 ## Architecture and files
 
@@ -31,7 +31,11 @@ Shared file operations reject path traversal/symlinks and upload through bounded
 
 Foreground local start: create shared/ if absent, then bash run_myforever.sh; visit http://127.0.0.1:8000/admin. Persistent Termux commands are in README and myforever_service.sh; do not start competing port 8000 servers.
 
-Full suite: python -m unittest discover -s tests -q. Other checks: python -m execution_engine.diagnostics; Python py_compile; bash -n manager/boot scripts; python scripts/validate_knowledge.py. No frontend build command; Node syntax check is optional if installed.
+Full suite: python -m unittest discover -s tests -q. Other checks: `python -m execution_engine.diagnostics`; Python `py_compile`; `bash -n myforever_service.sh myforever_android_watchdog.sh termux/boot/10-myforever.sh`; `python scripts/validate_knowledge.py`. For the staged client, run npm ci/typecheck/lint/test/build in `client/`.
+
+## Frontend migration status
+
+Migration baseline: origin/main `db902bfa`. Phase 0 recorded; inventory/ledger work and the initial opt-in client preview are in progress. The local preview currently contains a public landing shell and a non-functional admin review shell. See `docs/frontend-revamp/BASELINE.md`, `PLAN_DECISIONS.md`, `skills/migration/README.md`, and `skills/migration/TEST_LEDGER.md`. Migration defaults keep server-side Basic Auth, public landing separation, legacy serving until page gates, and vendored xterm/PDF.js. The Vite proxy must preserve browser Origin/Host; rewriting Origin would weaken CSRF checks.
 
 ## Architecture decisions and limitations
 
@@ -39,4 +43,4 @@ Preserve server-side auth, APIs, SQLite and user files. Local inference must not
 
 ## Current state and handoff
 
-Knowledge-system work is on feat/repository-skills, branched from origin/main ba0fcd9 when inspected. Docs describe source; historical/live reports are not freshly verified by this docs task. Run full tests and doc validator before commit. Next work should start by reading AGENTS.md, skills/README.md and UNIVERSAL_AGENT_INSTRUCTIONS.md, then only relevant docs. Update affected skills and this summary after behavior changes.
+The current migration work is isolated on a feature branch from `origin/main` db902bf. Existing checkout changes outside that worktree are preserved and not included. Read `AGENTS.md`, `skills/README.md`, and `skills/agents/UNIVERSAL_AGENT_INSTRUCTIONS.md` before changes, then only relevant skills. Update affected documentation and this summary with code changes.

@@ -209,9 +209,14 @@ class FileHandler(BaseHTTPRequestHandler):
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
+            extra = tuple(headers)
+            names = {key.lower() for key, _ in extra}
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Cache-Control", "no-store")
-            for key, value in headers:
+            if "cache-control" not in names:
+                self.send_header("Cache-Control", "no-store")
+            for key, value in extra:
+                if key.lower() == "x-content-type-options":
+                    continue
                 self.send_header(key, value)
             self.end_headers()
             if body:
@@ -258,23 +263,64 @@ class FileHandler(BaseHTTPRequestHandler):
             import dev_terminal
             dev_terminal.websocket(self)
             return
+        import frontend_serving
+        react_pages = frontend_serving.enabled_pages()
+        react_landing = "landing" in react_pages
+        react_admin = "admin" in react_pages
+        # React build assets exist only while a page selector is enabled. Public
+        # access is limited to the landing entry's manifest dependency closure,
+        # and only while the React landing page itself is enabled.
+        if route.path.startswith("/static/") and react_pages:
+            public = react_landing and frontend_serving.is_public_asset(self.path)
+            if not public and not self.authenticate():
+                return
+            asset = frontend_serving.asset_path(self.path)
+            if asset is None:
+                self.reply(404, b"Not found")
+                return
+            self.reply(200, asset.read_bytes(), frontend_serving.asset_content_type(asset), (
+                ("Cache-Control", "private, max-age=31536000, immutable"),
+                ("Content-Security-Policy", "default-src 'none'"),
+            ))
+            return
         # Keep the previous authenticated Agentic Chat query URL working while
         # the bare root becomes the static public landing page.
         if route.path == "/" and query_value(route.query, "view") == "agentic":
             if not self.authenticate():
                 return
-            self.serve_html_page(UI_FILE, inject_navigation=True, admin=True)
+            if react_admin:
+                page = frontend_serving.page_path("admin")
+                if page is None:
+                    self.reply(500, b"React frontend build is missing")
+                else:
+                    self.serve_html_page(page, admin=True)
+            else:
+                self.serve_html_page(UI_FILE, inject_navigation=True, admin=True)
             return
         # Only this static document is public. Every API, file, and admin route
         # continues through the existing server-side Basic authentication check.
         if route.path == "/":
-            self.serve_html_page(LANDING_UI_FILE)
+            if react_landing:
+                page = frontend_serving.page_path("landing")
+                if page is None:
+                    self.reply(500, b"React frontend build is missing")
+                else:
+                    self.serve_html_page(page)
+            else:
+                self.serve_html_page(LANDING_UI_FILE)
             return
         if not self.authenticate():
             return
         q = route.query
         if (route.path in ("/admin", "/admin/login", "/agentic", "/host", "/host/new", "/host/existing", "/dev")
                 or re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path)):
+            if route.path in ("/admin", "/admin/login", "/agentic") and react_admin:
+                page = frontend_serving.page_path("admin")
+                if page is None:
+                    self.reply(500, b"React frontend build is missing")
+                else:
+                    self.serve_html_page(page, admin=True)
+                return
             page_file = HOSTING_UI_FILE if (route.path in ("/host", "/host/new", "/host/existing") or re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path)) else DEV_UI_FILE if route.path == "/dev" else UI_FILE
             self.serve_html_page(page_file, inject_navigation=True, admin=True)
         elif route.path == "/api/capabilities":

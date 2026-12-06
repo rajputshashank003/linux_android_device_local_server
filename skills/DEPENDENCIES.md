@@ -2,11 +2,11 @@
 
 ## Python
 
-Backend/tests primarily use Python standard library. requirements-agent.txt declares optional pypdf>=5,<7 for PDF extraction. Missing pypdf is handled as unavailable. No pyproject.toml, setup.py, Python lockfile or npm package manifest is tracked.
+Backend/tests primarily use Python standard library. requirements-agent.txt declares optional pypdf>=5,<7 for PDF extraction. Missing pypdf is handled as unavailable. There is no pyproject.toml or setup.py. The staged frontend uses the pinned `client/package-lock.json`; `client/node_modules/` is not committed.
 
 ## Browser assets
 
-assets/xterm/ contains vendored xterm.js, fit addon and licenses. assets/pdfjs/6.4.299/ contains PDF.js build, CMaps/fonts/WASM and notices. Do not update vendor trees without checking upstream version and license. No npm build is part of the main application.
+assets/xterm/ contains vendored xterm.js, fit addon and licenses. assets/pdfjs/6.4.299/ contains PDF.js build, CMaps/fonts/WASM and notices. Do not update vendor trees without checking upstream version and license. The staged frontend build uses React 18, TypeScript, Vite, React Router, Tailwind CSS v4, Lucide, Framer Motion, React Hot Toast, Vitest, Testing Library, Playwright and ESLint. Vite/Tailwind are dev dependencies. The Python server serves committed `client/dist` pages and `/static/<file>` assets only while `MYFOREVER_REACT_PAGES` is non-empty; with the default empty value `/static/` requires auth and returns 404, and legacy pages are served. Framer Motion transitive `motion-dom`/`motion-utils` versions are pinned with npm overrides for the selected Framer Motion version.
 
 ## Optional runtimes/services
 

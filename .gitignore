@@ -7,3 +7,6 @@ shared/
 .config/myforever/openrouter_key
 __pycache__/
 *.py[cod]
+client/node_modules/
+client/test-results/
+client/playwright-report/

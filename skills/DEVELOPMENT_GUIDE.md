@@ -14,8 +14,13 @@ For a persistent Termux deployment, read README and the reliability docs first; 
 - bash -n myforever_service.sh myforever_android_watchdog.sh termux/boot/10-myforever.sh
 - python scripts/validate_knowledge.py
 
-There is no frontend build command. If editing inline JS, run Node syntax checks on temporary extracted blocks when Node exists.
+The React client is being introduced under `client/`; follow its package scripts after the scaffold exists. While pages remain legacy, if editing inline JS, run Node syntax checks on temporary extracted blocks when Node exists. See `docs/frontend-revamp/BASELINE.md` for the migration baseline.
 
 ## Debugging
 
 Use tests and redacted private logs. Never print password/token files or full environment values. Health endpoints require auth. Before live changes, identify actual served root, supervisor, DB and backup procedure; checkout changes may not update another live copy.
+
+
+### Local React preview
+
+Install pinned packages with `cd client && npm ci`, then run `../scripts/preview_frontend.sh`. Open `http://127.0.0.1:5173` on the same device. This Vite preview is loopback-only and UI-only; it does not connect to the backend. The admin route preview is available at `http://127.0.0.1:5173/admin`. Run browser smoke tests with `npm run e2e` after installing the Playwright Chromium browser.

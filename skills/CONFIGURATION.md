@@ -25,3 +25,10 @@ Names and purposes only; never document values of secrets.
 | ~/.local/state/myforever/ | Logs, supervisor journal, runtime state. |
 
 Inspect source/deployment overrides before operational use. Never print secret file contents or full environment values.
+
+
+## Staged React frontend (local/opt-in)
+
+`MYFOREVER_REACT_PAGES` is a comma-separated, opt-in page selector for the staged Vite build. It accepts `landing` and `admin` only while those pages are implemented. The default is empty, which serves the existing vanilla pages. `host` and `dev` remain on legacy pages until their dedicated migration gates are passed. Missing builds return a generic 500 response and do not fall back silently. **Do not set `landing` or `admin` in production yet:** the React landing is not a legacy-equivalent replacement (see `skills/migration/DIVERGENCES.md` L11) and `admin` is a preview shell with no file manager, so enabling it would hide every admin feature.
+
+The local UI shell can be previewed with `scripts/preview_frontend.sh` after `npm ci` in `client/`. Vite binds to `127.0.0.1:5173` and the preview shell does not proxy APIs or expose private data.

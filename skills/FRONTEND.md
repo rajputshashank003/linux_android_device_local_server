@@ -8,7 +8,7 @@
 - dev.html is a separate terminal UI with vendored xterm 6 and fit addon, configurable scrollback/font/theme/cursor/extra keys, normal-buffer touch scrolling, copy/paste controls, fullscreen, mobile viewport fitting, deduplicated PTY resize and existing session reconnect handling.
 - main_navigation.html is inserted server-side at a marker in admin pages.
 
-No frontend framework/router or build system is tracked. server.py maps direct URL paths to fixed HTML documents; hosting page JavaScript manages subroute history. Test direct navigation and refresh after route changes.
+A staged React 18 + TypeScript + Vite client now exists in `client/`; legacy pages remain the behavior oracle and serving default. The current React entries are preview shells, not a complete feature migration. `server.py` maps direct URL paths to fixed pages and `frontend_serving.py` validates the opt-in manifest-backed assets. Hosting page JavaScript continues to own its subroute behavior until that screen is migrated. Test direct navigation and refresh after route changes.
 
 ## State and APIs
 
@@ -20,4 +20,6 @@ Reuse existing CSS tokens; preserve theme, mobile/tablet layouts, accessibility 
 
 ## JavaScript checks
 
-HTML documents contain inline scripts. If Node is available, extract script blocks to temporary files and run node --check. Do not add generated bundles; no build command exists.
+For legacy inline scripts, extract blocks to temporary files and run `node --check`. For the React client run `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` in `client/`. The committed `client/dist` output is checked for freshness. Do not treat build success as behavior parity.
+
+For migration-specific component, routing, and serving rules, see [modules/FRONTEND_REACT.md](modules/FRONTEND_REACT.md).
