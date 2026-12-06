@@ -1,0 +1,41 @@
+import { createContext, useContext } from 'react';
+export type AgentFile = Record<string, unknown> & { path: string; name: string; tags?: string[] };
+export type AgentValue = {
+	files: AgentFile[];
+	filteredFiles: AgentFile[];
+	models: Array<Record<string, unknown>>;
+	provider: 'openrouter' | 'local';
+	setProvider: (value: 'openrouter' | 'local') => void;
+	model: string;
+	setModel: (value: string) => void;
+	selected: string[];
+	toggleFile: (file: AgentFile, checked: boolean) => void;
+	question: string;
+	setQuestion: (value: string) => void;
+	filter: string;
+	setFilter: (value: string) => void;
+	configured: boolean;
+	local: Record<string, unknown>;
+	optimization: Record<string, unknown> | null;
+	rag: Record<string, unknown>;
+	answer: string;
+	sources: Array<Record<string, unknown>>;
+	status: string;
+	loading: boolean;
+	busy: boolean;
+	refresh: () => Promise<void>;
+	ask: () => Promise<void>;
+	localAction: (action: string, data?: Record<string, unknown>) => Promise<void>;
+	showLocalLogs: () => Promise<void>;
+	saveTags: (file: AgentFile) => Promise<void>;
+	startIndex: (paths: string[]) => Promise<void>;
+	removeIndex: (path: string) => Promise<void>;
+	summarize: (path: string) => Promise<void>;
+	optimize: () => Promise<void>;
+};
+export const AgentContext = createContext<AgentValue | null>(null);
+export function useAgentContext(): AgentValue {
+	const value = useContext(AgentContext);
+	if (!value) throw new Error('Agent requires AgentContext.');
+	return value;
+}

@@ -52,3 +52,16 @@ Curated high-impact entry points. Recheck exact signatures in source before chan
 | `asset_path(request_path, dist_dir=None)` | `frontend_serving.py` | Resolves only exact manifest-listed paths under the built static directory; rejects traversal and outside symlinks. |
 | `is_public_asset(request_path, dist_dir=None)` | `frontend_serving.py` | Checks membership in the landing entry closure. |
 | `asset_content_type(path)` | `frontend_serving.py` | Uses Python's MIME database with binary fallback. |
+
+## React client key functions
+
+| Function | File | Responsibility |
+|---|---|---|
+| `apiRequest<T>` / `uploadFile` | `client/src/utils/api_request/utils.ts` | Same-origin requests, response/error normalization, Basic-auth-compatible credentials, and upload progress. |
+| `useAgent` | `client/src/screens/Agent/useAgent.ts` | Agent/local-AI/RAG screen state, existing API calls, model/file selection, request status, bounded polling, model lifecycle actions, RAG state, and local memory optimization results. |
+| `useWorkspace` | `client/src/screens/Workspace/useWorkspace.ts` | Workspace state, route query path, polling, stale request generation and file/clipboard actions. |
+| `useHosting` | `client/src/screens/HostingOverview/useHosting.ts` | Shared hosting app/status loading and lifecycle operations. |
+| `useDatabase` | `client/src/screens/Database/useDatabase.ts` | Database explorer state, table loading, search and pagination. |
+| `useDevTerminal` | `client/src/screens/DevTerminal/useDevTerminal.ts` | Dev screen connection/session/error state. PTY and WebSocket lifecycle currently resides in `TerminalPanel.tsx`. |
+
+These are current source locations, not evidence that legacy parity is complete.

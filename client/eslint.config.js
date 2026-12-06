@@ -4,6 +4,7 @@ import tsPlugin from '@typescript-eslint/eslint-plugin';
 import reactPlugin from 'eslint-plugin-react';
 import hooksPlugin from 'eslint-plugin-react-hooks';
 import prettierConfig from 'eslint-config-prettier';
+import globals from 'globals';
 
 export default [
 	{ ignores: ['dist/**', 'node_modules/**'] },
@@ -14,6 +15,11 @@ export default [
 			parser: tsParser,
 			parserOptions: { ecmaFeatures: { jsx: true }, sourceType: 'module' },
 			globals: {
+				...globals.browser,
+				XTermInstance: 'readonly',
+				XTermFitAddon: 'readonly',
+				BodyInit: 'readonly',
+				HeadersInit: 'readonly',
 				window: 'readonly',
 				document: 'readonly',
 				localStorage: 'readonly',

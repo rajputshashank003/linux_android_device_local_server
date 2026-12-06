@@ -2,6 +2,8 @@ export type ApiFailure = Error & { status?: number; payload?: unknown };
 export type ApiRequestOptions = {
 	method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 	data?: unknown;
+	body?: BodyInit | null;
+	headers?: HeadersInit;
 	responseType?: 'json' | 'text' | 'blob';
 	timeoutMs?: number;
 };
@@ -13,8 +15,8 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 	const response = await fetch(path, {
 		method: options.method ?? 'GET',
 		credentials: 'same-origin',
-		headers: options.data === undefined ? undefined : { 'Content-Type': 'application/json' },
-		body: options.data === undefined ? undefined : JSON.stringify(options.data),
+		headers: options.headers ?? (options.data === undefined ? undefined : { 'Content-Type': 'application/json' }),
+		body: options.body ?? (options.data === undefined ? undefined : JSON.stringify(options.data)),
 		signal: options.timeoutMs === undefined ? undefined : AbortSignal.timeout(options.timeoutMs),
 	}).catch((cause: unknown) => {
 		const error = new Error(
@@ -44,4 +46,49 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 	const type = response.headers.get('Content-Type') ?? '';
 	if (type.includes('json')) return (await response.json()) as T;
 	return (await response.text()) as T;
+}
+
+export type UploadProgress = { loaded: number; total: number };
+
+// XHR is kept inside this boundary solely to retain the legacy per-file upload progress.
+export function uploadFile(
+	path: string,
+	file: File,
+	onProgress: (progress: UploadProgress) => void,
+	signal?: AbortSignal,
+): Promise<{ path: string; size: number }> {
+	return new Promise((resolve, reject) => {
+		const request = new XMLHttpRequest();
+		request.open('PUT', path);
+		request.withCredentials = true;
+		request.setRequestHeader('Content-Type', 'application/octet-stream');
+		request.upload.onprogress = (event) => {
+			if (event.lengthComputable) onProgress({ loaded: event.loaded, total: event.total });
+		};
+		request.onload = () => {
+			let payload: unknown = null;
+			try {
+				payload = request.responseText ? JSON.parse(request.responseText) : {};
+			} catch {
+				payload = { error: request.responseText };
+			}
+			if (request.status < 200 || request.status >= 300) {
+				const value = payload as { error?: string };
+				const error = new Error(value.error || request.responseText || `Request failed (${request.status})`) as ApiFailure;
+				error.status = request.status;
+				error.payload = payload;
+				if (request.status === 401) window.dispatchEvent(new CustomEvent('myforever:auth-required'));
+				reject(error);
+				return;
+			}
+			resolve({ path, size: file.size });
+		};
+		request.onerror = () => reject(new Error('Network request failed.'));
+		request.onabort = () => reject(new Error('Upload cancelled.'));
+		if (signal) {
+			if (signal.aborted) request.abort();
+			else signal.addEventListener('abort', () => request.abort(), { once: true });
+		}
+		request.send(file);
+	});
 }

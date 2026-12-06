@@ -29,6 +29,11 @@
 |---|---|
 | docs/frontend-revamp/ | Migration decisions, inventory, baseline, architecture, parity and test/security reports. |
 | client/ | Staged React/Vite source and committed build; current screens are previews, not a full replacement. |
+| client/src/App.tsx | React admin route tree; opt-in until migration gates pass. |
+| client/src/screens/ | React landing, workspace, Agent, database, Agentic Chat, hosting and Dev terminal screen work; migration incomplete. |
+| client/src/screens/Agent/ | Agent screen, hook, typed context, file/model/RAG workflows, and focused behavior tests. |
+| client/src/utils/api_request/ | Same-origin typed client API modules and upload request boundary. |
+| client/dist/ | Committed Vite output used only when a React page is selected. |
 | frontend_serving.py | Opt-in Vite manifest asset allowlist and public/admin entry closure. |
 | skills/migration/ | Generated source inventory, parity matrix, test/divergence ledgers and lessons. |
 | scripts/inventory_frontend.py | Generates legacy and client frontend inventories; static scan only. |

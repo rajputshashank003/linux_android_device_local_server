@@ -1,25 +1,15 @@
 # Frontend
 
-## Documents and navigation
+## Current architecture
 
-- landing.html is the public root page with public feature copy, GitHub link and theme toggle.
-- ui.html is the main admin workspace. Markup, CSS and JavaScript are colocated; it includes file management and tabs for Agent, chat, clipboard, optional direct hosting, logs, health, DB Explorer and Agentic Chat.
-- hosting.html is a separate Host dashboard with direct subroutes for overview/create/list/details.
-- dev.html is a separate terminal UI with vendored xterm 6 and fit addon, configurable scrollback/font/theme/cursor/extra keys, normal-buffer touch scrolling, copy/paste controls, fullscreen, mobile viewport fitting, deduplicated PTY resize and existing session reconnect handling.
-- main_navigation.html is inserted server-side at a marker in admin pages.
+The project has the legacy HTML/CSS/JavaScript frontend and an in-progress React 18 + TypeScript + Vite client under `client/`. The legacy pages remain the production/default behavior oracle. The React client has a public landing entry and an authenticated admin entry with workspace, hosting, Database, Agentic Chat, and Dev terminal implementation work; this is not yet full parity or approved cutover. Read [`modules/FRONTEND_REACT.md`](modules/FRONTEND_REACT.md) and [`migration/README.md`](migration/README.md) before frontend changes.
 
-A staged React 18 + TypeScript + Vite client now exists in `client/`; legacy pages remain the behavior oracle and serving default. The current React entries are preview shells, not a complete feature migration. `server.py` maps direct URL paths to fixed pages and `frontend_serving.py` validates the opt-in manifest-backed assets. Hosting page JavaScript continues to own its subroute behavior until that screen is migrated. Test direct navigation and refresh after route changes.
+Legacy pages: `landing.html` public root; `ui.html` file workspace and tabs; `hosting.html` deployment UI; `dev.html` vendored-xterm PTY terminal; `main_navigation.html` shared menu injected by the server. The React server switch is opt-in and empty by default.
 
-## State and APIs
+## API and authentication
 
-Client state is vanilla JavaScript and DOM. ui.html uses fetch helpers for same-origin APIs. Browser HTTP Basic challenge/session behavior is the existing auth mechanism. Conversation data is SQLite-backed; theme/model preferences may use localStorage. dev.html keeps the terminal session ID in sessionStorage and gets connection tickets from the server. Never persist admin passwords/tokens in browser storage.
+The React client centralizes HTTP in `client/src/utils/api_request/`. Basic Authentication is provided by the browser/server; do not store credentials, create fake tokens, or replace server authorization with route guards. Keep same-origin mutation and WebSocket checks intact. Never render untrusted API text as HTML.
 
-## Design
+## Verification
 
-Reuse existing CSS tokens; preserve theme, mobile/tablet layouts, accessibility labels/focus and reduced-motion preferences. Live UI must reflect backend data, not hard-coded success. Local xterm/PDF.js assets are vendored and served from fixed paths.
-
-## JavaScript checks
-
-For legacy inline scripts, extract blocks to temporary files and run `node --check`. For the React client run `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, and `npm run build` in `client/`. The committed `client/dist` output is checked for freshness. Do not treat build success as behavior parity.
-
-For migration-specific component, routing, and serving rules, see [modules/FRONTEND_REACT.md](modules/FRONTEND_REACT.md).
+For legacy inline JavaScript, extract scripts and run `node --check`. For the client, run `npm ci`, `npm run format:check`, `npm run typecheck`, `npm run lint`, `npm test -- --run`, and `npm run build` in `client/`; run Python tests and `scripts/validate_knowledge.py` for relevant changes. Run browser/device checks only on supported, available tooling and report actual results. A successful build is not behavior parity.

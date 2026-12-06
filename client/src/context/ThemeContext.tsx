@@ -1,6 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 type ThemePreference = 'light' | 'dark' | 'system';
-type ThemeContextValue = { preference: ThemePreference; isDark: boolean; toggleTheme: () => void };
+type ThemeContextValue = {
+	preference: ThemePreference;
+	isDark: boolean;
+	toggleTheme: () => void;
+	setThemePreference: (preference: ThemePreference) => void;
+};
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 export const THEME_STORAGE_KEY = 'myforever-theme';
 function readPreference(): ThemePreference {
@@ -37,7 +42,18 @@ export function ThemeProvider({ children }: { children: ReactNode }): React.JSX.
 		}
 		setPreference(next);
 	}, [isDark]);
-	const value = useMemo(() => ({ preference, isDark, toggleTheme }), [preference, isDark, toggleTheme]);
+	const setThemePreference = useCallback((next: ThemePreference) => {
+		try {
+			window.localStorage.setItem(THEME_STORAGE_KEY, next);
+		} catch {
+			/* optional storage */
+		}
+		setPreference(next);
+	}, []);
+	const value = useMemo(
+		() => ({ preference, isDark, toggleTheme, setThemePreference }),
+		[preference, isDark, toggleTheme, setThemePreference],
+	);
 	return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 export function useTheme(): ThemeContextValue {
