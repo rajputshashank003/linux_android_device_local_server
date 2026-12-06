@@ -9,7 +9,7 @@ Tests use unittest and generally isolate DB/files/runtime in temporary paths; ex
 | tests/test_platform.py | Route auth, same-origin mutation, public/admin pages, files, SQLite, health, activity, RAG and DB explorer. |
 | tests/test_local_ai.py | Fixed model registry, memory/loading, local-only inference, model APIs and PDF bounds. |
 | tests/test_hosting.py | Manifest/architecture, runtime adapter, config, unique ports, multi-app lifecycle, publication and auth. |
-| tests/test_dev_terminal.py | PTY shell, resize/signals, tickets, origin/purpose, reconnect, control/auth lease and WebSocket input. |
+| tests/test_dev_terminal.py | PTY shell, 5,000+ line output capture, resize/signals, tickets, origin/purpose, reconnect, control/auth lease, WebSocket input and terminal UX contracts. |
 | tests/test_execution_engine.py | Controlled process, timeout, filesystem, loopback and honest OCI status. |
 | tests/test_server_logs.py | Redaction, rotation and auth. |
 | tests/test_termux_persistence.py | Backoff, process adoption, readiness/recovery, network/resource/state and scripts. |

@@ -8,7 +8,7 @@
 | ui.html | Main admin document: file workspace, Agent, chat, clipboard, Logs, Health, DB Explorer and Agentic Chat. |
 | landing.html | Public root landing page. |
 | hosting.html | Standalone Host overview/create/list/details UI. |
-| dev.html | Terminal UI, xterm, key toolbar, session and reconnect logic. |
+| dev.html | Terminal UI, xterm scrolling/settings, touch gestures, key toolbar, clipboard, viewport/PTY fitting, session and reconnect logic. |
 | main_navigation.html | Shared admin navigation injected by server page rendering. |
 | app_db.py | SQLite connection/migrations, conversations/messages, index jobs/chunks and hosted metadata. |
 | agent.py, agent_activity.py | OpenRouter file agent and bounded in-memory Agentic activity. |

@@ -163,7 +163,8 @@ class DevTerminalTests(unittest.TestCase):
             self.assertIn(key, page)
         self.assertIn("event.target.closest('button')", page)
         self.assertIn("event.pointerType!=='keyboard')event.preventDefault()", page)
-        self.assertNotIn("addEventListener('touchstart'", page)
+        self.assertNotIn("bar.addEventListener('touchstart'", page)
+        self.assertIn("viewport.addEventListener('touchstart'", page)
         helpers = page.split('/* EXTRA_KEY_FUNCTIONS_BEGIN */', 1)[1].split('/* EXTRA_KEY_FUNCTIONS_END */', 1)[0]
         probe = helpers + r"""
 console.log(JSON.stringify({keys:extraKeySequences,shortcuts:extraShortcutSequences,ctrlA:modifiedTerminalInput('a',true,false),altX:modifiedTerminalInput('x',false,true),ctrlUp:modifiedTerminalInput(extraKeySequences.UP,true,false),altUp:modifiedTerminalInput(extraKeySequences.UP,false,true),ctrlAltPgdn:modifiedTerminalInput(extraKeySequences.PGDN,true,true)}));
@@ -215,11 +216,11 @@ console.log(JSON.stringify([...Object.values(extraKeySequences),...Object.values
         sock.sendall(self.client_frame(1, json.dumps({'type':'input','data':command}).encode()))
         output = bytearray()
         deadline = time.monotonic() + 8
-        while time.monotonic() < deadline and b'EXTRA_READY' not in output:
+        while time.monotonic() < deadline and b'\rEXTRA_READY' not in output:
             try: opcode, payload = self.recv_frame(sock)
             except socket.timeout: continue
             if opcode == 2: output.extend(payload[8:])
-        self.assertIn(b'EXTRA_READY', output)
+        self.assertIn(b'\rEXTRA_READY', output)
         for sequence in sequences:
             sock.sendall(self.client_frame(1, json.dumps({'type':'input','data':sequence}).encode()))
         deadline = time.monotonic() + 8
@@ -515,6 +516,48 @@ console.log(JSON.stringify([...Object.values(extraKeySequences),...Object.values
         self.assertIn("type:'heartbeat'", page)
         self.assertIn("Math.min(30000", page)
         self.assertNotIn("setInterval(async()=>", page)
+
+    @unittest.skipUnless(dev_terminal.MANAGER.shell, 'Termux Bash/Zsh is unavailable')
+    def test_pty_captures_more_than_five_thousand_output_lines(self):
+        sid = self.create()
+        session = dev_terminal.MANAGER.get('admin', sid)
+        session.write(b"for i in {1..5001}; do printf '%s\\n' \"$i\"; done; printf 'LARGE_OUTPUT_COMPLETE\\n'\n")
+        deadline = time.monotonic() + 12
+        output = b''
+        while time.monotonic() < deadline:
+            output = session.snapshot(0)[0]
+            if b'\r\nLARGE_OUTPUT_COMPLETE\r\n' in output:
+                break
+            time.sleep(.05)
+        self.assertIn(b'\r\nLARGE_OUTPUT_COMPLETE\r\n', output)
+        self.assertIn(b'5001', output)
+        self.assertGreaterEqual(output.count(b'\n'), 5000)
+
+    def test_terminal_mobile_scrollback_settings_clipboard_and_resize_controls(self):
+        from pathlib import Path
+        page = Path(__file__).resolve().parents[1].joinpath('dev.html').read_text()
+        self.assertIn('scrollback:terminalSettings.scrollback', page)
+        self.assertIn('term.scrollLines(lines)', page)
+        self.assertIn("alternate:term.buffer.active.type==='alternate'", page)
+        self.assertIn('id="scrollToBottom"', page)
+        self.assertIn('if(!fit||!term)return', page)
+        self.assertIn('lastSentSize', page)
+        self.assertIn('window.visualViewport?.addEventListener', page)
+        self.assertIn('navigator.clipboard?.readText', page)
+        self.assertIn('id="terminalSettings"', page)
+        self.assertIn('id="extraKeysSetting"', page)
+        self.assertIn('touch-action:none', page)
+        self.assertIn('touchScrollStep', page)
+        self.assertIn('scrollOnUserInput:false', page)
+        self.assertIn('height:var(--dev-viewport-height,100dvh)', page)
+        self.assertNotIn('height:calc(100dvh -', page)
+        math_helpers = page.split('/* SCROLL_MATH_BEGIN */', 1)[1].split('/* SCROLL_MATH_END */', 1)[0]
+        probe = math_helpers + "\nconsole.log(JSON.stringify([touchScrollStep(-40,0,20),touchScrollStep(40,0,20),touchScrollStep(-15,-10,20)]));\n"
+        import subprocess
+        result = subprocess.run(['node', '-e', probe], capture_output=True, text=True, check=True, timeout=5)
+        steps = json.loads(result.stdout)
+        self.assertEqual([step['lines'] for step in steps], [-2, 2, -1])
+        self.assertEqual([step['remaining'] for step in steps], [0, 0, -5])
 
     @unittest.skipUnless(dev_terminal.MANAGER.shell, 'Termux Bash/Zsh is unavailable')
     def test_expired_websocket_auth_lease_is_closed_and_requires_a_new_ticket(self):

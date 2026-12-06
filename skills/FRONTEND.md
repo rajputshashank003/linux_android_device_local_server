@@ -5,7 +5,7 @@
 - landing.html is the public root page with public feature copy, GitHub link and theme toggle.
 - ui.html is the main admin workspace. Markup, CSS and JavaScript are colocated; it includes file management and tabs for Agent, chat, clipboard, optional direct hosting, logs, health, DB Explorer and Agentic Chat.
 - hosting.html is a separate Host dashboard with direct subroutes for overview/create/list/details.
-- dev.html is a separate terminal UI with bundled xterm, fit addon, extra keys, session selection and reconnect handling.
+- dev.html is a separate terminal UI with vendored xterm 6 and fit addon, configurable scrollback/font/theme/cursor/extra keys, normal-buffer touch scrolling, copy/paste controls, fullscreen, mobile viewport fitting, deduplicated PTY resize and existing session reconnect handling.
 - main_navigation.html is inserted server-side at a marker in admin pages.
 
 No frontend framework/router or build system is tracked. server.py maps direct URL paths to fixed HTML documents; hosting page JavaScript manages subroute history. Test direct navigation and refresh after route changes.
