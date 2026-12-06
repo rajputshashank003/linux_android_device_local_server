@@ -60,10 +60,7 @@ export default function useWorkspace(override?: string) {
 			} else if (section === 'health') result = await healthApi.snapshot();
 			else if (section === 'logs') result = await logsApi.list();
 			else if (section === 'database') result = await databaseApi.overview();
-			else if (section === 'agent') {
-				const [a, f, l] = await Promise.all([agentApi.status(), agentApi.files(), agentApi.localStatus()]);
-				result = { agent: a, files: f.items, local: l };
-			} else if (section === 'direct') result = await operationsApi.directStatus();
+			else if (section === 'direct') result = await operationsApi.directStatus();
 			else if (section === 'agentic') {
 				const [conversations, memory, agent, local, rag] = await Promise.all([
 					operationsApi.conversations(owner),

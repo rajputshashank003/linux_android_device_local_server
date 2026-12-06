@@ -1,5 +1,5 @@
 import PdfPreview from '../../../components/PdfPreview/PdfPreview';
-import MarkdownText from '../../../components/MarkdownText/MarkdownText';
+import Agent from '../../Agent/Agent';
 import Database from '../../Database/Database';
 import { Link } from 'react-router-dom';
 import AgenticChat from '../../AgenticChat/AgenticChat';
@@ -281,80 +281,6 @@ function ChatPanel() {
 		</>
 	);
 }
-function AgentPanel() {
-	const v = useWorkspaceContext();
-	const [question, setQuestion] = useState('');
-	const [selected, setSelected] = useState<string[]>([]);
-	const result = v.response as Record<string, unknown> | null;
-	const files = Array.isArray(result?.files) ? (result.files as Array<Record<string, unknown>>) : [];
-	const agent = (result?.agent || {}) as Record<string, unknown>;
-	const local = (result?.local || {}) as Record<string, unknown>;
-	const [provider, setProvider] = useState('openrouter');
-	const [model, setModel] = useState('openrouter/free');
-	return (
-		<>
-			<p role='status'>
-				{agent.configured ? 'OpenRouter key ready' : 'OpenRouter key not configured'} ·{' '}
-				{local.engineAvailable ? 'Local llama.cpp available' : 'Local AI readiness unavailable'}
-			</p>
-			<label>
-				Provider{' '}
-				<select value={provider} onChange={(e) => setProvider(e.target.value)}>
-					<option value='openrouter'>OpenRouter</option>
-					<option value='local'>Local AI</option>
-				</select>
-			</label>
-			<label>
-				Model <input value={model} onChange={(e) => setModel(e.target.value)} />
-			</label>
-			<div className='select-files'>
-				{files.map((f, i) => {
-					const p = String(f.path || '');
-					return (
-						<label key={p || i}>
-							<input
-								type='checkbox'
-								checked={selected.includes(p)}
-								onChange={(e) => setSelected(e.target.checked ? [...selected, p] : selected.filter((x) => x !== p))}
-							/>
-							{String(f.name || p)}
-						</label>
-					);
-				})}
-			</div>
-			<form
-				onSubmit={async (e) => {
-					e.preventDefault();
-					try {
-						const response = await v.action('agent-ask', { question, selected, model, provider });
-						v.setResponse({
-							...result,
-							answer: (response as Record<string, unknown>).answer,
-							sources: (response as Record<string, unknown>).sources,
-						});
-					} catch {
-						/* clipboard permission is optional */
-					}
-				}}>
-				<textarea aria-label='Ask the agent' value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={8000} />
-				<button className='button primary'>Ask</button>
-			</form>
-			{typeof result?.answer === 'string' && (
-				<article className='answer'>
-					<MarkdownText text={result.answer} />
-				</article>
-			)}
-			<details>
-				<summary>Local model status and RAG</summary>
-				<pre>{JSON.stringify({ local, rag: result?.rag }, null, 2)}</pre>
-				<button className='button' onClick={() => void v.refresh()}>
-					Refresh models and index
-				</button>
-			</details>
-			<ErrorState />
-		</>
-	);
-}
 function GenericPanel() {
 	const v = useWorkspaceContext();
 	const data = v.response;
@@ -463,10 +389,10 @@ export default function WorkspacePanel() {
 				<FilesPanel />
 			) : v.section === 'clipboard' ? (
 				<ClipboardPanel />
+			) : v.section === 'agent' ? (
+				<Agent />
 			) : v.section === 'chat' ? (
 				<ChatPanel />
-			) : v.section === 'agent' ? (
-				<AgentPanel />
 			) : (
 				<GenericPanel />
 			)}

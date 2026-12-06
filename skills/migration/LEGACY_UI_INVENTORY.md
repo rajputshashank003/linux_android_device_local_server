@@ -329,6 +329,7 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 
 ## Client paths found
 
+- `/api/agent/tags`
 - `/api/capabilities`
 - `/api/clipboard`
 - `/api/conversations/delete`
@@ -341,6 +342,7 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 - `/api/hosting/apps/${encodeURIComponent(id)}`
 - `/api/hosting/source`
 - `/api/list?path=${q(path)}`
+- `/api/local-ai/logs`
 - `/api/logs?limit=${limit}`
 - `/api/mkdir?path=${q(path)}&name=${q(name)}`
 - `/api/move`

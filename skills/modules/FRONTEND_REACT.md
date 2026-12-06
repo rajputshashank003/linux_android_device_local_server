@@ -7,6 +7,7 @@ The React 18 + TypeScript + Vite frontend is an active, incomplete migration. Th
 - `client/index.html` is the public Vite entry and mounts only `Landing`; `client/admin.html` mounts the authenticated app router.
 - `client/src/App.tsx` contains the routes. The Python server still decides which fixed route serves the React admin document.
 - Theme and capabilities are shared contexts. HTTP Basic Authentication remains the server auth mechanism; there is no client credential/token store.
+- The Agent screen now uses `Agent.tsx`, `useAgent.ts`, `context.ts`, and `components/AgentPanel.tsx`; it calls the existing Agent, Local AI and RAG APIs through `api_request/agent.ts`. It supports provider/model selection, selected-file limits, safe markdown display, file tags, local-model actions/status, RAG index actions, and actionable local-model readiness feedback. This is an active migration implementation, not proof of complete legacy parity.
 - Screen areas use `<Screen>.tsx`, `use<Screen>.ts`, `context.ts`, and `components/` to varying degrees. Audit existing screens before adding another implementation; some legacy workspace areas currently share the Workspace screen and are not yet in the required independent-screen pattern.
 - Backend HTTP requests should use `client/src/utils/api_request/`; `utils.ts` is the only approved fetch/XHR boundary. Never add Axios, bearer tokens, passwords in storage, or `dangerouslySetInnerHTML`.
 

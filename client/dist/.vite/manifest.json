@@ -1,31 +1,31 @@
 {
-  "_index-88-FAl4g.js": {
-    "file": "static/index-88-FAl4g.js",
+  "_index-BIoRVspS.css": {
+    "file": "static/index-BIoRVspS.css",
+    "src": "_index-BIoRVspS.css"
+  },
+  "_index-C7I-IisL.js": {
+    "file": "static/index-C7I-IisL.js",
     "name": "index",
     "css": [
-      "static/index-COdpbqCh.css"
+      "static/index-BIoRVspS.css"
     ]
   },
-  "_index-COdpbqCh.css": {
-    "file": "static/index-COdpbqCh.css",
-    "src": "_index-COdpbqCh.css"
-  },
   "admin.html": {
-    "file": "static/admin-Fiu6Ddfg.js",
+    "file": "static/admin-ByN5tK3K.js",
     "name": "admin",
     "src": "admin.html",
     "isEntry": true,
     "imports": [
-      "_index-88-FAl4g.js"
+      "_index-C7I-IisL.js"
     ]
   },
   "index.html": {
-    "file": "static/landing-KFwMdNGs.js",
+    "file": "static/landing-DtL_wRjk.js",
     "name": "landing",
     "src": "index.html",
     "isEntry": true,
     "imports": [
-      "_index-88-FAl4g.js"
+      "_index-C7I-IisL.js"
     ]
   }
 }

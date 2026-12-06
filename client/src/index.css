@@ -893,3 +893,25 @@ footer {
 		transform: translateY(0) scale(1);
 	}
 }
+
+.agent-toast {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	max-width: min(520px, calc(100vw - 32px));
+	padding: 12px 14px;
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	background: var(--surface);
+	color: var(--ink);
+	box-shadow: var(--shadow);
+}
+.agent-toast .button {
+	flex: none;
+}
+@media (max-width: 480px) {
+	.agent-toast {
+		align-items: flex-start;
+		flex-direction: column;
+	}
+}
