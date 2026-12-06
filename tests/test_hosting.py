@@ -477,7 +477,7 @@ class HostedProxyTests(unittest.TestCase):
         token='Basic '+base64.b64encode(b'admin:test-password').decode()
         with urlopen(Request(self.base+'/api/capabilities',headers={'Authorization':token}),timeout=3) as response:
             self.assertTrue(json.loads(response.read())['hosting'])
-        with urlopen(Request(self.base+'/api/hosting/status',headers={'Authorization':token}),timeout=3) as response:
+        with urlopen(Request(self.base+'/api/hosting/status',headers={'Authorization':token}),timeout=10) as response:
             status=json.loads(response.read())
             self.assertIn('runtime',status);self.assertIn('security',status)
         with urlopen(Request(self.base+'/admin',headers={'Authorization':token}),timeout=3) as response:

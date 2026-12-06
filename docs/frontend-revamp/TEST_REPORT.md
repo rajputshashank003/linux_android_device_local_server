@@ -29,3 +29,7 @@ See [BASELINE.md](BASELINE.md) for the fresh Python/knowledge/runtime checks aga
 ## CI follow-up
 
 The first GitHub Actions run exposed pre-existing environment assumptions in the Python tests (Android ARM64, a local `llama-server` executable, and the local inference key file). The test fixtures now use temporary fake executables/keys and an explicit ARM64 mock. No production backend behavior is changed by this test-only portability correction. The initial GitHub Actions client job passed, including all three Playwright smoke checks and the dist-freshness check. The corrected full Python suite passes locally; a fresh GitHub Actions run is pending after push.
+
+The first corrected GitHub retry passed in one Python runner but hit a transient 3-second timeout on `/api/hosting/status` in the parallel duplicate run; the response/assertions were unchanged and that test now uses a 10-second ceiling. CI was also narrowed to run feature-branch builds through the PR event (with push builds retained on `main`), avoiding duplicate full-suite runs. A new run is pending.
+
+After the timeout and trigger updates, `python -m unittest discover -s tests -q` passed locally again (137 tests).
