@@ -330,6 +330,22 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 ## Client paths found
 
 - `/api/capabilities`
+- `/api/clipboard`
+- `/api/conversations/delete`
+- `/api/conversations/rename`
+- `/api/delete`
+- `/api/dev/sessions`
+- `/api/dev/sessions/${encodeURIComponent(id)}`
+- `/api/dev/tickets`
+- `/api/hosting/apps`
+- `/api/hosting/apps/${encodeURIComponent(id)}`
+- `/api/hosting/source`
+- `/api/list?path=${q(path)}`
+- `/api/logs?limit=${limit}`
+- `/api/mkdir?path=${q(path)}&name=${q(name)}`
+- `/api/move`
+- `/api/rename`
+- `/api/search?q=${q(query)}`
 
 ## Dynamic behavior not inferred
 

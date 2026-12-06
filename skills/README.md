@@ -38,6 +38,6 @@ Generated/vendor assets under assets/pdfjs/ and assets/xterm/, user Shared files
 
 ## React frontend migration
 
-See [`../docs/frontend-revamp/`](../docs/frontend-revamp/) for the staged migration plan, [`migration/README.md`](migration/README.md) for phase status, and [`FRONTEND.md`](FRONTEND.md) for current frontend behavior and local preview commands. The React client is a preview scaffold; legacy pages remain authoritative and served by default.
+See [`../docs/frontend-revamp/`](../docs/frontend-revamp/) for the staged migration plan, [`migration/README.md`](migration/README.md) for phase status, and [`FRONTEND.md`](FRONTEND.md) for current frontend behavior and local preview commands. The React client has in-progress feature screens; legacy pages remain authoritative and served by default until parity gates pass.
 
 - [React frontend migration](modules/FRONTEND_REACT.md): current staged client architecture and security constraints.

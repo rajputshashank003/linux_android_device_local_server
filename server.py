@@ -314,14 +314,17 @@ class FileHandler(BaseHTTPRequestHandler):
         q = route.query
         if (route.path in ("/admin", "/admin/login", "/agentic", "/host", "/host/new", "/host/existing", "/dev")
                 or re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path)):
-            if route.path in ("/admin", "/admin/login", "/agentic") and react_admin:
+            is_host_route = route.path in ("/host", "/host/new", "/host/existing") or bool(re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path))
+            use_react = (route.path in ("/admin", "/admin/login", "/agentic") and react_admin)
+            use_react = use_react or (is_host_route and "host" in react_pages) or (route.path == "/dev" and "dev" in react_pages)
+            if use_react:
                 page = frontend_serving.page_path("admin")
                 if page is None:
                     self.reply(500, b"React frontend build is missing")
                 else:
                     self.serve_html_page(page, admin=True)
                 return
-            page_file = HOSTING_UI_FILE if (route.path in ("/host", "/host/new", "/host/existing") or re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path)) else DEV_UI_FILE if route.path == "/dev" else UI_FILE
+            page_file = HOSTING_UI_FILE if is_host_route else DEV_UI_FILE if route.path == "/dev" else UI_FILE
             self.serve_html_page(page_file, inject_navigation=True, admin=True)
         elif route.path == "/api/capabilities":
             self.json_reply(200, {"devTerminal": True, "management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True})

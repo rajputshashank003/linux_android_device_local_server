@@ -1,31 +1,31 @@
 {
-  "_index-BLASICeH.js": {
-    "file": "static/index-BLASICeH.js",
+  "_index-88-FAl4g.js": {
+    "file": "static/index-88-FAl4g.js",
     "name": "index",
     "css": [
-      "static/index-TkKHExGD.css"
+      "static/index-COdpbqCh.css"
     ]
   },
-  "_index-TkKHExGD.css": {
-    "file": "static/index-TkKHExGD.css",
-    "src": "_index-TkKHExGD.css"
+  "_index-COdpbqCh.css": {
+    "file": "static/index-COdpbqCh.css",
+    "src": "_index-COdpbqCh.css"
   },
   "admin.html": {
-    "file": "static/admin-DsiM1g2E.js",
+    "file": "static/admin-Fiu6Ddfg.js",
     "name": "admin",
     "src": "admin.html",
     "isEntry": true,
     "imports": [
-      "_index-BLASICeH.js"
+      "_index-88-FAl4g.js"
     ]
   },
   "index.html": {
-    "file": "static/landing-BP0_S1iW.js",
+    "file": "static/landing-KFwMdNGs.js",
     "name": "landing",
     "src": "index.html",
     "isEntry": true,
     "imports": [
-      "_index-BLASICeH.js"
+      "_index-88-FAl4g.js"
     ]
   }
 }

@@ -2,7 +2,7 @@
 
 ## Project shape
 
-MyForever is a Python HTTP file server with a single-page frontend in `ui.html`. It is designed to run on Android through Termux, as well as ordinary Python environments. Core server code uses the Python standard library; optional document and local inference features are isolated in modules such as `agent.py`, `local_ai.py`, `rag.py`, and `health.py`.
+MyForever is a Python HTTP file server whose legacy UI is in `ui.html`; an incomplete React + TypeScript client is being migrated under `client/`. It is designed to run on Android through Termux, as well as ordinary Python environments. Core server code uses the Python standard library; optional document and local inference features are isolated in modules such as `agent.py`, `local_ai.py`, `rag.py`, and `health.py`.
 
 ## Preserve existing behavior
 
@@ -15,7 +15,8 @@ MyForever is a Python HTTP file server with a single-page frontend in `ui.html`.
 
 ## Frontend
 
-- `ui.html` contains the frontend markup, styles, and scripts. Preserve mobile layouts and existing themes.
+- The legacy frontend remains the production default while React migration proceeds. Read `skills/modules/FRONTEND_REACT.md` and `skills/migration/README.md` before client work.
+- `ui.html` contains legacy frontend markup, styles, and scripts. Preserve mobile layouts and existing themes when porting behavior.
 - Use existing CSS tokens and route/tab behavior. Avoid adding dependencies for small UI changes.
 - Keep status and loading indicators tied to real backend state; do not fabricate progress or model activity.
 - Ensure controls remain keyboard accessible and respect reduced-motion preferences.
@@ -31,7 +32,7 @@ MyForever is a Python HTTP file server with a single-page frontend in `ui.html`.
 
 - Run `python -m unittest discover -s tests -q` for the full suite when Python behavior or routes change.
 - Run `python -m py_compile` on modified Python files.
-- For inline JavaScript edits, extract scripts from `ui.html` and run `node --check` when Node is available.
+- For inline JavaScript edits, extract scripts from `ui.html` and run `node --check` when Node is available. For React changes, run client formatting/type/lint/unit/build checks and verify parity before changing the serving default.
 - Report browser/device checks only when actually performed. Do not claim public access or model inference was tested unless it was tested against the real service.
 
 ## Commits and formatting

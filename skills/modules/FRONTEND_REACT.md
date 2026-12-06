@@ -1,33 +1,26 @@
-# React frontend migration conventions
+# React frontend migration
 
-This is the current staged migration contract. The vanilla HTML pages remain the behavior oracle and production default until each route passes parity and security review.
+The React 18 + TypeScript + Vite frontend is an active, incomplete migration. The vanilla pages remain the behavior oracle and remain the production default. Do not enable a route merely because it renders.
 
-## Client layout
+## Client layout and state
 
-- `client/index.html` is the public Vite entry; `client/admin.html` is the authenticated admin entry.
-- `client/src/App.tsx` owns admin route composition; `main.tsx` mounts it. `landing-main.tsx` mounts only the public screen.
-- Global context is limited to shared concerns. Theme uses the existing `myforever-theme` storage key. There is no user/JWT AuthContext: the Python server's HTTP Basic challenge remains authentication.
-- Each major screen uses `<Screen>.tsx`, `use<Screen>.ts`, `context.ts`, and focused `components/`. Screen hooks own state and API/business logic; children use a typed, guarded screen context.
-- Backend access goes through `src/utils/api_request/`. Same-origin credentials are used. Do not add bearer tokens, store passwords, or bypass 401/403 behavior.
+- `client/index.html` is the public Vite entry and mounts only `Landing`; `client/admin.html` mounts the authenticated app router.
+- `client/src/App.tsx` contains the routes. The Python server still decides which fixed route serves the React admin document.
+- Theme and capabilities are shared contexts. HTTP Basic Authentication remains the server auth mechanism; there is no client credential/token store.
+- Screen areas use `<Screen>.tsx`, `use<Screen>.ts`, `context.ts`, and `components/` to varying degrees. Audit existing screens before adding another implementation; some legacy workspace areas currently share the Workspace screen and are not yet in the required independent-screen pattern.
+- Backend HTTP requests should use `client/src/utils/api_request/`; `utils.ts` is the only approved fetch/XHR boundary. Never add Axios, bearer tokens, passwords in storage, or `dangerouslySetInnerHTML`.
 
-## Server and routing
+## Routes and serving
 
-`frontend_serving.py` maps fixed public/admin entries and allowlists output files from Vite's manifest. `MYFOREVER_REACT_PAGES` is opt-in and empty by default. Only `landing` and `admin` are wired in the current slice; hosting and Dev routes remain legacy. Admin page requests and admin-only asset requests still require Basic Authentication. Do not add a catch-all route or serve arbitrary paths.
+The server honors `MYFOREVER_REACT_PAGES` as a comma-separated allowlist. Empty/unset remains legacy. `landing` selects the public React entry; `admin` selects React for `/admin`, `/admin/login`, `/agentic`; `host` selects `/host`, `/host/new`, `/host/existing`, `/deployed/<safe-id>`; `dev` selects `/dev`. Other route paths remain fixed and are not SPA fallbacks.
 
-## Verification rules
+`frontend_serving.py` serves only manifest-listed assets with an allowlisted extension. Public unauthenticated static access is limited to the public landing entry's manifest closure, and only when `landing` is enabled. Admin pages/assets still require HTTP Basic auth. Vite's `/api` and `/ws` proxies use `changeOrigin: false`; never rewrite Origin or Host because the backend validates same-origin mutations and terminal sockets.
 
-- Verify source contracts before porting. Legacy timings, limits, messages, focus behavior, storage keys and stale-response guards are observable requirements.
-- Do not remove source-coupled Python assertions before replacement behavior tests land in the same change.
-- Compare old and new behavior with isolated fixtures; never use production files or DB for destructive tests.
-- Formatting is Prettier's job; the pre-commit hook formats staged files and CI runs `npm run format:check` ([rules](../COMMITS_AND_FORMATTING.md)).
-- `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, Python tests and knowledge validation are required for frontend slices.
-- Do not claim parity or Android verification from a successful build.
+## Behavior, security and verification
 
-## Security and common mistakes
-
-- The admin preview shell is intentionally disconnected from private APIs. Do not enable it for production as a complete admin UI.
-- Never rewrite request `Origin` in the Vite proxy: the backend checks same-origin mutations and terminal socket origins.
-- No `dangerouslySetInnerHTML`. Render untrusted strings as text; validate and constrain links.
-- Public chunks must be only the public entry's manifest closure. Check the manifest after build.
-- Do not import admin screens into the public entry. Do not expose private API responses, diagnostics or user data on the public page.
-- Preserve legacy behavior over personal preference; security and Termux constraints override copied CostOp patterns.
+- Compare request shapes, response behavior, storage keys, timing, text, focus, keyboard behavior and route refresh against the legacy HTML before cutover.
+- Preserve backend route/auth contracts. A frontend route guard is not server authorization.
+- Preserve vendored xterm/PDF.js paths. Terminal reconnect must use the real PTY ticket protocol and must not create additional shells on reattach.
+- Do not delete source-coupled tests before behavior-level replacements are implemented and recorded in `skills/migration/TEST_LEDGER.md`.
+- `scripts/inventory_frontend.py` is a static locator, not proof of functional parity. The current `PARITY_MATRIX.md` contains unmapped rows; do not call the matrix complete.
+- Browser/mobile behavior has not been verified on Android in this environment. Do not infer device parity from typecheck/build.

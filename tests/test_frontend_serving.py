@@ -85,10 +85,11 @@ class FrontendServingTests(unittest.TestCase):
                 self.assertEqual(denied.exception.code, 401)
                 request = Request(base + '/admin', headers={'Authorization': token})
                 self.assertIn(b'react-admin', urlopen(request, timeout=3).read())
-                # Host remains on its existing dedicated page until its own cutover.
+                # Host and Dev use the React admin entry when their staged page flag is enabled.
                 with patch.dict('os.environ', {'MYFOREVER_REACT_PAGES':'landing,admin,host,dev'}):
-                    host = Request(base + '/host', headers={'Authorization': token})
-                    self.assertIn(b'hostMain', urlopen(host, timeout=3).read())
+                    for path in ('/host','/host/new','/host/existing','/deployed/a1','/dev'):
+                        response = urlopen(Request(base + path, headers={'Authorization': token}), timeout=3)
+                        self.assertIn(b'react-admin', response.read(), path)
             with patch.dict('os.environ', {'MYFOREVER_REACT_PAGES':''}):
                 self.assertIn(b'Your files', urlopen(base + '/', timeout=3).read())
         finally:
