@@ -4,7 +4,7 @@ This folder records the staged vanilla-to-React migration. The legacy pages rema
 
 ## Selected decisions
 
-See [the recorded defaults](../../docs/frontend-revamp/PLAN_DECISIONS.md). They were chosen after the user asked the agent to make the needed choices. The key security correction is to preserve HTTP `Origin` and `Host` through the loopback-only Vite proxy; rewriting `Origin` would weaken the existing server mutation defense.
+See [the recorded defaults](../../docs/frontend-revamp/PLAN_DECISIONS.md). They were chosen after the user asked the agent to make the needed choices. The key security requirement is for the future Vite API proxy (none exists yet; the preview shell makes no API calls): it must preserve HTTP `Origin` and `Host`, because rewriting `Origin` would weaken the existing server mutation defense.
 
 ## Documents
 
@@ -17,11 +17,11 @@ See [the recorded defaults](../../docs/frontend-revamp/PLAN_DECISIONS.md). They 
 
 ## Commands
 
-Current baseline: `python -m unittest discover -s tests -q`, `python scripts/validate_knowledge.py`, and `python -m execution_engine.diagnostics`. Node test commands will be added with the client workspace. Browser and physical-device checks must be reported separately.
+Python: `python -m unittest discover -s tests -q`, `python scripts/validate_knowledge.py`, `python -m execution_engine.diagnostics`. Client (in `client/`): `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run e2e`; then `scripts/check_dist_fresh.sh` from the repo root. Browser and physical-device checks must be reported separately.
 
 ## Phase status
 
-Phase 0 baseline and decisions: recorded. Phase 1 harness/inventories/ledgers: in progress. React scaffold, route switches, screen migrations, page cutovers, legacy removal and production deployment: not started. Do not infer completion from the Python baseline passing.
+Phase 0 baseline and decisions: recorded. Phase 1 harness/inventories/ledgers: in progress (static inventory done; executable parity harness not started). React scaffold and opt-in route switch: landed as a preview slice ahead of the full harness, by recorded decision, because neither is enabled by default. Screen migrations, page cutovers, legacy removal and production deployment: not started. Do not infer completion from the Python baseline passing.
 
 ## Current branch progress
 

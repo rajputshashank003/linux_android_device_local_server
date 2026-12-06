@@ -4,7 +4,7 @@ Portable handoff for an AI coding agent. The checked-out repository is the sourc
 
 ## Purpose and stack
 
-MyForever (rajputshashank003/linux_android_device_local_server) is a self-hosted file workspace for Termux/Android and ordinary Python. Backend: Python 3 ThreadingHTTPServer in server.py. Frontend: vanilla JavaScript/CSS in HTML documents. Persistence: SQLite via app_db.py. Core dependencies are Python standard library; optional PDF extraction uses pypdf. The React + TypeScript frontend migration is staged under `docs/frontend-revamp/`; legacy pages remain the serving default until each page passes parity review. At the recorded baseline no React client existed; the current branch adds an opt-in preview client under `client/`.
+MyForever (rajputshashank003/linux_android_device_local_server) is a self-hosted file workspace for Termux/Android and ordinary Python. Backend: Python 3 ThreadingHTTPServer in server.py. Frontend: vanilla JavaScript/CSS in HTML documents. Persistence: SQLite via app_db.py. Core dependencies are Python standard library; optional PDF extraction uses pypdf. The React + TypeScript frontend migration is staged under `docs/frontend-revamp/`; legacy pages remain the serving default until each page passes parity review. At the recorded baseline no React client existed; an opt-in preview client now lives under `client/` (Vite build committed in `client/dist`, served by `frontend_serving.py` only when `MYFOREVER_REACT_PAGES` is set; `/static/` is closed otherwise). It migrates no admin features yet; do not enable it in production.
 
 ## Architecture and files
 

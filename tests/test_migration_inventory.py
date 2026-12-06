@@ -34,6 +34,14 @@ class MigrationInventoryTests(unittest.TestCase):
         self.assertIn("button", result["roles"])
         self.assertIn("aria-label=Send message", result["aria"])
 
+    def test_client_scan_finds_central_api_request_calls(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp)
+            (src / "a.ts").write_text("apiRequest<Capabilities>('/api/capabilities'); apiRequest(`/api/list?path=${p}`);", encoding="utf-8")
+            (src / "a.test.ts").write_text("apiRequest('/api/fixture-only');", encoding="utf-8")
+            paths = INVENTORY._client_paths(src)
+        self.assertEqual(paths, ["/api/capabilities", "/api/list?path=${p}"])
+
 
 if __name__ == "__main__":
     unittest.main()

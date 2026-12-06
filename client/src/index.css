@@ -37,6 +37,7 @@ h1 span { color:var(--green); }
 footer { padding:26px 0; border-top:1px solid var(--line); color:var(--muted); font-size:13px; }
 .preview-banner { padding:16px; border:1px solid var(--line); border-radius:14px; background:var(--surface); }
 @media(max-width:760px) { .nav { height:62px; } .nav-links { display:none; } .hero-grid { grid-template-columns:1fr; } .hero { padding-top:54px; } .preview-wrap { max-width:600px; } }
+@media(max-width:420px) { .nav { gap:10px; } .brand { font-size:17px; gap:8px; } .nav-actions { gap:6px; } .nav-actions .button { padding:8px 10px; white-space:nowrap; } }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior:auto!important; animation-duration:.01ms!important; transition-duration:.01ms!important; } }
 
 .about{padding:42px 0}.preview-main{padding:42px 0}.preview-main .preview-banner{max-width:820px;margin:0 auto}.preview-main h1{font-size:clamp(28px,5vw,42px);letter-spacing:-.04em}

@@ -209,9 +209,14 @@ class FileHandler(BaseHTTPRequestHandler):
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
+            extra = tuple(headers)
+            names = {key.lower() for key, _ in extra}
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Cache-Control", "no-store")
-            for key, value in headers:
+            if "cache-control" not in names:
+                self.send_header("Cache-Control", "no-store")
+            for key, value in extra:
+                if key.lower() == "x-content-type-options":
+                    continue
                 self.send_header(key, value)
             self.end_headers()
             if body:
@@ -259,19 +264,23 @@ class FileHandler(BaseHTTPRequestHandler):
             dev_terminal.websocket(self)
             return
         import frontend_serving
-        react_landing = frontend_serving.enabled("landing")
-        react_admin = frontend_serving.enabled("admin")
-        # Public landing assets are limited to the entry's manifest dependency closure.
-        if route.path.startswith("/static/"):
+        react_pages = frontend_serving.enabled_pages()
+        react_landing = "landing" in react_pages
+        react_admin = "admin" in react_pages
+        # React build assets exist only while a page selector is enabled. Public
+        # access is limited to the landing entry's manifest dependency closure,
+        # and only while the React landing page itself is enabled.
+        if route.path.startswith("/static/") and react_pages:
+            public = react_landing and frontend_serving.is_public_asset(self.path)
+            if not public and not self.authenticate():
+                return
             asset = frontend_serving.asset_path(self.path)
             if asset is None:
                 self.reply(404, b"Not found")
                 return
-            if not frontend_serving.is_public_asset(self.path) and not self.authenticate():
-                return
             self.reply(200, asset.read_bytes(), frontend_serving.asset_content_type(asset), (
-                ("X-Content-Type-Options", "nosniff"),
                 ("Cache-Control", "private, max-age=31536000, immutable"),
+                ("Content-Security-Policy", "default-src 'none'"),
             ))
             return
         # Keep the previous authenticated Agentic Chat query URL working while
@@ -280,7 +289,6 @@ class FileHandler(BaseHTTPRequestHandler):
             if not self.authenticate():
                 return
             if react_admin:
-                import frontend_serving
                 page = frontend_serving.page_path("admin")
                 if page is None:
                     self.reply(500, b"React frontend build is missing")
@@ -293,7 +301,6 @@ class FileHandler(BaseHTTPRequestHandler):
         # continues through the existing server-side Basic authentication check.
         if route.path == "/":
             if react_landing:
-                import frontend_serving
                 page = frontend_serving.page_path("landing")
                 if page is None:
                     self.reply(500, b"React frontend build is missing")

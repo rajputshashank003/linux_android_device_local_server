@@ -12,7 +12,7 @@ from pathlib import Path
 
 LEGACY_PAGES = ("landing.html", "ui.html", "hosting.html", "dev.html", "main_navigation.html")
 URL_PATTERNS = (
-    re.compile(r"\b(?:api|fetch)\s*\(\s*(['\"`])([^'\"`]+)\1", re.I),
+    re.compile(r"\b(?:api|fetch|apiRequest(?:<[^>()]*>)?)\s*\(\s*(['\"`])([^'\"`]+)\1", re.I),
     re.compile(r"\.open\s*\(\s*['\"](GET|POST|PUT|DELETE|PATCH)['\"]\s*,\s*(['\"`])([^'\"`]+)\2", re.I),
     re.compile(r"new\s+WebSocket\s*\(\s*(['\"`])([^'\"`]+)\1", re.I),
 )
@@ -52,6 +52,8 @@ def _client_paths(src: Path) -> list[str]:
     if not src.exists():
         return values
     for path in sorted(src.rglob("*.ts")) + sorted(src.rglob("*.tsx")):
+        if ".test." in path.name or ".spec." in path.name or "test" in path.relative_to(src).parts[:-1]:
+            continue  # fixtures in tests are not product API calls
         text = path.read_text(encoding="utf-8")
         for index, pattern in enumerate(URL_PATTERNS):
             for match in pattern.finditer(text):
@@ -88,7 +90,7 @@ def generate(repo: Path) -> tuple[str, str]:
     if client_paths:
         inventory += [*[f"- `{item}`" for item in client_paths], ""]
     else:
-        inventory += ["- None: the React client has not been implemented yet.", ""]
+        inventory += ["- None detected by the static scan.", ""]
     inventory += ["## Dynamic behavior not inferred", "", "Inspect `server.py`, feature modules and tests for HTTP methods, dynamically assembled paths, request/response schemas, file bytes, authentication, WebSocket frames, polling lifetime and side effects. Those require contract fixtures and parity scenarios.", ""]
 
     matrix = [

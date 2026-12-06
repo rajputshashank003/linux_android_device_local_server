@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import mimetypes
 import os
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -19,13 +18,40 @@ def enabled(page, environ=None):
     return page in enabled_pages(environ)
 
 
+# Built assets are served only with these extensions and fixed content types, so a
+# future build artefact (for example .html or .svg) can never become active content.
+CONTENT_TYPES = {
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".woff2": "font/woff2",
+    ".woff": "font/woff",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".ico": "image/x-icon",
+}
+
+_CACHE = {}
+
+
 def _manifest(dist_dir=None):
-    root = Path(dist_dir or DIST_DIR)
+    path = Path(dist_dir or DIST_DIR) / ".vite" / "manifest.json"
     try:
-        value = json.loads((root / ".vite" / "manifest.json").read_text(encoding="utf-8"))
+        stat = path.stat()
+    except OSError:
+        return None
+    key = (str(path), stat.st_mtime_ns, stat.st_size)
+    cached = _CACHE.get(str(path))
+    if cached and cached[0] == key:
+        return cached[1]
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    return value if isinstance(value, dict) else None
+    value = value if isinstance(value, dict) else None
+    _CACHE[str(path)] = (key, value)
+    return value
 
 
 def _closure(entry_key, manifest):
@@ -82,10 +108,10 @@ def asset_path(request_path, dist_dir=None):
     if not raw or raw.startswith("/") or "\\" in raw or any(part in {".", ".."} for part in raw.split("/")):
         return None
     all_files, _ = static_files(dist_dir)
-    if raw not in all_files:
+    if raw not in all_files or Path(raw).suffix.lower() not in CONTENT_TYPES:
         return None
-    root = Path(dist_dir or DIST_DIR).resolve()
-    candidate = (root / "static" / raw).resolve()
+    root = (Path(dist_dir or DIST_DIR) / "static").resolve()
+    candidate = (root / raw).resolve()
     if not candidate.is_relative_to(root) or not candidate.is_file():
         return None
     return candidate
@@ -100,5 +126,4 @@ def is_public_asset(request_path, dist_dir=None):
 
 
 def asset_content_type(path):
-    kind, _ = mimetypes.guess_type(str(path))
-    return kind or "application/octet-stream"
+    return CONTENT_TYPES.get(Path(path).suffix.lower(), "application/octet-stream")

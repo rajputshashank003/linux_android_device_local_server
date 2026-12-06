@@ -329,7 +329,7 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 
 ## Client paths found
 
-- None: the React client has not been implemented yet.
+- `/api/capabilities`
 
 ## Dynamic behavior not inferred
 

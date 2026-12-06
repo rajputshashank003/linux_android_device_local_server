@@ -9,7 +9,7 @@ export default [
   js.configs.recommended,
   {
     files: ['src/**/*.{ts,tsx}'],
-    languageOptions: { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true }, sourceType: 'module' }, globals: { window: 'readonly', document: 'readonly', localStorage: 'readonly', matchMedia: 'readonly', URL: 'readonly', console: 'readonly', React: 'readonly', MediaQueryListEvent: 'readonly', fetch: 'readonly', AbortSignal: 'readonly', CustomEvent: 'readonly' } },
+    languageOptions: { parser: tsParser, parserOptions: { ecmaFeatures: { jsx: true }, sourceType: 'module' }, globals: { window: 'readonly', document: 'readonly', localStorage: 'readonly', matchMedia: 'readonly', URL: 'readonly', console: 'readonly', React: 'readonly', MediaQueryListEvent: 'readonly', fetch: 'readonly', AbortSignal: 'readonly', CustomEvent: 'readonly', Response: 'readonly', RequestInit: 'readonly' } },
     plugins: { '@typescript-eslint': tsPlugin, react: reactPlugin, 'react-hooks': hooksPlugin },
     rules: {
       ...tsPlugin.configs.recommended.rules,

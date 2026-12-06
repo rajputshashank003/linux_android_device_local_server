@@ -1,4 +1,4 @@
-import{r as a,u as v,j as e,c as w,R as f,T as g}from"./index-C2a4oC7J.js";const c=a.createContext(null);function y(){const s=a.useContext(c);if(!s)throw new Error("Landing components must be rendered inside LandingContext.");return s}function b(){const s=v();return a.useMemo(()=>({githubUrl:"https://github.com/rajputshashank003/linux_android_device_local_server",toggleTheme:s.toggleTheme,isDark:s.isDark}),[s.isDark,s.toggleTheme])}/**
+import{r as a,u as v,j as e,c as w,R as f,T as g}from"./index-BLASICeH.js";const c=a.createContext(null);function y(){const s=a.useContext(c);if(!s)throw new Error("Landing components must be rendered inside LandingContext.");return s}function b(){const s=v();return a.useMemo(()=>({githubUrl:"https://github.com/rajputshashank003/linux_android_device_local_server",toggleTheme:s.toggleTheme,isDark:s.isDark}),[s.isDark,s.toggleTheme])}/**
  * @license lucide-react v0.468.0 - ISC
  *
  * This source code is licensed under the ISC license.

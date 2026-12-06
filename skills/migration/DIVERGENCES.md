@@ -13,4 +13,6 @@ No divergence is approved merely because it is listed here. Legacy behavior rema
 | L7 | Agent refresh handler is assigned twice; later assignment wins. | `ui.html` event bindings. | Port effective observed behavior; do not run both handlers. | Not started |
 | L8 | Some hosting/log CSS appears unused in `ui.html`. | `ui.html` styles. | Deferred; do not remove during migration. | Not started |
 | L9 | `dev.html` does not apply shared theme on initial load. | `dev.html` theme initialization. | Deferred until device/theme review. | Not started |
+| L11 | The React landing page (`client/`) is a new design, not a pixel/behaviour port of `landing.html`: different copy and sections, and no hosting text. | `client/src/screens/Landing/`, `landing.html`. | Preview only; it must not be enabled in production until its own parity review. | `Landing.test.tsx` (content), no parity scenario yet |
+| L12 | React theme toggle matches legacy (flip the resolved theme, save only on click). The React admin preview adds a theme button that the legacy admin page places in its menu. | `ThemeContext.tsx`, `landing.html`. | Approved for preview. | `ThemeContext.test.tsx` |
 | L10 | LAN proxy health behavior expects a 401 at root although root now returns 200. | `lan_host.py`. | Out of frontend scope; separate operations issue. | Not started |

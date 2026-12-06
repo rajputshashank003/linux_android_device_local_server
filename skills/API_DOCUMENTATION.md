@@ -11,6 +11,7 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 | GET /host, /host/new, /host/existing, /deployed/<safe-id> | Authenticated hosting.html. |
 | GET /dev | Authenticated dev.html. |
 | GET /assets/xterm/* and /assets/pdfjs/* | Authenticated fixed allowlisted assets. |
+| GET /static/<file> | React build assets, only while `MYFOREVER_REACT_PAGES` is non-empty. Files must be listed in `client/dist/.vite/manifest.json` and have an allowlisted extension (js, css, fonts, raster images; never html/svg). Public only for the landing entry's import closure while `landing` is enabled; everything else needs auth, checked before the file lookup. Sent with `Cache-Control: private, max-age=31536000, immutable` and `Content-Security-Policy: default-src 'none'`. |
 | GET /preview?path=, /download?path=, /zip?path= | Authenticated Shared file stream/archive. |
 | /hosted/<id>/... | Hosting proxy dispatch before generic auth; publication and separate-origin policy determine public/private access. |
 
