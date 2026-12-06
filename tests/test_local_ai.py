@@ -1,6 +1,7 @@
 import base64
 import json
 import threading
+import tempfile
 import unittest
 from pathlib import Path
 from http.server import ThreadingHTTPServer
@@ -75,17 +76,23 @@ class LocalAITests(unittest.TestCase):
             root = Path(temp)
             proc = root / '1234'
             proc.mkdir()
-            binary = __import__('shutil').which('llama-server')
+            binary = root / 'llama-server'
+            binary.write_text('#!/bin/sh\n', encoding='utf-8')
+            binary.chmod(0o700)
             model_file = local_ai.MODEL_ROOT / local_ai.MODEL['filename']
             args = [str(Path(binary).resolve()), '-m', str(model_file.resolve()), '--host', '127.0.0.1',
                     '--port', '8765', '--alias', local_ai.MODEL_ID,
                     '--api-key-file', str(local_ai.ENGINE_KEY_FILE.resolve())]
             (proc / 'cmdline').write_bytes(('\0'.join(args)+'\0').encode())
-            with patch.object(local_ai, '_paths', return_value=(local_ai.MODEL, model_file, Path('marker'), Path('part'))):
+            with patch.object(local_ai, 'shutil') as shutil_module, \
+                 patch.object(local_ai, '_paths', return_value=(local_ai.MODEL, model_file, Path('marker'), Path('part'))):
+                shutil_module.which.return_value = str(binary)
                 self.assertEqual(local_ai._find_runtime_pid(local_ai.MODEL_ID, root), 1234)
             args[args.index('--port') + 1] = '9999'
             (proc / 'cmdline').write_bytes(('\0'.join(args)+'\0').encode())
-            with patch.object(local_ai, '_paths', return_value=(local_ai.MODEL, model_file, Path('marker'), Path('part'))):
+            with patch.object(local_ai, 'shutil') as shutil_module, \
+                 patch.object(local_ai, '_paths', return_value=(local_ai.MODEL, model_file, Path('marker'), Path('part'))):
+                shutil_module.which.return_value = str(binary)
                 self.assertIsNone(local_ai._find_runtime_pid(local_ai.MODEL_ID, root))
 
     def test_memory_optimization_reports_measured_delta_without_stopping_unknown_processes(self):
@@ -132,13 +139,17 @@ class LocalAITests(unittest.TestCase):
             sent.append(json.loads(request.data))
             return Response({'choices':[{'message':{'content':'Answer.'}}]})
 
-        with patch.object(local_ai, '_installed', return_value=True), \
-             patch.object(local_ai, '_health', return_value=True), \
-             patch.object(local_ai, '_memory', return_value=512), \
-             patch.object(local_ai, 'urlopen', side_effect=fake_urlopen), \
-             patch.object(local_ai, 'MIN_INFERENCE_GAP_SECONDS', 0):
-            self.assertEqual(local_ai._completion([{'role':'user','content':'Hi'}], model_id=local_ai.MODEL_08B_ID), 'Answer.')
-            self.assertEqual(local_ai._completion([{'role':'user','content':'Hi'}], model_id=local_ai.MODEL_ID), 'Answer.')
+        with tempfile.TemporaryDirectory() as temp:
+            key_file = Path(temp) / 'test-local-inference-key'
+            key_file.write_text('test-only-key\n', encoding='ascii')
+            with patch.object(local_ai, 'ENGINE_KEY_FILE', key_file), \
+                 patch.object(local_ai, '_installed', return_value=True), \
+                 patch.object(local_ai, '_health', return_value=True), \
+                 patch.object(local_ai, '_memory', return_value=512), \
+                 patch.object(local_ai, 'urlopen', side_effect=fake_urlopen), \
+                 patch.object(local_ai, 'MIN_INFERENCE_GAP_SECONDS', 0):
+                self.assertEqual(local_ai._completion([{'role':'user','content':'Hi'}], model_id=local_ai.MODEL_08B_ID), 'Answer.')
+                self.assertEqual(local_ai._completion([{'role':'user','content':'Hi'}], model_id=local_ai.MODEL_ID), 'Answer.')
 
         self.assertEqual(sent[0]['chat_template_kwargs'], {'enable_thinking':False})
         self.assertNotIn('chat_template_kwargs', sent[1])
@@ -149,14 +160,18 @@ class LocalAITests(unittest.TestCase):
             def __exit__(self, *args): return False
             def read(self, _limit): return b'{"choices":[{"message":{"content":"","reasoning_content":"only reasoning"}}]}'
 
-        with patch.object(local_ai, '_installed', return_value=True), \
-             patch.object(local_ai, '_health', return_value=True), \
-             patch.object(local_ai, '_memory', return_value=512), \
-             patch.object(local_ai, 'urlopen', return_value=Response()), \
-             patch.object(local_ai, '_log'), \
-             patch.object(local_ai, 'MIN_INFERENCE_GAP_SECONDS', 0):
-            with self.assertRaisesRegex(RuntimeError, 'returned no final answer'):
-                local_ai._completion([{'role':'user','content':'Hi'}], model_id=local_ai.MODEL_08B_ID)
+        with tempfile.TemporaryDirectory() as temp:
+            key_file = Path(temp) / 'test-local-inference-key'
+            key_file.write_text('test-only-key\n', encoding='ascii')
+            with patch.object(local_ai, 'ENGINE_KEY_FILE', key_file), \
+                 patch.object(local_ai, '_installed', return_value=True), \
+                 patch.object(local_ai, '_health', return_value=True), \
+                 patch.object(local_ai, '_memory', return_value=512), \
+                 patch.object(local_ai, 'urlopen', return_value=Response()), \
+                 patch.object(local_ai, '_log'), \
+                 patch.object(local_ai, 'MIN_INFERENCE_GAP_SECONDS', 0):
+                with self.assertRaisesRegex(RuntimeError, 'returned no final answer'):
+                    local_ai._completion([{'role':'user','content':'Hi'}], model_id=local_ai.MODEL_08B_ID)
 
     def test_pdf_summary_uses_bounded_chunks_and_merge(self):
         text = 'CONTENT ' * 1100
@@ -175,6 +190,18 @@ class LocalAITests(unittest.TestCase):
         self.assertGreater(len(responses), result['chunks'])
 
     def test_authenticated_routes_and_model_management_auth(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as temp:
+            bin_dir = Path(temp) / 'bin'
+            bin_dir.mkdir()
+            fake_engine = bin_dir / 'llama-server'
+            fake_engine.write_text('#!/bin/sh\n[ \"$1\" = --version ] && echo test-llama-server\n', encoding='utf-8')
+            fake_engine.chmod(0o700)
+            old_path = __import__('os').environ.get('PATH', '')
+            with patch.dict('os.environ', {'PATH': str(bin_dir) + __import__('os').pathsep + old_path}):
+                self._assert_authenticated_routes_and_model_management_auth()
+
+    def _assert_authenticated_routes_and_model_management_auth(self):
         server = ThreadingHTTPServer(('127.0.0.1', 0), FileHandler)
         server.password = 'test-password'
         thread = threading.Thread(target=server.serve_forever, daemon=True)

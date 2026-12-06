@@ -25,3 +25,7 @@ See [BASELINE.md](BASELINE.md) for the fresh Python/knowledge/runtime checks aga
 - Client typecheck, ESLint, Vitest (2 tests), Vite production build, and `npm audit --audit-level=high`: PASS; npm reported zero vulnerabilities.
 - `npm run e2e`: NOT RUNNABLE on this Termux runtime. Playwright exits with `Unsupported platform: android` before launching a browser. The same three smoke tests are configured for the Linux GitHub Actions runner; device visual checks remain for the owner to perform.
 - Local Vite HTTP checks: `/`, `/admin`, and `/admin/login` returned HTTP 200. This confirms the preview routes serve pages, not browser rendering or backend integration.
+
+## CI follow-up
+
+The first GitHub Actions run exposed pre-existing environment assumptions in the Python tests (Android ARM64, a local `llama-server` executable, and the local inference key file). The test fixtures now use temporary fake executables/keys and an explicit ARM64 mock. No production backend behavior is changed by this test-only portability correction. The initial GitHub Actions client job passed, including all three Playwright smoke checks and the dist-freshness check. The corrected full Python suite passes locally; a fresh GitHub Actions run is pending after push.

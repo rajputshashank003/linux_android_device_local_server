@@ -157,7 +157,8 @@ class HostingUnitTests(unittest.TestCase):
             (directory/"manifest.json").write_text(json.dumps(manifest))
             app={"id":"e"*32,"runtime_alias":alias,"image_reference":"docker.io/rajputshashank/sum-server",
                  "container_port":8080,"host_port":20002,"command":[]}
-            with patch.object(hosting,"detect_runtime",return_value=SimpleNamespace(available=True,message="",executable="/termux/bin/proot-distro")), \
+            with patch.object(hosting.os,"uname",return_value=SimpleNamespace(machine="aarch64")), \
+                 patch.object(hosting,"detect_runtime",return_value=SimpleNamespace(available=True,message="",executable="/termux/bin/proot-distro")), \
                  patch.object(hosting.shutil,"which",return_value=None), \
                  patch.object(hosting.subprocess,"Popen") as process:
                 with self.assertRaisesRegex(RuntimeError,
@@ -172,7 +173,8 @@ class HostingUnitTests(unittest.TestCase):
             app={"id":"a"*32,"runtime_alias":"myf-image","image_reference":"example/image:tag"}
             p=Path(root)/"containers"/"myf-image";p.mkdir(parents=True)
             (p/"manifest.json").write_text(json.dumps({"arch":"aarch64","image_config":{"architecture":"amd64","config":{"WorkingDir":"/srv","Entrypoint":["run"],"Cmd":["--serve"],"ExposedPorts":{"80/tcp":{},"443/tcp":{}},"Env":["PRIVATE_KEY=do-not-return"],"Healthcheck":{"Test":["CMD","check"]},"Volumes":{"/data":{}}}}}))
-            details=hosting._deployment_runtime_details(app)
+            with patch.object(hosting.os,"uname",return_value=type("Uname",(),{"machine":"aarch64"})()):
+                details=hosting._deployment_runtime_details(app)
         self.assertEqual(details["runtimeBackend"],"PRoot-Distro OCI")
         self.assertEqual(details["imageArchitecture"],"amd64")
         self.assertFalse(details["architectureCompatible"])
