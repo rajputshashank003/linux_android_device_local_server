@@ -13,7 +13,7 @@ test('admin file workflows, clipboard, and browser navigation', async ({ page })
 	await expect(page.getByRole('heading', { name: 'Shared Clipboard' })).toBeVisible();
 	await page.getByRole('textbox', { name: 'Shared clipboard text' }).fill('E2E clipboard');
 	await page.getByRole('button', { name: 'Save shared clipboard' }).click();
-	await expect(page.getByText('Done.')).toBeVisible();
+	await expect(page.locator('.status-message')).toHaveText('Done.');
 	await page.getByRole('link', { name: 'Files' }).click();
 	page.once('dialog', (dialog) => dialog.accept('e2e-folder'));
 	await page.getByRole('button', { name: 'New folder' }).click();
@@ -31,7 +31,7 @@ test('chat and operations screens use authenticated backend routes', async ({ pa
 	await page.goto('/admin?section=logs');
 	await expect(page.getByRole('heading', { name: 'Server Logs' })).toBeVisible();
 	await page.goto('/admin?section=database');
-	await expect(page.getByRole('heading', { name: 'Data Explorer' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Data Explorer' }).first()).toBeVisible();
 	await expect(page.getByText('SQLite')).toBeVisible();
 });
 test('hosting pages render real runtime and empty deployment states', async ({ page }) => {
