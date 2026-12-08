@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { CLIPBOARD_MAX_BYTES, clipboardApi, type ClipboardHistoryItem } from '../../../utils/api_request/clipboard';
 import { formatBytes } from '../../../utils/format';
+import usePolling from '../../System/usePolling';
 import { byteLength } from '../helpers/text';
 
 const POLL_MS = 2500;
@@ -43,9 +44,14 @@ export default function useClipboard() {
 	const applied = useRef('');
 	const dirtyRef = useRef(false);
 	const generation = useRef(0);
+	const inFlight = useRef(false);
 
 	const load = useCallback(async (force = false) => {
+		// A background poll never supersedes a request still in flight: on a slow link every poll would
+		// otherwise invalidate the previous one and nothing would ever be applied.
+		if (!force && inFlight.current) return;
 		const current = ++generation.current;
+		inFlight.current = true;
 		try {
 			const list = await clipboardApi.history();
 			if (current !== generation.current) return;
@@ -67,15 +73,19 @@ export default function useClipboard() {
 		} catch (cause) {
 			if (current === generation.current) setError(message(cause));
 		} finally {
-			if (current === generation.current) setLoading(false);
+			if (current === generation.current) {
+				inFlight.current = false;
+				setLoading(false);
+			}
 		}
 	}, []);
 
 	useEffect(() => {
 		void load();
-		const timer = window.setInterval(() => void load(), POLL_MS);
-		return () => window.clearInterval(timer);
 	}, [load]);
+	// Paused while the tab is hidden; returning to the tab refreshes immediately.
+	const poll = useCallback(() => void load(), [load]);
+	usePolling(poll, POLL_MS, true);
 
 	const setText = useCallback((value: string) => {
 		setTextState(value);
@@ -92,7 +102,9 @@ export default function useClipboard() {
 			return;
 		}
 		setSaving(true);
+		// Abandon any poll in flight so it cannot overwrite the text being saved.
 		generation.current += 1;
+		inFlight.current = false;
 		try {
 			await clipboardApi.set(text);
 			dirtyRef.current = false;

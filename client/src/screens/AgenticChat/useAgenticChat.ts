@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { agentApi, agenticApi, type AgentFile } from '../../utils/api_request/agent';
 import { promptLocalModel, showModelToast } from '../Agent/components/ModelToast';
@@ -23,6 +23,9 @@ export default function useAgenticChat() {
 		[sidebarOpen, setSidebarOpen] = useState(false),
 		[activityOpen, setActivityOpen] = useState(false),
 		[memoryOpen, setMemoryOpen] = useState(false);
+	// Synchronous send lock: `sending` is only set after the conversation exists, so a second Enter while the
+	// first message creates its conversation would otherwise send (and create a conversation) twice.
+	const sendLock = useRef(false);
 	const conversations = useConversations(owner);
 	const models = useAgenticModels();
 	const activity = useActivity(owner, conversations.activeId, sending?.startedAt ?? null, sending?.requestId ?? '');
@@ -76,12 +79,14 @@ export default function useAgenticChat() {
 				toast.error(`Messages are limited to ${MAX_CHARS.toLocaleString()} characters.`);
 				return;
 			}
-			if (!canSend()) return;
+			if (sendLock.current || !canSend()) return;
+			sendLock.current = true;
 			setFailure(null);
 			let conversationId = activeRef.current;
 			try {
 				if (!conversationId) conversationId = await create(model);
 			} catch (error) {
+				sendLock.current = false;
 				toast.error(errorText(error, 'Could not create a conversation.'));
 				return;
 			}
@@ -102,6 +107,7 @@ export default function useAgenticChat() {
 					await refreshMessages(conversationId).catch(() => undefined);
 				} else toast.error(errorText(error, 'The chat request failed.'));
 			} finally {
+				sendLock.current = false;
 				setSending(null);
 				void reload();
 			}

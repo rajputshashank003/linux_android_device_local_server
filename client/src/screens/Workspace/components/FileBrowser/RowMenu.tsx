@@ -11,11 +11,17 @@ type RowMenuProps = {
 export default function RowMenu({ label, actions }: RowMenuProps): React.JSX.Element {
 	const [open, setOpen] = useState(false);
 	const root = useRef<HTMLDivElement>(null);
+	const trigger = useRef<HTMLButtonElement>(null);
 	const menuId = useId();
 	useEffect(() => {
 		if (!open) return;
 		const close = (event: MouseEvent | KeyboardEvent) => {
-			if (event instanceof KeyboardEvent ? event.key === 'Escape' : !root.current?.contains(event.target as Node)) setOpen(false);
+			if (event instanceof KeyboardEvent) {
+				if (event.key !== 'Escape') return;
+				setOpen(false);
+				// The focused menu item unmounts; hand focus back to the trigger instead of losing it to <body>.
+				trigger.current?.focus();
+			} else if (!root.current?.contains(event.target as Node)) setOpen(false);
 		};
 		document.addEventListener('mousedown', close);
 		document.addEventListener('keydown', close);
@@ -32,6 +38,7 @@ export default function RowMenu({ label, actions }: RowMenuProps): React.JSX.Ele
 	return (
 		<div className='ws-menu' ref={root}>
 			<button
+				ref={trigger}
 				type='button'
 				className='icon-button ghost sm ws-menu-trigger'
 				aria-label={`More actions for ${label}`}

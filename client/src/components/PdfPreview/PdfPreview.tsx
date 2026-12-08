@@ -24,6 +24,8 @@ export default function PdfPreview({ url }: { url: string }) {
 			try {
 				const moduleUrl = '/assets/pdfjs/6.4.299/build/pdf.mjs';
 				const lib = (await import(/* @vite-ignore */ moduleUrl)) as PdfLibrary;
+				// Closed while the library loaded: never start a loading task (and its worker) nobody will destroy.
+				if (!alive) return;
 				lib.GlobalWorkerOptions.workerSrc = '/assets/pdfjs/6.4.299/build/pdf.worker.mjs';
 				const current = lib.getDocument({
 					url,
@@ -96,10 +98,10 @@ export default function PdfPreview({ url }: { url: string }) {
 				<button className='button' disabled={!doc || page >= doc.numPages} onClick={() => setPage((n) => n + 1)}>
 					Next
 				</button>
-				<button className='button' onClick={() => setZoom((z) => Math.max(0.5, z - 0.15))}>
+				<button className='button' type='button' aria-label='Zoom out' onClick={() => setZoom((z) => Math.max(0.5, z - 0.15))}>
 					−
 				</button>
-				<button className='button' onClick={() => setZoom((z) => Math.min(2.5, z + 0.15))}>
+				<button className='button' type='button' aria-label='Zoom in' onClick={() => setZoom((z) => Math.min(2.5, z + 0.15))}>
 					+
 				</button>
 			</div>

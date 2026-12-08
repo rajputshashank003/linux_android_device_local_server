@@ -28,14 +28,25 @@ export function describeDetails(details: Record<string, unknown> = {}): string {
 		.join(' ');
 }
 
+/**
+ * Row ids must stay the same across refreshes (they key "Clear view"), so they come from the content plus an
+ * occurrence counter for identical rows, never from the position in the window, which shifts as logs grow.
+ */
+function stableId(seen: Map<string, number>, key: string): string {
+	const count = seen.get(key) ?? 0;
+	seen.set(key, count + 1);
+	return `${key}|${count}`;
+}
+
 /** Flattens activity events (chronological) and component tails into display rows. */
 export function buildLogRows(data: LogsResponse | null): LogRow[] {
 	if (!data) return [];
-	const rows: LogRow[] = (data.events ?? []).map((event, index) => {
+	const seen = new Map<string, number>();
+	const rows: LogRow[] = (data.events ?? []).map((event) => {
 		const details = describeDetails(event.details);
 		const who = event.client_ip || 'server';
 		return {
-			id: `e|${event.time ?? ''}|${event.event}|${who}|${details}|${index}`,
+			id: stableId(seen, `e|${event.time ?? ''}|${event.event}|${who}|${details}`),
 			level: eventLevel(event),
 			time: event.time,
 			source: ACTIVITY_SOURCE,
@@ -43,9 +54,9 @@ export function buildLogRows(data: LogsResponse | null): LogRow[] {
 		};
 	});
 	for (const component of data.components ?? []) {
-		(component.lines ?? []).forEach((entry, index) => {
+		(component.lines ?? []).forEach((entry) => {
 			rows.push({
-				id: `c|${component.source}|${index}|${entry.line}`,
+				id: stableId(seen, `c|${component.source}|${entry.line}`),
 				level: lineLevel(entry.line),
 				source: component.source,
 				text: entry.line,

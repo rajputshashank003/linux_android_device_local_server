@@ -9,12 +9,17 @@ export default function ConversationItem({ item }: { item: Conversation }): Reac
 	const { conversations, openConversation } = useAgenticContext();
 	const [menuOpen, setMenuOpen] = useState(false);
 	const wrap = useRef<HTMLLIElement>(null);
+	const trigger = useRef<HTMLButtonElement>(null);
 	const active = conversations.activeId === item.id;
 
 	useEffect(() => {
 		if (!menuOpen) return;
 		const close = (event: MouseEvent | KeyboardEvent) => {
-			if (event instanceof KeyboardEvent ? event.key === 'Escape' : !wrap.current?.contains(event.target as Node)) setMenuOpen(false);
+			if (event instanceof KeyboardEvent) {
+				if (event.key !== 'Escape') return;
+				setMenuOpen(false);
+				trigger.current?.focus();
+			} else if (!wrap.current?.contains(event.target as Node)) setMenuOpen(false);
 		};
 		document.addEventListener('mousedown', close);
 		document.addEventListener('keydown', close);
@@ -44,6 +49,7 @@ export default function ConversationItem({ item }: { item: Conversation }): Reac
 				<time className='agentic-history-date'>{formatRelative(item.updated_at ?? item.created_at)}</time>
 			</button>
 			<button
+				ref={trigger}
 				type='button'
 				className='icon-button ghost sm agentic-history-more'
 				aria-label={`Options for ${item.title}`}

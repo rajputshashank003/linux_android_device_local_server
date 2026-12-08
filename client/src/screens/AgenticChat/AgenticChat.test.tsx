@@ -97,6 +97,35 @@ describe('AgenticChat', () => {
 		expect(screen.getByRole('button', { name: 'Copy message' })).toBeInTheDocument();
 	});
 
+	it('regression: pressing Enter twice while the conversation is being created sends once', async () => {
+		let resolveCreate: (value: { id: string; title: string }) => void = () => undefined;
+		vi.mocked(agenticApi.create).mockReturnValue(new Promise((resolve) => (resolveCreate = resolve)));
+		const user = userEvent.setup();
+		renderChat();
+		await screen.findByRole('button', { name: /Model: Remote A/ });
+		const box = screen.getByRole('textbox', { name: 'Message' });
+		await user.type(box, 'hello');
+		await user.keyboard('{Enter}');
+		await user.keyboard('{Enter}');
+		resolveCreate({ id: 'c1', title: 'New chat' });
+		await waitFor(() => expect(agenticApi.ask).toHaveBeenCalledTimes(1));
+		expect(agenticApi.create).toHaveBeenCalledTimes(1);
+	});
+
+	it('regression: Escape closes a conversation menu and returns focus to its trigger', async () => {
+		vi.mocked(agenticApi.conversations).mockResolvedValue({
+			conversations: [{ id: 'c9', title: 'Trip plan', updated_at: Date.now() / 1000 }],
+		});
+		const user = userEvent.setup();
+		renderChat();
+		const trigger = await screen.findByRole('button', { name: 'Options for Trip plan' });
+		await user.click(trigger);
+		expect(screen.getByRole('menuitem', { name: 'Rename' })).toBeInTheDocument();
+		await user.keyboard('{Escape}');
+		expect(screen.queryByRole('menuitem', { name: 'Rename' })).not.toBeInTheDocument();
+		expect(trigger).toHaveFocus();
+	});
+
 	it('regression: the model list is filtered by provider and the provider is persisted', async () => {
 		const user = userEvent.setup();
 		renderChat();

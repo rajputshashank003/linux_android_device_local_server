@@ -19,6 +19,10 @@ const FOCUSABLE =
 export default function Modal({ title, onClose, children, footer, width, className, bodyClassName }: ModalProps): React.JSX.Element {
 	const panel = useRef<HTMLDivElement>(null);
 	const titleId = useId();
+	// Parents often pass a new inline `onClose` each render; keep the latest in a ref so the effect below runs
+	// once per open. Re-running it would move focus back to the first control on every parent re-render.
+	const closeRef = useRef(onClose);
+	closeRef.current = onClose;
 	useEffect(() => {
 		const previous = document.activeElement as HTMLElement | null;
 		const node = panel.current;
@@ -27,7 +31,7 @@ export default function Modal({ title, onClose, children, footer, width, classNa
 		const key = (event: KeyboardEvent) => {
 			if (event.key === 'Escape') {
 				event.stopPropagation();
-				onClose();
+				closeRef.current();
 				return;
 			}
 			if (event.key !== 'Tab' || !node) return;
@@ -50,7 +54,7 @@ export default function Modal({ title, onClose, children, footer, width, classNa
 			document.body.style.overflow = overflow;
 			previous?.focus?.();
 		};
-	}, [onClose]);
+	}, []);
 	return (
 		<div
 			className='modal-backdrop'

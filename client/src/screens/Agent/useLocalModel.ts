@@ -51,11 +51,19 @@ export default function useLocalModel(
 	);
 
 	// Real download progress: poll only while the backend reports a running download.
+	// A failed status read leaves `local` unchanged, so bump a counter to keep polling instead of freezing the progress.
 	const downloading = Boolean(local?.download?.running);
+	const [downloadRetry, setDownloadRetry] = useState(0);
 	useEffect(() => {
 		if (downloading) {
 			wasDownloading.current = true;
-			const timer = window.setTimeout(() => void refresh().catch(() => undefined), DOWNLOAD_POLL_MS);
+			const timer = window.setTimeout(
+				() =>
+					void refresh().catch(() => {
+						if (alive.current) setDownloadRetry((count) => count + 1);
+					}),
+				DOWNLOAD_POLL_MS,
+			);
 			return () => window.clearTimeout(timer);
 		}
 		if (wasDownloading.current) {
@@ -63,7 +71,7 @@ export default function useLocalModel(
 			if (local?.download?.error) toast.error(`Download failed: ${local.download.error}`);
 			else if (local?.download?.done) toast.success('Model downloaded and verified.');
 		}
-	}, [downloading, local, refresh]);
+	}, [downloading, local, refresh, downloadRetry]);
 
 	const pollLoad = useCallback(
 		async (target: string, generation: number, lastLog: number) => {

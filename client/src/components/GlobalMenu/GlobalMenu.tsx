@@ -40,8 +40,12 @@ export default function GlobalMenu(): React.JSX.Element {
 			document.removeEventListener('keydown', key);
 		};
 	}, [open, close]);
+	// Tabbing out of the open menu closes it, so it never lingers over the page behind the focus.
+	const onBlur = (event: React.FocusEvent<HTMLDivElement>) => {
+		if (open && !root.current?.contains(event.relatedTarget as Node | null)) close(false);
+	};
 	return (
-		<div className='global-menu' ref={root}>
+		<div className='global-menu' ref={root} onBlur={onBlur}>
 			<button
 				ref={trigger}
 				className='icon-button ghost'

@@ -24,8 +24,21 @@ export function ThemeProvider({ children }: { children: ReactNode }): React.JSX.
 		const query = window.matchMedia?.('(prefers-color-scheme: dark)');
 		if (!query) return;
 		const update = (event: MediaQueryListEvent) => setSystemDark(event.matches);
-		query.addEventListener('change', update);
-		return () => query.removeEventListener('change', update);
+		// Safari < 14 and old Android WebViews only implement the deprecated addListener API.
+		if (typeof query.addEventListener === 'function') {
+			query.addEventListener('change', update);
+			return () => query.removeEventListener('change', update);
+		}
+		query.addListener?.(update);
+		return () => query.removeListener?.(update);
+	}, []);
+	// Another tab changed the saved theme: follow it so open tabs never disagree.
+	useEffect(() => {
+		const sync = (event: StorageEvent) => {
+			if (event.key === THEME_STORAGE_KEY || event.key === null) setPreference(readPreference());
+		};
+		window.addEventListener('storage', sync);
+		return () => window.removeEventListener('storage', sync);
 	}, []);
 	// Legacy parity: applying the theme never writes storage; only an explicit toggle does.
 	useEffect(() => {

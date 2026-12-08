@@ -78,4 +78,39 @@ describe('ThemeProvider', () => {
 		);
 		expect(screen.getByRole('button')).toHaveTextContent('system:light');
 	});
+
+	it('falls back to the legacy addListener API instead of crashing (old Safari / WebView)', () => {
+		const legacy: Array<(event: MediaQueryListEvent) => void> = [];
+		vi.stubGlobal(
+			'matchMedia',
+			vi.fn(() => ({
+				matches: false,
+				addListener: (fn: (event: MediaQueryListEvent) => void) => legacy.push(fn),
+				removeListener: vi.fn(),
+			})),
+		);
+		render(
+			<ThemeProvider>
+				<Probe />
+			</ThemeProvider>,
+		);
+		act(() => legacy.forEach((fn) => fn({ matches: true } as MediaQueryListEvent)));
+		expect(screen.getByRole('button')).toHaveTextContent('system:dark');
+	});
+
+	it('follows a theme saved in another tab', () => {
+		stubSystemDark(false);
+		render(
+			<ThemeProvider>
+				<Probe />
+			</ThemeProvider>,
+		);
+		expect(screen.getByRole('button')).toHaveTextContent('system:light');
+		window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+		act(() => {
+			window.dispatchEvent(new StorageEvent('storage', { key: THEME_STORAGE_KEY, newValue: 'dark' }));
+		});
+		expect(screen.getByRole('button')).toHaveTextContent('dark:dark');
+		expect(document.documentElement.dataset.theme).toBe('dark');
+	});
 });
