@@ -176,7 +176,7 @@ class LocalAITests(unittest.TestCase):
     def test_pdf_summary_uses_bounded_chunks_and_merge(self):
         text = 'CONTENT ' * 1100
         responses = []
-        def fake_completion(messages, max_tokens=local_ai.MAX_OUTPUT_TOKENS):
+        def fake_completion(messages, max_tokens=local_ai.MAX_OUTPUT_TOKENS, rate_limited=True):
             responses.append(messages[-1]['content'])
             return 'bounded summary'
         with patch.object(local_ai, '_selected_context', return_value=(

@@ -175,15 +175,49 @@ def _device_ipv6():
         return []
 
 
+PROC_ROOT = Path("/proc")
+
+
+def _cmdline(pid):
+    """Process command line from /proc, or from ps where /proc does not exist (macOS)."""
+    try:
+        return (PROC_ROOT / str(int(pid)) / "cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+    except OSError:
+        if PROC_ROOT.is_dir():
+            raise
+    ps = shutil.which("ps")
+    if not ps:
+        raise OSError("Process command lines are unavailable.")
+    try:
+        result = subprocess.run([ps, "-ww", "-o", "command=", "-p", str(int(pid))], capture_output=True, text=True,
+                                timeout=3, env={"PATH": os.environ.get("PATH", ""), "LANG": "C"})
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise OSError("ps could not be run.") from exc
+    if result.returncode != 0 or not result.stdout.strip():
+        raise ProcessLookupError(pid)
+    return result.stdout.strip()
+
+
 def _managed_pid(pidfile, expected):
     try:
         pid = int(json.loads(pidfile.read_text()).get("pid", 0))
-        cmd = Path(f"/proc/{pid}/cmdline").read_bytes().replace(b"\0", b" ").decode(errors="replace")
+        cmd = _cmdline(pid)
         if pid > 1 and expected in cmd:
             os.kill(pid, 0)
             return pid
     except (OSError, ValueError, TypeError, ProcessLookupError):
         pass
+    return None
+
+
+def _dns_zone(cfg):
+    """The configured DNS zone, else the registrable-looking parent of the configured hostname."""
+    zone = cfg.get("dnsZone")
+    if isinstance(zone, str) and _zone_ok(zone):
+        return zone.rstrip(".").lower()
+    host = cfg.get("hostname")
+    if isinstance(host, str) and _hostname_ok(host):
+        return ".".join(host.rstrip(".").lower().split(".")[-2:])
     return None
 
 
@@ -206,7 +240,8 @@ def diagnose():
         private4 = bool(ip4 and ip4.is_private)
     except ValueError:
         shared = private4 = False
-    ns = _dns("costop.in", "NS")
+    zone = _dns_zone(cfg)
+    ns = _dns(zone, "NS") if zone else []
     records = {kind: _dns(host, kind) for kind in ("A", "AAAA", "CNAME")} if host else {"A": [], "AAAA": [], "CNAME": []}
     local6 = _device_ipv6()
     origin = _origin_status()
@@ -415,8 +450,16 @@ def _stop_pid(pidfile, expected):
         try: pidfile.unlink()
         except OSError: pass
         return False
-    os.kill(pid, signal.SIGTERM)
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass  # exited between the ownership check and the signal
     for _ in range(50):
+        try:
+            # A child started by this server process stays a zombie (kill(pid, 0) succeeds) until reaped.
+            if os.waitpid(pid, os.WNOHANG)[0] == pid: break
+        except ChildProcessError:
+            pass
         try: os.kill(pid, 0)
         except ProcessLookupError: break
         time.sleep(.1)
