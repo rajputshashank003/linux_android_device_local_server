@@ -96,7 +96,9 @@ class BuildClientScriptTests(unittest.TestCase):
 
     def test_newer_lockfile_triggers_npm_ci(self):
         self.make_fresh_build()
-        os.utime(self.client / "package-lock.json")  # now: newer than the install stamp and manifest
+        # Explicitly later than the install stamp and manifest: "now" can share their timestamp on fast filesystems.
+        later = time.time() + 60
+        os.utime(self.client / "package-lock.json", (later, later))
         self.run_build("--auto")
         self.assertEqual([c.split()[0] for c in self.npm_calls()], ["ci", "run"])
 
