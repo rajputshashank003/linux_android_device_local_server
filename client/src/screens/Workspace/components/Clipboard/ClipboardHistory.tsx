@@ -12,6 +12,14 @@ type Props = {
 	onClear: () => void;
 };
 
+/** A short, distinct accessible name for an entry: its first non-empty line. */
+export function entryName(item: ClipboardHistoryItem): string {
+	const line = item.preview.split('\n').find((part) => part.trim()) ?? '';
+	const text = line.trim();
+	if (!text) return 'empty entry';
+	return `“${text.length > 40 ? `${text.slice(0, 40)}…` : text}”`;
+}
+
 /** Saved clipboard entries, newest first. The top entry is what every device sees now. */
 export default function ClipboardHistory({ items, busyId, onRestore, onCopy, onDelete, onClear }: Props): React.JSX.Element {
 	const dialog = useDialog();
@@ -62,7 +70,7 @@ export default function ClipboardHistory({ items, busyId, onRestore, onCopy, onD
 								<button
 									className='icon-button'
 									type='button'
-									aria-label={`Copy entry from ${item.created ? formatRelative(item.created) : 'history'}`}
+									aria-label={`Copy ${entryName(item)}`}
 									title='Copy to this device'
 									disabled={busyId === item.id}
 									onClick={() => onCopy(item.id)}>
@@ -72,7 +80,7 @@ export default function ClipboardHistory({ items, busyId, onRestore, onCopy, onD
 									<button
 										className='icon-button'
 										type='button'
-										aria-label={`Restore entry from ${item.created ? formatRelative(item.created) : 'history'}`}
+										aria-label={`Restore ${entryName(item)}`}
 										title='Put back in the editor'
 										disabled={busyId === item.id}
 										onClick={() => onRestore(item.id)}>
@@ -82,7 +90,7 @@ export default function ClipboardHistory({ items, busyId, onRestore, onCopy, onD
 								<button
 									className='icon-button danger'
 									type='button'
-									aria-label={`Delete entry from ${item.created ? formatRelative(item.created) : 'history'}`}
+									aria-label={`Delete ${entryName(item)}`}
 									title='Delete'
 									disabled={busyId === item.id}
 									onClick={() => onDelete(item.id)}>

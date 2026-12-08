@@ -32,8 +32,9 @@ export default function AppShell(): React.JSX.Element {
 		return () => window.removeEventListener('myforever:auth-required', handler);
 	}, []);
 	useEffect(() => {
-		const title = TITLES.find(([match]) => match(location.pathname))?.[1] ?? 'Files';
-		document.title = `${title} · MyFile`;
+		// The workspace (/admin) titles itself per section; parent effects run after the child's, so stay out of its way.
+		const title = TITLES.find(([match]) => match(location.pathname))?.[1];
+		if (title) document.title = `${title} · MyFile`;
 	}, [location.pathname]);
 	return (
 		<div className={isTerminal ? 'app-shell is-terminal' : 'app-shell'}>

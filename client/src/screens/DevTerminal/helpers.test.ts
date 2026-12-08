@@ -104,6 +104,10 @@ describe('session helpers', () => {
 		expect(shortenCwd('/data/data/com.termux/files/home/projects')).toBe('~/projects');
 		expect(shortenCwd(null)).toBe('');
 	});
+	it('hides the folder when the server cannot read it (regression: "Shell 1 · Unavailable")', () => {
+		expect(sessionLabel(0, 'Unavailable')).toBe('Shell 1');
+		expect(shortenCwd('Unavailable')).toBe('');
+	});
 	it('counts pasted lines', () => {
 		expect(countLines('a\nb\n')).toBe(2);
 		expect(countLines('a\r\nb\rc')).toBe(3);

@@ -160,8 +160,11 @@ export const readFrameSequence = (bytes: Uint8Array): number | null => {
 
 const TERMUX_HOME = '/data/data/com.termux/files/home';
 
+/** The server reports this when it cannot read a shell's folder (e.g. no /proc outside Linux/Android). */
+const UNKNOWN_CWD = 'Unavailable';
+
 export const shortenCwd = (cwd: string | null | undefined): string => {
-	if (!cwd) return '';
+	if (!cwd || cwd === UNKNOWN_CWD) return '';
 	if (cwd === TERMUX_HOME) return '~';
 	if (cwd.startsWith(`${TERMUX_HOME}/`)) return `~${cwd.slice(TERMUX_HOME.length)}`;
 	return cwd;

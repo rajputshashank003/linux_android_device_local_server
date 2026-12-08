@@ -83,7 +83,7 @@ describe('ClipboardSection', () => {
 	it('restores an older entry into the editor as an unsaved change', async () => {
 		renderSection();
 		await screen.findByDisplayValue('from server');
-		await userEvent.click(screen.getByRole('button', { name: /^Restore entry/ }));
+		await userEvent.click(screen.getByRole('button', { name: 'Restore “older text”' }));
 		expect(await screen.findByDisplayValue('older text, full')).toBeInTheDocument();
 		expect(api.entry).toHaveBeenCalledWith(1);
 		expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
@@ -93,7 +93,7 @@ describe('ClipboardSection', () => {
 		renderSection();
 		const list = await screen.findByRole('list');
 		const rows = within(list).getAllByRole('listitem');
-		await userEvent.click(within(rows[1]).getByRole('button', { name: /^Delete entry/ }));
+		await userEvent.click(within(rows[1]).getByRole('button', { name: 'Delete “older text”' }));
 		await waitFor(() => expect(api.remove).toHaveBeenCalledWith(1));
 	});
 
@@ -104,6 +104,18 @@ describe('ClipboardSection', () => {
 		const dialog = screen.getByRole('dialog', { name: 'Clear clipboard history?' });
 		await userEvent.click(within(dialog).getByRole('button', { name: 'Clear history' }));
 		await waitFor(() => expect(api.clear).toHaveBeenCalledTimes(1));
+	});
+
+	it('names entry actions after their first line so they are distinguishable', async () => {
+		api.history.mockResolvedValue({
+			items: [item(3, '\n  hello world\nmore', NOW.created), item(4, 'x'.repeat(60), OLD.created), item(5, '', OLD.created)],
+			maxBytes: 10485760,
+			maxItems: 100,
+		});
+		renderSection();
+		expect(await screen.findByRole('button', { name: 'Copy “hello world”' })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: `Delete “${'x'.repeat(40)}…”` })).toBeInTheDocument();
+		expect(screen.getByRole('button', { name: 'Delete empty entry' })).toBeInTheDocument();
 	});
 
 	it('shows an empty history state', async () => {
