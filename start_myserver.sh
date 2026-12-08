@@ -29,6 +29,10 @@ if [ ! -d "$ROOT/shared" ]; then
 fi
 
 cd "$ROOT" || exit 1
+if [ "${MYFOREVER_SKIP_CLIENT_BUILD:-}" != 1 ] && [ -f "$ROOT/scripts/build_client.sh" ]; then
+    # Builds client/dist only when missing or stale; never blocks startup (falls back to the classic UI).
+    bash "$ROOT/scripts/build_client.sh" --auto || true
+fi
 if ! "$PYTHON" - <<'PY'
 from pathlib import Path
 for name in ('server.py', 'server_logs.py', 'chat.py', 'agent.py', 'local_ai.py', 'direct_host.py', 'lan_network.py', 'lan_access.py', 'mdns_advertise.py', 'lan_host.py', 'app_db.py', 'health.py', 'rag.py', 'agent_activity.py', 'db_explorer.py'):

@@ -1,12 +1,71 @@
 # User files and runtime state
 shared/
 *.log
+*.log.[0-9]*
+*.pid
 .backups/
-.config/cloudflared/token
 .myforever_agent.json*
-.config/myforever/openrouter_key
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+
+# Secrets (also kept under $HOME; listed here in case the repo is cloned into $HOME)
+.env
+.env.*
+!.env.example
+/.config/
+/.local/
+server_password
+openrouter_key
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+credentials*.json
+*token*.txt
+
+# Model weights and large local AI artifacts
+*.gguf
+*.ggml
+*.safetensors
+*.onnx
+*.pt
+*.pth
+/models/
+
+# Python
 __pycache__/
 *.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Client build and tooling (client/dist is built locally or shipped in GitHub Releases)
+client/dist/
 client/node_modules/
+node_modules/
+client/.build_client.lock/
 client/test-results/
 client/playwright-report/
+client/blob-report/
+client/playwright/.cache/
+client/coverage/
+*.tsbuildinfo
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.idea/
+.vscode/
+*.code-workspace

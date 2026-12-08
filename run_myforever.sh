@@ -17,6 +17,10 @@ for file in server.py server_logs.py ui.html chat.py agent.py local_ai.py direct
 done
 
 mkdir -p "$ROOT/shared"
+if [[ "${MYFOREVER_SKIP_CLIENT_BUILD:-}" != 1 && -f "$ROOT/scripts/build_client.sh" ]]; then
+    # Builds client/dist only when missing or stale; never blocks startup (falls back to the classic UI).
+    bash "$ROOT/scripts/build_client.sh" --auto || true
+fi
 cd "$ROOT"
 printf '[INFO] Starting MyForever locally on port 8000.\n'
 printf '[INFO] Open http://127.0.0.1:8000/ on this device.\n'

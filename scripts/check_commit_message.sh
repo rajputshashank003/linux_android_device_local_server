@@ -1,15 +1,29 @@
 #!/usr/bin/env sh
 # Usage: check_commit_message.sh <commit-message-file>
-# Enforces the authorship rule in skills/COMMITS_AND_FORMATTING.md. Exits 1 with a fix hint on violation.
+# Commit rules (skills/COMMITS_AND_FORMATTING.md). Exits 1 with a fix hint on violation.
+#  - For everyone: no AI-agent attribution (Co-Authored-By trailers or "Generated with ..." lines).
+#  - Opt-in per checkout: when `git config myforever.requiredAuthor` is set, the commit author
+#    name must equal it (and the email must equal `myforever.requiredEmail` when that is set).
+#    Outside contributors leave these unset and can commit under their own identity.
 set -eu
 message_file=${1:?commit message file required}
-required_name=rajputshashank003
-author=$(git var GIT_AUTHOR_IDENT | sed 's/ <.*//')
 status=0
-if [ "$author" != "$required_name" ]; then
-  echo "commit-msg: author is '$author'; commits in this repo must be authored as '$required_name'." >&2
-  echo "  Fix: git config user.name $required_name && git config user.email 120770676+$required_name@users.noreply.github.com" >&2
-  status=1
+required_name=$(git config --get myforever.requiredAuthor 2>/dev/null || true)
+required_email=$(git config --get myforever.requiredEmail 2>/dev/null || true)
+if [ -n "$required_name" ] || [ -n "$required_email" ]; then
+  ident=$(git var GIT_AUTHOR_IDENT)
+  author=$(printf '%s\n' "$ident" | sed 's/ <.*//')
+  email=$(printf '%s\n' "$ident" | sed -n 's/.*<\(.*\)>.*/\1/p')
+  if [ -n "$required_name" ] && [ "$author" != "$required_name" ]; then
+    echo "commit-msg: author is '$author'; this checkout requires '$required_name' (git config myforever.requiredAuthor)." >&2
+    echo "  Fix: git config user.name '$required_name'   (or: git config --unset myforever.requiredAuthor, if this is not the owner's checkout)" >&2
+    status=1
+  fi
+  if [ -n "$required_email" ] && [ "$email" != "$required_email" ]; then
+    echo "commit-msg: author email is '$email'; this checkout requires '$required_email' (git config myforever.requiredEmail)." >&2
+    echo "  Fix: git config user.email '$required_email'" >&2
+    status=1
+  fi
 fi
 # Agent attribution: co-author trailers and generated-by lines naming an AI tool or vendor.
 if grep -Eiq '^(co-authored-by|signed-off-by):.*(claude|anthropic|codex|openai|chatgpt|gpt|copilot|cursor|gemini|devin|aider|bot)' "$message_file" \

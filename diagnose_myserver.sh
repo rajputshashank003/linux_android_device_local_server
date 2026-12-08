@@ -45,9 +45,10 @@ try:
         ('supervisor', ('lan_host.py',)),
         ('proxy', ('lan_access.py',)),
         ('mDNS responder', ('mdns_advertise.py',)),
-        ('Cloudflare connector', ('cloudflared tunnel', 'run', '--token-file')),
+        ('Cloudflare connector', ('cloudflared', ' tunnel')),
     ):
-        matches = [line.strip() for line in lines if any(n in line for n in needles)
+        # Every needle must match (a bare 'run' matched unrelated processes); never print token values.
+        matches = [re.sub(r'(--token(?:=|\s+))\S+', r'\1<redacted>', line.strip()) for line in lines if all(n in line for n in needles)
                    and '/bin/sh -c' not in line and 'grep -E' not in line and 'diagnose_myserver.sh' not in line]
         print((f'[OK] {label}: ' + '; '.join(matches)) if matches else f'[FAIL] {label} process not found')
 except Exception as exc:
