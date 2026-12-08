@@ -30,7 +30,7 @@ export function ThemeProvider({ children }: { children: ReactNode }): React.JSX.
 	// Legacy parity: applying the theme never writes storage; only an explicit toggle does.
 	useEffect(() => {
 		document.documentElement.dataset.theme = isDark ? 'dark' : 'light';
-		document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark ? '#101713' : '#f5f8f4');
+		document.querySelector('meta[name="theme-color"]')?.setAttribute('content', isDark ? '#09090b' : '#fafafa');
 	}, [isDark]);
 	// Legacy parity (landing.html): toggle flips the *resolved* theme, so "system + dark OS" goes to light in one click.
 	const toggleTheme = useCallback(() => {

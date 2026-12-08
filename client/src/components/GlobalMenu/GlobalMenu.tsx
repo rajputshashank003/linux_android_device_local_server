@@ -2,9 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { Check, Github, History, Laptop, Menu, Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
+import { REPOSITORY_URL } from '../../constants';
 import './GlobalMenu.css';
 
-export const REPOSITORY_URL = 'https://github.com/rajputshashank003/linux_android_device_local_server';
 const THEMES = [
 	{ value: 'light', label: 'Light', icon: Sun },
 	{ value: 'dark', label: 'Dark', icon: Moon },
