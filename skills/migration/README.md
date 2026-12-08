@@ -1,6 +1,6 @@
 # Frontend migration status
 
-This folder records the in-progress vanilla-to-React migration. Legacy pages remain the behavior oracle and are still served by default; no route has passed the complete parity/cutover gate yet.
+This folder records the in-progress vanilla-to-React migration. React is now served by default; legacy pages remain in the repo as the behavior oracle and a one-switch fallback (see `../FRONTEND.md`).
 
 ## Selected decisions
 
@@ -21,7 +21,7 @@ Python: `python -m unittest discover -s tests -q`, `python scripts/validate_know
 
 ## Phase status
 
-Phase 0 baseline and decisions: recorded. Phase 1 deterministic parity harness: incomplete; generated static inventories exist, but no executable old-versus-new checkpoint/fingerprint harness is present. React screen work exists on the active development branch, but the screens and tests do not yet meet the migration contract. React remains opt-in through `MYFOREVER_REACT_PAGES`; the default is still the legacy HTML application. Legacy pages and source-coupled tests remain. No route is approved for cutover and this migration is not complete.
+Phase 0 baseline and decisions: recorded. Phase 1 deterministic parity harness: incomplete; generated static inventories exist, but no executable old-versus-new checkpoint/fingerprint harness is present. React screen work exists on the active development branch, but the screens and tests do not yet meet the migration contract. React is the default; `MYFOREVER_FRONTEND=legacy` or `/ui?mode=legacy` restores the legacy HTML application. Legacy pages and source-coupled tests remain. No route is approved for cutover and this migration is not complete.
 
 ## Current branch progress (historical snapshot)
 

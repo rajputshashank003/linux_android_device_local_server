@@ -198,6 +198,16 @@ After DNS and router setup, install Caddy from the Termux package repository (`p
 
 Direct hosting is not enabled by default. Public access exposes the authenticated file manager to the internet; use a strong unique password. Android may suspend background processes or lose network connectivity, so continuous uptime is not guaranteed. No direct internet route or certificate is claimed until tested externally.
 
+## Switch between the new and classic interface
+
+The React interface is the default. The classic (legacy) pages are still shipped and you can switch at any time:
+
+- In the browser: open the menu (top right) and choose **Classic interface**, or visit `/ui?mode=legacy`. From the classic pages use **Switch to new interface**, or visit `/ui?mode=react`. `/ui?mode=default` clears your choice. The choice is stored per browser in a cookie.
+- For the whole server: start it with `MYFOREVER_FRONTEND=legacy`.
+- Per page: `MYFOREVER_REACT_PAGES=landing,admin` serves only those pages with React.
+
+If `client/dist` is missing, the server serves the classic pages automatically.
+
 ## Useful project commands
 
 The simple local launcher starts only the Python file server:

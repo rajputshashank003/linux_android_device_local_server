@@ -2,9 +2,9 @@
 
 ## Current architecture
 
-The project has the legacy HTML/CSS/JavaScript frontend and an in-progress React 18 + TypeScript + Vite client under `client/`. The legacy pages remain the production/default behavior oracle. The React client has a public landing entry and an authenticated admin entry with workspace, hosting, Database, Agentic Chat, and Dev terminal implementation work; this is not yet full parity or approved cutover. Read [`modules/FRONTEND_REACT.md`](modules/FRONTEND_REACT.md) and [`migration/README.md`](migration/README.md) before frontend changes.
+The project has the legacy HTML/CSS/JavaScript frontend and an in-progress React 18 + TypeScript + Vite client under `client/`. The React client is served by default for landing, admin workspace (files, clipboard, chat, agent, health, logs, direct hosting, database), Agentic Chat, hosting and the Dev terminal. Styling uses CSS-variable tokens in `client/src/styles/tokens.css` with a `[data-theme='dark']` override; never hardcode colours. Read [`modules/FRONTEND_REACT.md`](modules/FRONTEND_REACT.md) and [`migration/README.md`](migration/README.md) before frontend changes.
 
-Legacy pages: `landing.html` public root; `ui.html` file workspace and tabs; `hosting.html` deployment UI; `dev.html` vendored-xterm PTY terminal; `main_navigation.html` shared menu injected by the server. The React server switch is opt-in and empty by default.
+Legacy pages: `landing.html` public root; `ui.html` file workspace and tabs; `hosting.html` deployment UI; `dev.html` vendored-xterm PTY terminal; `main_navigation.html` shared menu injected by the server. Interface switch: the React client is the default. The legacy pages are kept unchanged and can be restored at any time: server-wide with `MYFOREVER_FRONTEND=legacy`, per browser with `/ui?mode=legacy` (or `/ui?mode=react`, `/ui?mode=default`; optional `next=` path, allowlisted), which sets the HttpOnly `myforever_ui` cookie. `MYFOREVER_REACT_PAGES` (comma list of landing,admin,host,dev) remains an explicit allowlist; set but empty means all legacy. Precedence: cookie, then `MYFOREVER_REACT_PAGES`, then `MYFOREVER_FRONTEND`. If `client/dist` is missing the server falls back to the legacy page. Logic lives in `frontend_serving.py`.
 
 ## API and authentication
 
