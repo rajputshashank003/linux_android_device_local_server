@@ -170,5 +170,27 @@ def is_public_asset(request_path, dist_dir=None):
     return raw in public_files
 
 
+BUILD_HINT = ("Run `bash scripts/build_client.sh` to build it (Node.js required; "
+              "on Termux: `pkg install nodejs`).")
+
+
+def missing_build_notice(environ=None, dist_dir=None):
+    """One startup message when React is selected but client/dist is not built.
+
+    Requests already fall back to the classic pages in that case; this only
+    tells the operator why and how to fix it. Returns None when nothing is wrong.
+    """
+    pages = enabled_pages(environ)
+    entries = set()
+    if "landing" in pages:
+        entries.add("landing")
+    if pages & {"admin", "host", "dev"}:
+        entries.add("admin")
+    if all(page_path(entry, dist_dir) is not None for entry in entries):
+        return None
+    return ("The React interface is selected but its build (client/dist) is missing or incomplete, "
+            "so the classic interface is being served. " + BUILD_HINT)
+
+
 def asset_content_type(path):
     return CONTENT_TYPES.get(Path(path).suffix.lower(), "application/octet-stream")

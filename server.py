@@ -110,6 +110,8 @@ PREVIEW_TYPES = {
 
 def safe_path(raw, allow_root=True):
     """Resolve a decoded relative path below ROOT; reject traversal and symlinks."""
+    if raw is not None and not isinstance(raw, str):
+        return None
     value = raw or ""
     if "\\" in value or "\x00" in value or value.startswith("/"):
         return None
@@ -133,7 +135,7 @@ def safe_path(raw, allow_root=True):
 
 
 def safe_leaf(name):
-    return bool(name and name not in (".", "..") and "/" not in name and "\\" not in name
+    return bool(isinstance(name, str) and name and name not in (".", "..") and "/" not in name and "\\" not in name
                 and "\x00" not in name and not any(ord(ch) < 32 for ch in name))
 
 
@@ -149,6 +151,28 @@ def metadata(path):
 
 
 SERVER_STARTED = time.monotonic()
+
+
+def _guarded(method):
+    """Turn an unexpected handler exception into a generic 500 response.
+
+    Without this, BaseHTTPRequestHandler drops the connection with no response
+    (the browser sees a network error) and prints a full traceback. The client
+    never receives exception text, paths or stack frames.
+    """
+    def run(self):
+        try:
+            method(self)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+        except Exception as exc:
+            self.close_connection = True
+            print(f"[ERROR] {self.command} handler failed: {type(exc).__name__}", flush=True)
+            if not self._audit_status:
+                self.json_reply(500, {"error": "Internal server error"})
+    run.__name__ = method.__name__
+    run.__doc__ = method.__doc__
+    return run
 
 
 class FileHandler(BaseHTTPRequestHandler):
@@ -254,6 +278,7 @@ class FileHandler(BaseHTTPRequestHandler):
             ("Referrer-Policy", "strict-origin-when-cross-origin"),
         ))
 
+    @_guarded
     def do_GET(self):
         if self._proxy_hosted_route(): return
         route = urlsplit(self.path)
@@ -544,7 +569,10 @@ class FileHandler(BaseHTTPRequestHandler):
                 if item.is_symlink():
                     continue
                 rel = item.relative_to(ROOT).as_posix()
-                row = {"name": item.name, "path": rel, **metadata(item)}
+                try:
+                    row = {"name": item.name, "path": rel, **metadata(item)}
+                except OSError:
+                    continue  # Removed or unreadable between listing and stat.
                 rows.append(row)
         except OSError:
             self.json_reply(500, {"error": "Could not read folder"})
@@ -659,7 +687,7 @@ class FileHandler(BaseHTTPRequestHandler):
         try:
             if not first:
                 suffix = int(last)
-                if suffix <= 0:
+                if suffix <= 0 or size <= 0:
                     return None
                 return max(0, size - suffix), size - 1
             start = int(first)
@@ -676,6 +704,7 @@ class FileHandler(BaseHTTPRequestHandler):
             self.reply(400, b"Folder not found")
             return
         archive = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b")
+        headers_sent = False
         try:
             prefix = folder.name or "shared"
             with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
@@ -698,17 +727,23 @@ class FileHandler(BaseHTTPRequestHandler):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
+            headers_sent = True
             if self.command != "HEAD":
                 while True:
                     chunk = archive.read(CHUNK_SIZE)
                     if not chunk:
                         break
                     self.wfile.write(chunk)
-        except (OSError, zipfile.BadZipFile, BrokenPipeError):
+        except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile):
+            # Unreadable files or a full temp directory: say so instead of
+            # closing the connection with no response at all.
+            if not headers_sent:
+                self.reply(500, b"Could not create the ZIP archive")
             return
         finally:
             archive.close()
 
+    @_guarded
     def do_HEAD(self):
         if self._proxy_hosted_route(): return
         if not self.authenticate():
@@ -721,6 +756,7 @@ class FileHandler(BaseHTTPRequestHandler):
         else:
             self.reply(404, b"Not found")
 
+    @_guarded
     def do_PUT(self):
         if self._proxy_hosted_route(): return
         if not self.authenticate():
@@ -782,6 +818,8 @@ class FileHandler(BaseHTTPRequestHandler):
             return
         try:
             self.json_reply(200, app_db.clipboard_save(data["text"]))
+        except UnicodeError:
+            self.json_reply(400, {"error": "Clipboard text must be valid Unicode text"})
         except ValueError as exc:
             self.json_reply(413, {"error": str(exc)})
         except (sqlite3.Error, RuntimeError, OSError):
@@ -813,6 +851,7 @@ class FileHandler(BaseHTTPRequestHandler):
         except (UnicodeError, json.JSONDecodeError):
             return None
 
+    @_guarded
     def do_DELETE(self):
         if self._proxy_hosted_route(): return
         if not self.authenticate():
@@ -830,6 +869,7 @@ class FileHandler(BaseHTTPRequestHandler):
             return
         self.reply(405, b"Method not allowed")
 
+    @_guarded
     def do_POST(self):
         if self._proxy_hosted_route(): return
         if not self.authenticate():
@@ -884,7 +924,9 @@ class FileHandler(BaseHTTPRequestHandler):
                 elif action == "delete":
                     if data.get("confirm") != app_id:
                         self.json_reply(400,{"error":"Confirm deletion by sending the application ID."}); return
-                    result={"deleted":hosting.delete_application(app_id)}
+                    if not hosting.delete_application(app_id):
+                        self.json_reply(404,{"error":"Deployment not found"}); return
+                    result={"deleted":True}
                 else:
                     self.json_reply(400,{"error":"Unsupported application action."}); return
                 self.json_reply(202 if result and action in ("start","restart","redeploy") else (200 if result else 404),result or {"error":"Application not found"})
@@ -1257,7 +1299,13 @@ class FileHandler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         # Log route only: query strings may contain filenames or search terms.
-        route = urlsplit(getattr(self, "path", "")).path[:160]
+        try:
+            route = urlsplit(getattr(self, "path", "")).path[:160]
+        except ValueError:
+            route = "[invalid]"
+        # The raw request line is client-controlled: keep terminal escapes and
+        # other control characters out of stdout and the activity log.
+        route = "".join(ch if 32 <= ord(ch) != 127 else "?" for ch in route)
         route = re.sub(r"^/api/dev/sessions/[A-Za-z0-9_-]{32,64}$", "/api/dev/sessions/[session]", route)
         if route != "/api/logs":
             try: body_bytes = int(self.headers.get("Content-Length", "0"))
@@ -1266,6 +1314,21 @@ class FileHandler(BaseHTTPRequestHandler):
                                route=route, http_status=self._audit_status, bytes=body_bytes,
                                duration_ms=int((time.monotonic() - self._request_started) * 1000))
         print(f"[{self.log_date_time_string()}] {self.client_address[0]} {getattr(self, 'command', '')} {route} {self._audit_status}")
+
+
+def prepare_storage_root(root=None):
+    """Create the shared/ folder, refusing a symlink; exit cleanly when impossible."""
+    root = ROOT if root is None else root
+    if root.is_symlink():
+        raise SystemExit("Refusing to serve a symbolic-link storage directory")
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise SystemExit(f"Could not create the shared storage folder {root}: {exc.strerror or type(exc).__name__}")
+    if not root.is_dir():
+        raise SystemExit(f"Shared storage path {root} is not a folder")
+    if not os.access(root, os.W_OK):
+        print(f"[WARN] Shared storage folder {root} is read-only: uploads and file changes will fail.", flush=True)
 
 
 def main():
@@ -1282,17 +1345,28 @@ def main():
         ipaddress.ip_address(args.host)
     except ValueError:
         parser.error("host must be an IPv4 or IPv6 address")
-    password = server_password_from_environment() or getpass.getpass("Choose a password for this session: ")
+    try:
+        password = server_password_from_environment() or getpass.getpass("Choose a password for this session: ")
+    except RuntimeError as exc:
+        raise SystemExit(str(exc))
+    except (EOFError, KeyboardInterrupt):
+        raise SystemExit("No password entered. Set TERMUX_SERVER_PASSWORD_FILE to a private (mode 600) file "
+                         "or run the server from an interactive terminal.")
     if not password:
         parser.error("Password cannot be empty")
-    ROOT.mkdir(parents=True, exist_ok=True)
+    # Child processes (hosted apps, the dev terminal, local AI, git) inherit
+    # os.environ. The admin password must not be visible to them.
+    os.environ.pop("TERMUX_SERVER_PASSWORD", None)
+    prepare_storage_root()
     try:
         import app_db
         app_db.init()
     except Exception as exc:
         print(f"[WARN] Local metadata database unavailable: {type(exc).__name__}", flush=True)
-    if ROOT.is_symlink():
-        raise SystemExit("Refusing to serve a symbolic-link storage directory")
+    import frontend_serving
+    notice = frontend_serving.missing_build_notice()
+    if notice:
+        print(f"[WARN] {notice}", flush=True)
     try:
         server = ThreadingHTTPServer((args.host, args.port), FileHandler)
     except OSError as exc:
@@ -1310,7 +1384,7 @@ def main():
         if recovered:print(f"Recovered {len(recovered)} previously active hosted application(s).",flush=True)
     except Exception as exc:
         print(f"[WARN] Hosted application recovery unavailable: {type(exc).__name__}",flush=True)
-    print(f"Serving {ROOT} on 0.0.0.0:{args.port}")
+    print(f"Serving {ROOT} on {args.host}:{args.port}")
     print("Open http://127.0.0.1:%d/ on this device." % args.port)
     if args.host in ("0.0.0.0", "::"):
         print("For other LAN devices, use this device's Wi-Fi IP and the same port.")

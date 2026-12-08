@@ -86,7 +86,10 @@ def _storage_details(shared, local_ai):
         model_bytes = None
     storage['modelsBytes'] = model_bytes
     storage['temporaryBytes'] = temporary_bytes
-    storage['modelDirectoryFreeBytes'] = shutil.disk_usage(local_ai.MODEL_ROOT).free if local_ai.MODEL_ROOT.exists() else None
+    try:
+        storage['modelDirectoryFreeBytes'] = shutil.disk_usage(local_ai.MODEL_ROOT).free if local_ai.MODEL_ROOT.exists() else None
+    except OSError:
+        storage['modelDirectoryFreeBytes'] = None
     return storage
 
 

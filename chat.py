@@ -41,7 +41,10 @@ class Hub:
             server_logs.record('chat.rate_limited', client.client_ip)
             client.send_json({'type':'error','message':'Please slow down.'}); return
         client.times.append(now)
-        text=' '.join(''.join(ch for ch in text if ch in '\n\t' or (ord(ch)>=32 and ord(ch)!=127)).split())
+        # Keep line breaks (Shift+Enter in the composer); drop every other control
+        # character. Clients render chat text as text, never as HTML.
+        text=text.replace('\r\n','\n').replace('\r','\n').replace('\t',' ')
+        text=''.join(ch for ch in text if ch=='\n' or (ord(ch)>=32 and ord(ch)!=127)).strip()
         if not text or len(text)>MAX_TEXT:
             client.send_json({'type':'error','message':'Message must be 1–500 characters.'}); return
         with self.lock:
@@ -118,9 +121,10 @@ def handle_websocket(handler):
                 except OSError: pass
                 break
             if opcode==9: client.send_frame(10,payload); continue
+            if opcode==10: continue  # RFC 6455 5.5.3: an unsolicited pong is ignored.
             if opcode!=1: raise ValueError('unsupported opcode')
             try: data=json.loads(payload.decode('utf-8'))
-            except (UnicodeError,json.JSONDecodeError): client.send_json({'type':'error','message':'Invalid chat message.'}); continue
+            except (UnicodeError,json.JSONDecodeError,RecursionError): client.send_json({'type':'error','message':'Invalid chat message.'}); continue
             if not isinstance(data,dict): continue
             if not client.joined and data.get('type')=='join':
                 name=data.get('username')

@@ -3,6 +3,7 @@
 import http.client
 import ipaddress
 import os
+import select
 import socket
 
 from lan_network import current_wifi_ipv4
@@ -29,6 +30,11 @@ class ProxyHandler(BaseHTTPRequestHandler):
         if route.scheme or route.netloc:
             self.send_error(400, "Only local origin-form requests are accepted")
             return
+        if self.headers.get("Transfer-Encoding"):
+            # Request bodies are forwarded by Content-Length only; a chunked body
+            # would otherwise be silently dropped and corrupt the connection.
+            self.send_error(411, "Content-Length required")
+            return
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
@@ -37,15 +43,22 @@ class ProxyHandler(BaseHTTPRequestHandler):
         if length < 0:
             self.send_error(400, "Invalid Content-Length")
             return
+        if self.headers.get("Upgrade", "").lower() == "websocket":
+            self.tunnel_websocket()
+            return
+        upstream = http.client.HTTPConnection(*UPSTREAM, timeout=60)
+        headers_sent = False
         try:
-            upstream = http.client.HTTPConnection(*UPSTREAM, timeout=60)
             upstream.putrequest(self.command, self.path, skip_host=True, skip_accept_encoding=True)
             for key, value in self.headers.items():
-                if key.lower() not in HOP_HEADERS and key.lower() not in ("host", "content-length"):
+                if key.lower() not in HOP_HEADERS and key.lower() != "content-length":
+                    # Host is kept as the browser sent it: the backend compares
+                    # Origin with Host for every mutation and WebSocket.
                     upstream.putheader(key, value)
+            if self.headers.get("Host") is None:
+                upstream.putheader("Host", f"127.0.0.1:{UPSTREAM[1]}")
             if self.headers.get("Content-Length") is not None:
                 upstream.putheader("Content-Length", str(length))
-            upstream.putheader("Host", f"127.0.0.1:{UPSTREAM[1]}")
             upstream.putheader("Connection", "close")
             upstream.endheaders()
             remaining = length
@@ -62,16 +75,54 @@ class ProxyHandler(BaseHTTPRequestHandler):
                     self.send_header(key, value)
             self.send_header("Connection", "close")
             self.end_headers()
+            headers_sent = True
             if self.command != "HEAD":
                 while True:
                     chunk = response.read(128 * 1024)
                     if not chunk:
                         break
                     self.wfile.write(chunk)
-            upstream.close()
             self.close_connection = True
-        except (OSError, http.client.HTTPException, ConnectionError) as exc:
-            self.send_error(502, f"Backend unavailable: {exc}")
+        except (OSError, http.client.HTTPException, ConnectionError):
+            self.close_connection = True
+            if not headers_sent:
+                try:
+                    self.send_error(502, "Backend unavailable")
+                except OSError:
+                    pass
+        finally:
+            upstream.close()
+
+    def tunnel_websocket(self):
+        """Relay a WebSocket upgrade (chat, dev terminal) byte-for-byte to the backend."""
+        self.close_connection = True
+        try:
+            upstream = socket.create_connection(UPSTREAM, timeout=10)
+        except OSError:
+            self.send_error(502, "Backend unavailable")
+            return
+        try:
+            head = [f"{self.command} {self.path} HTTP/1.1"]
+            head.extend(f"{key}: {value}" for key, value in self.headers.items())
+            upstream.sendall(("\r\n".join(head) + "\r\n\r\n").encode("latin-1"))
+            upstream.settimeout(None)
+            # Browsers send no frame before the 101 reply, so nothing useful is
+            # left in the request reader's buffer at this point.
+            client = self.connection
+            sockets = [client, upstream]
+            while True:
+                readable, _, _ = select.select(sockets, [], [], 300)
+                if not readable:
+                    continue
+                for source in readable:
+                    data = source.recv(64 * 1024)
+                    if not data:
+                        return
+                    (upstream if source is client else client).sendall(data)
+        except (OSError, UnicodeError, ValueError):
+            return
+        finally:
+            upstream.close()
 
     do_GET = handle_request
     do_HEAD = handle_request

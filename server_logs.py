@@ -130,7 +130,10 @@ def _component_tail(path, source, count=60):
 def logs(limit=300):
     """Return recent application events and tails of known service logs only."""
     limit = max(1, min(int(limit), 500))
-    _private_dir()
+    try:
+        _private_dir()
+    except OSError:
+        pass  # A read-only home must not turn the log viewer into a server error.
     components = [
         ('supervisor', ROOT / 'myserver.log'),
         ('cloudflared', ROOT / 'cloudflared.log'),

@@ -226,13 +226,14 @@ class FrontendServingTests(unittest.TestCase):
             self.assertNotIn(b'<div id="root"></div>', self._status(base + '/admin', auth=True)[2])
 
 
-class CommittedBuildTests(unittest.TestCase):
-    """Checks the real committed client/dist, not a fixture."""
+class BuiltClientTests(unittest.TestCase):
+    """Checks the local client/dist when it has been built; it is no longer committed."""
 
-    def test_committed_manifest_files_exist_and_public_closure_excludes_admin(self):
+    def test_built_manifest_files_exist_and_public_closure_excludes_admin(self):
         dist = frontend_serving.DIST_DIR
         manifest = frontend_serving._manifest(dist)
-        self.assertIsNotNone(manifest, 'a committed frontend build manifest is required')
+        if manifest is None:
+            self.skipTest('client/dist is not built; run bash scripts/build_client.sh')
         all_files, public_files = frontend_serving.static_files(dist)
         self.assertTrue(all_files)
         for name in all_files:
