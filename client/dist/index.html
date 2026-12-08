@@ -3,23 +3,30 @@
 	<head>
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
-		<meta name="theme-color" content="#f5f8f4" />
-		<meta name="description" content="MyFile is a private, self-managed workspace for managing and working with your files." />
+		<meta name="theme-color" content="#fafafa" />
+		<meta
+			name="description"
+			content="MyFile is an open-source, self-hosted file workspace that runs on Android (Termux), Linux, macOS and Windows: file management, previews, AI assistance and live chat on hardware you control." />
 		<title>MyFile — Your files, in your hands</title>
+		<meta property="og:title" content="MyFile — Your files, in your hands" />
+		<meta property="og:description" content="An open-source, self-hosted file workspace that runs on Android, Linux, macOS and Windows." />
+		<meta property="og:type" content="website" />
 		<script>
 			(() => {
 				try {
 					const p = localStorage.getItem('myforever-theme') || 'system';
 					const d = p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
 					document.documentElement.dataset.theme = d ? 'dark' : 'light';
+					document.querySelector('meta[name="theme-color"]')?.setAttribute('content', d ? '#09090b' : '#fafafa');
 				} catch {
 					document.documentElement.dataset.theme = 'light';
 				}
 			})();
 		</script>
-		<script type="module" crossorigin src="/static/landing-DtL_wRjk.js"></script>
-		<link rel="modulepreload" crossorigin href="/static/index-C7I-IisL.js">
-		<link rel="stylesheet" crossorigin href="/static/index-BIoRVspS.css">
+		<script type="module" crossorigin src="/static/landing-BazMzwFj.js"></script>
+		<link rel="modulepreload" crossorigin href="/static/index-CUzy2etX.js">
+		<link rel="stylesheet" crossorigin href="/static/index-BoCQzXhi.css">
+		<link rel="stylesheet" crossorigin href="/static/landing-D090S4uw.css">
 	</head>
 	<body>
 		<div id="root"></div>
