@@ -1,6 +1,6 @@
 # React frontend migration
 
-The React 18 + TypeScript + Vite frontend is an active, incomplete migration. The vanilla pages remain the behavior oracle and remain the production default. Do not enable a route merely because it renders.
+The React 18 + TypeScript + Vite frontend is the default interface. The vanilla pages are kept, unchanged, as the switchable "classic interface" and remain the behavior reference when porting details.
 
 ## Client layout and state
 
@@ -13,7 +13,7 @@ The React 18 + TypeScript + Vite frontend is an active, incomplete migration. Th
 
 ## Routes and serving
 
-The server honors `MYFOREVER_REACT_PAGES` as a comma-separated allowlist. Empty/unset remains legacy. `landing` selects the public React entry; `admin` selects React for `/admin`, `/admin/login`, `/agentic`; `host` selects `/host`, `/host/new`, `/host/existing`, `/deployed/<safe-id>`; `dev` selects `/dev`. Other route paths remain fixed and are not SPA fallbacks.
+React is the default for every page. `MYFOREVER_FRONTEND=legacy` makes the legacy pages the server default, `/ui?mode=legacy|react|default` switches one browser (HttpOnly `myforever_ui` cookie), and `MYFOREVER_REACT_PAGES` remains an explicit per-page allowlist (`landing`; `admin` = `/admin`, `/admin/login`, `/agentic`; `host` = `/host`, `/host/new`, `/host/existing`, `/deployed/<safe-id>`; `dev` = `/dev`). See CONFIGURATION.md "Choosing the interface". Navigation between areas uses full page loads (`<a href>`), so the server decides per page. Other route paths remain fixed and are not SPA fallbacks.
 
 `frontend_serving.py` serves only manifest-listed assets with an allowlisted extension. Public unauthenticated static access is limited to the public landing entry's manifest closure, and only when `landing` is enabled. Admin pages/assets still require HTTP Basic auth. Vite's `/api` and `/ws` proxies use `changeOrigin: false`; never rewrite Origin or Host because the backend validates same-origin mutations and terminal sockets.
 

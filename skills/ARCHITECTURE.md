@@ -20,7 +20,7 @@ Shared files are resolved beneath server.ROOT; traversal and symlink paths are r
 
 ## Constraints and decisions
 
-- Existing route behavior and Python backend remain the source of truth. A staged React/Vite client now exists under `client/`, but it is opt-in (`MYFOREVER_REACT_PAGES` is empty by default). The Python server still maps only explicit page routes; it does not use a catch-all SPA fallback. The staged build is served through a Vite-manifest allowlist.
+- Existing route behavior and Python backend remain the source of truth. A staged React/Vite client now exists under `client/`, and it is the default interface; legacy pages remain switchable (`MYFOREVER_FRONTEND=legacy`, `/ui?mode=legacy`). The Python server still maps only explicit page routes; it does not use a catch-all SPA fallback. The staged build is served through a Vite-manifest allowlist.
 - Python stdlib core; optional imports are lazy where possible.
 - SQLite is embedded; there is no database daemon.
 - PRoot shares host kernel and is not Docker-equivalent isolation.

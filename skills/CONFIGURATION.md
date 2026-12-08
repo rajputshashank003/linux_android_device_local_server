@@ -27,6 +27,15 @@ Names and purposes only; never document values of secrets.
 Inspect source/deployment overrides before operational use. Never print secret file contents or full environment values.
 
 
-## React frontend page selector (development only until migration gates pass)
+## Choosing the interface (React default, legacy switch)
 
-`MYFOREVER_REACT_PAGES` is a comma-separated opt-in selector: `landing`, `admin`, `host`, and `dev`. It defaults to empty, which serves legacy HTML. `landing` selects the public React root; `admin` selects `/admin`, `/admin/login`, and `/agentic`; `host` selects hosting routes; `dev` selects `/dev`. React assets require a committed `client/dist` manifest. This migration is incomplete, so do not enable these pages in production as a replacement. See `skills/modules/FRONTEND_REACT.md`.
+React serves every page by default. The legacy HTML pages (`landing.html`, `ui.html`, `hosting.html`, `dev.html`) are kept unchanged as the "classic interface" and can be selected at any time:
+
+| How | Scope | Effect |
+|---|---|---|
+| `MYFOREVER_FRONTEND=legacy` | whole server | Legacy pages by default (`react` or unset = React). |
+| `/ui?mode=legacy` / `/ui?mode=react` (menu items in both UIs) | one browser | Sets the HttpOnly `myforever_ui` cookie (1 year) and redirects to an allowlisted `next` page. |
+| `/ui?mode=default` | one browser | Clears the cookie; the server default applies again. |
+| `MYFOREVER_REACT_PAGES=landing,admin,host,dev` | whole server | Explicit staged allowlist (set but empty = all legacy). Overrides `MYFOREVER_FRONTEND`; the browser cookie still wins. |
+
+Precedence: browser cookie, then `MYFOREVER_REACT_PAGES` (when set), then `MYFOREVER_FRONTEND`. If the committed `client/dist` build is missing, the server falls back to the legacy pages instead of failing.

@@ -29,7 +29,7 @@
 |---|---|
 | docs/frontend-revamp/ | Migration decisions, inventory, baseline, architecture, parity and test/security reports. |
 | client/ | Staged React/Vite source and committed build; current screens are previews, not a full replacement. |
-| client/src/App.tsx | React admin route tree; opt-in until migration gates pass. |
+| client/src/App.tsx | React admin route tree (default interface; legacy pages switchable). |
 | client/src/screens/ | React landing, workspace, Agent, database, Agentic Chat, hosting and Dev terminal screen work; migration incomplete. |
 | client/src/screens/Agent/ | Agent screen, hook, typed context, file/model/RAG workflows, and focused behavior tests. |
 | client/src/utils/api_request/ | Same-origin typed client API modules and upload request boundary. |
@@ -42,7 +42,7 @@
 | scripts/check_commit_message.sh | commit-msg rule: author must be rajputshashank003; rejects AI-agent attribution. |
 | client/.husky/, client/.prettierrc.cjs | Pre-commit (Prettier, ESLint --fix, related Vitest via lint-staged) and commit-msg hooks; Prettier config. |
 | scripts/preview_frontend.sh | Starts loopback-only UI preview with Vite. |
-| tests/test_frontend_serving.py | Manifest allowlisting, opt-in routing and Basic Auth checks for staged pages. |
+| tests/test_frontend_serving.py | Manifest allowlisting, React-default routing, legacy switch cookie/redirect and Basic Auth checks. |
 | tests/test_migration_inventory.py | Checks generated inventories and scanner behavior. |
 
 ## Scripts/configuration

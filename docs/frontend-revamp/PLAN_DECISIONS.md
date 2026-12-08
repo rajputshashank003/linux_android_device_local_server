@@ -21,6 +21,6 @@ No Vite API proxy exists in this slice. When one is added, it must **preserve** 
 
 ## Scope notes
 
-- The production selector defaults to legacy pages. A page is enabled only by `MYFOREVER_REACT_PAGES` after its rehearsal and review.
+- Superseded (D11, owner decision): React is the default for every page; legacy pages stay as a switchable classic interface (`MYFOREVER_FRONTEND`, `/ui?mode=`), and `MYFOREVER_REACT_PAGES` remains an explicit allowlist.
 - No production deploy, server restart, tunnel change, data migration, or PR merge is authorized by these implementation defaults.
 - The `feat/dev-terminal-professional-ux` branch contains a separate Resume Codex enhancement not present in `origin/main` at this baseline. Preserve/merge it before Dev-page cutover; it is not silently folded into this baseline.

@@ -6,8 +6,9 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 
 | Method/path | Authentication and behavior |
 |---|---|
-| GET / | Public landing page; legacy /?view=agentic requires auth. With `MYFOREVER_REACT_PAGES=landing`, serves `client/dist/index.html`; otherwise serves `landing.html`. |
-| GET /admin, /admin/login, /agentic | Authenticated React admin entry when `admin` is selected; otherwise `ui.html`. |
+| GET / | Public landing page; legacy /?view=agentic requires auth. Serves `client/dist/index.html` when React is selected for `landing` (default), otherwise `landing.html`. |
+| GET /ui?mode=react\|legacy\|default&next=/path | Authenticated. Sets or clears the per-browser `myforever_ui` cookie and 303-redirects to an allowlisted page (`/admin` otherwise). 400 for an unknown mode. |
+| GET /admin, /admin/login, /agentic | Authenticated React admin entry when `admin` is selected (default); otherwise `ui.html`. |
 | GET /host, /host/new, /host/existing, /deployed/<safe-id> | Authenticated React admin entry when `host` is selected; otherwise `hosting.html`. |
 | GET /dev | Authenticated React admin entry when `dev` is selected; otherwise `dev.html`. |
 | GET /assets/xterm/* and /assets/pdfjs/* | Authenticated fixed allowlisted assets. |

@@ -43,8 +43,11 @@ Curated high-impact entry points. Recheck exact signatures in source before chan
 
 | Function | File | Behavior / side effects |
 |---|---|---|
-| `enabled_pages(environ=None)` | `frontend_serving.py` | Parses the comma-separated opt-in selector without mutating state. |
-| `enabled(page, environ=None)` | `frontend_serving.py` | Checks a page selector; default environment enables no React pages. |
+| `enabled_pages(environ=None, preference=None)` | `frontend_serving.py` | React pages for a request: browser cookie preference, then `MYFOREVER_REACT_PAGES`, then `MYFOREVER_FRONTEND` (default all React). |
+| `enabled(page, environ=None, preference=None)` | `frontend_serving.py` | Checks one page against `enabled_pages`. |
+| `default_mode(environ=None)` | `frontend_serving.py` | `legacy` only when `MYFOREVER_FRONTEND=legacy`, else `react`. |
+| `preference_from_cookie(header)` | `frontend_serving.py` | Reads the `myforever_ui` cookie (`react`/`legacy`), ignoring malformed values. |
+| `safe_switch_target(value)` | `frontend_serving.py` | Allowlists the `/ui` redirect target to known page paths; otherwise `/admin`. |
 | `_manifest(dist_dir=None)` | `frontend_serving.py` | Reads the Vite manifest; returns `None` for absent/invalid data. |
 | `_closure(entry_key, manifest)` | `frontend_serving.py` | Walks static and dynamic imports and computes the manifest file closure. |
 | `static_files(dist_dir=None)` | `frontend_serving.py` | Returns all staged assets and the public landing dependency closure. |

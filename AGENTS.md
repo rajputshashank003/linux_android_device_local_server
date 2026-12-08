@@ -15,7 +15,7 @@ MyForever is a Python HTTP file server whose legacy UI is in `ui.html`; an incom
 
 ## Frontend
 
-- The legacy frontend remains the production default while React migration proceeds. Read `skills/modules/FRONTEND_REACT.md` and `skills/migration/README.md` before client work.
+- React (`client/`) is the default frontend. The legacy pages stay as a switchable classic interface (`MYFOREVER_FRONTEND=legacy` or `/ui?mode=legacy`); never delete them. Read `skills/modules/FRONTEND_REACT.md` and `skills/CONFIGURATION.md` before client work.
 - `ui.html` contains legacy frontend markup, styles, and scripts. Preserve mobile layouts and existing themes when porting behavior.
 - Use existing CSS tokens and route/tab behavior. Avoid adding dependencies for small UI changes.
 - Keep status and loading indicators tied to real backend state; do not fabricate progress or model activity.
