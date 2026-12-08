@@ -1,6 +1,5 @@
 @import 'tailwindcss';
-/* Older screen rules come first so the design system below always wins. Screens move off it. */
-@import './styles/legacy.css';
+/* Design system: tokens (light + [data-theme='dark']), element base, shared components. Screens add prefixed sheets. */
 @import './styles/tokens.css';
 @import './styles/base.css';
 @import './styles/components.css';

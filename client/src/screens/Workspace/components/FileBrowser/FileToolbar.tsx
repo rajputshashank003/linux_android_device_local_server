@@ -74,7 +74,7 @@ const FileToolbar = forwardRef<HTMLInputElement, FileToolbarProps>(function File
 				</div>
 				{canManage && (
 					<>
-						<button type='button' className='button' onClick={onNewFolder}>
+						<button type='button' className='button' onClick={onNewFolder} aria-label='New folder' title='New folder'>
 							<FolderPlus aria-hidden='true' />
 							<span className='ws-hide-sm'>New folder</span>
 						</button>

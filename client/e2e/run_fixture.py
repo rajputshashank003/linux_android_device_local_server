@@ -18,7 +18,8 @@ sys.path.insert(0, str(ROOT))
 import app_db
 import server
 
-server.ROOT = Path(TEMP.name) / 'shared'
+# Resolve symlinks (macOS /var -> /private/var) like production, where ROOT is resolved.
+server.ROOT = Path(TEMP.name).resolve() / 'shared'
 server.ROOT.mkdir()
 (server.ROOT / 'fixture.txt').write_text('fixture data', encoding='utf-8')
 app_db.DB_PATH = Path(TEMP.name) / 'private' / 'test.sqlite3'

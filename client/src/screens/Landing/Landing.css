@@ -1,4 +1,4 @@
-/* Public landing. Every rule is scoped under `land-` so legacy.css selectors cannot leak in. */
+/* Public landing. Every rule is scoped under `land-`. */
 .land {
 	--land-w: 1160px;
 	--land-gutter: 24px;

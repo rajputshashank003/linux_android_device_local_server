@@ -47,11 +47,6 @@
 	--dur: 160ms;
 	--header-h: 60px;
 	--content-w: 1200px;
-
-	/* Legacy aliases still referenced by older rules. */
-	--surface-soft: var(--surface-muted);
-	--green: var(--accent);
-	--green-dark: var(--accent-hover);
 }
 
 :root[data-theme='dark'] {
