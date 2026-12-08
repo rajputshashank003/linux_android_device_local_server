@@ -5,9 +5,12 @@ from collections import deque
 import server_logs
 
 MAX_SESSIONS=3
-MAX_BUFFER=192*1024
-MAX_FRAME=16*1024
-MAX_INPUT=8*1024
+MAX_BUFFER=1024*1024
+MAX_FRAME=256*1024
+MAX_INPUT=64*1024
+# Input waiting for the shell to read it. A real terminal blocks the typist instead of dropping keystrokes;
+# here pastes queue per session (bounded only to protect memory) so nothing is lost when the shell is slow.
+MAX_PENDING_INPUT=64*1024*1024
 TICKET_TTL=45
 AUTH_LEASE=360
 CONTROLLER_LEASE=45
@@ -96,6 +99,7 @@ class Session:
         self.activity=self.born;self.detached=self.born;self.lock=threading.RLock();self.buffer=bytearray()
         self.base=0;self.sequence=0;self.attached=False;self.controller=None;self.controller_activity=0.0;self.closed=False;self.cleaned=False
         self.exit_code=None;self.reaped=False;self.fd=-1;self.pid=-1
+        self.pending=deque();self.pending_bytes=0;self.input_ready=threading.Condition(threading.Lock());self.writer=None
         pid,fd=pty.fork()
         if pid==0:
             try:
@@ -134,20 +138,41 @@ class Session:
             if self.exit_code is None:self.exit_code=code
             self.closed=True
     def resize(self,rows,cols):
-        rows=max(5,min(100,int(rows)));cols=max(20,min(300,int(cols)))
+        rows=max(5,min(500,int(rows)));cols=max(20,min(1000,int(cols)))
         if self.fd<0 or self.closed:return False
         try:fcntl.ioctl(self.fd,termios.TIOCSWINSZ,struct.pack("HHHH",rows,cols,0,0));return True
         except OSError:return False
     def write(self,data):
+        """Queues input for the shell in order. Only refuses when the session is gone or the queue is full."""
         if self.fd<0 or self.closed:return False
-        view=memoryview(data)
-        while view:
-            try:
-                _,ready,_=select.select([],[self.fd],[],2)
-                if not ready:return False
-                n=os.write(self.fd,view[:4096]);view=view[n:]
-            except OSError:return False
+        if not data:return True
+        with self.input_ready:
+            if self.pending_bytes+len(data)>MAX_PENDING_INPUT:return False
+            self.pending.append(bytes(data));self.pending_bytes+=len(data)
+            if self.writer is None:
+                self.writer=threading.Thread(target=self._drain,name="myforever-pty-input",daemon=True);self.writer.start()
+            self.input_ready.notify()
         self.activity=time.monotonic();return True
+    def pending_input(self):
+        with self.input_ready:return self.pending_bytes
+    def _drain(self):
+        while True:
+            with self.input_ready:
+                while not self.pending and not self.closed:self.input_ready.wait(0.5)
+                if self.closed:self.pending.clear();self.pending_bytes=0;return
+                chunk=self.pending.popleft()
+            view=memoryview(chunk)
+            while view and not self.closed:
+                try:
+                    _,ready,_=select.select([],[self.fd],[],0.5)
+                    if not ready:continue
+                    n=os.write(self.fd,view[:4096]);view=view[n:]
+                except BlockingIOError:continue
+                except OSError:
+                    with self.input_ready:self.pending.clear();self.pending_bytes=0
+                    return
+            with self.input_ready:self.pending_bytes-=len(chunk)
+            self.activity=time.monotonic()
     def snapshot(self,cursor):
         with self.lock:
             cursor=max(self.base,min(int(cursor),self.sequence))
@@ -391,7 +416,7 @@ def websocket(handler):
             if kind=="input":
                 value=message.get("data")
                 if not isinstance(value,str) or len(value.encode("utf-8"))>MAX_INPUT:
-                    _send(handler.connection,1,b'{"type":"error","message":"Input is limited to 8 KiB per message."}')
+                    _send(handler.connection,1,b'{"type":"error","message":"Input is limited to 64 KiB per message; send larger pastes in chunks."}')
                     continue
                 if not session.write(value.encode("utf-8")):_send(handler.connection,1,b'{"type":"error","message":"Terminal input could not be delivered."}')
             elif kind=="resize":

@@ -1,9 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { CLIPBOARD_MAX_BYTES, clipboardApi } from '../../../utils/api_request/clipboard';
+import { CLIPBOARD_MAX_BYTES, clipboardApi, type ClipboardHistoryItem } from '../../../utils/api_request/clipboard';
+import { formatBytes } from '../../../utils/format';
 import { byteLength } from '../helpers/text';
 
 const POLL_MS = 2500;
+
+/** Identifies the newest history entry, so polling only downloads the full text when it changed. */
+function versionOf(item: ClipboardHistoryItem | undefined): string {
+	return item ? `${item.id}:${item.created}` : 'empty';
+}
 
 function message(cause: unknown): string {
 	return cause instanceof Error ? cause.message : 'Request failed.';
@@ -31,22 +37,32 @@ export default function useClipboard() {
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState('');
+	const [history, setHistory] = useState<ClipboardHistoryItem[]>([]);
+	const [busyId, setBusyId] = useState<number | null>(null);
 	const field = useRef<HTMLTextAreaElement | null>(null);
+	const applied = useRef('');
 	const dirtyRef = useRef(false);
 	const generation = useRef(0);
 
 	const load = useCallback(async (force = false) => {
 		const current = ++generation.current;
 		try {
-			const data = await clipboardApi.get();
+			const list = await clipboardApi.history();
 			if (current !== generation.current) return;
+			setHistory(list.items);
+			const latest = list.items[0];
+			setUpdated(latest?.created ?? null);
 			const focused = field.current !== null && document.activeElement === field.current;
-			if (force || (!dirtyRef.current && !focused)) {
+			const changed = versionOf(latest) !== applied.current;
+			// Never overwrite unsaved edits or a focused field; the text is fetched once it can be shown.
+			if (force || (changed && !dirtyRef.current && !focused)) {
+				const data = latest ? await clipboardApi.get() : { id: null, text: '', updated: null };
+				if (current !== generation.current) return;
 				setTextState(data.text);
+				applied.current = versionOf(latest);
 				dirtyRef.current = false;
 				setDirty(false);
 			}
-			setUpdated(data.updated);
 			setError('');
 		} catch (cause) {
 			if (current === generation.current) setError(message(cause));
@@ -72,25 +88,23 @@ export default function useClipboard() {
 
 	const save = useCallback(async () => {
 		if (tooLong) {
-			toast.error('Clipboard text is limited to 32 KiB.');
+			toast.error(`Clipboard text is limited to ${formatBytes(CLIPBOARD_MAX_BYTES)}.`);
 			return;
 		}
 		setSaving(true);
 		generation.current += 1;
 		try {
-			const data = await clipboardApi.set(text);
-			setTextState(data.text);
-			setUpdated(data.updated);
+			await clipboardApi.set(text);
 			dirtyRef.current = false;
 			setDirty(false);
-			setError('');
 			toast.success('Shared clipboard updated for everyone');
+			await load(true);
 		} catch (cause) {
 			toast.error(message(cause));
 		} finally {
 			setSaving(false);
 		}
-	}, [text, tooLong]);
+	}, [text, tooLong, load]);
 
 	const copy = useCallback(async () => {
 		if (!text) {
@@ -107,5 +121,84 @@ export default function useClipboard() {
 
 	const reload = useCallback(() => load(true), [load]);
 
-	return { text, setText, dirty, updated, loading, saving, error, bytes, tooLong, save, copy, reload, field };
+	const withEntry = useCallback(async (id: number, action: (text: string) => Promise<void> | void) => {
+		setBusyId(id);
+		try {
+			const entry = await clipboardApi.entry(id);
+			await action(entry.text);
+		} catch (cause) {
+			toast.error(message(cause));
+		} finally {
+			setBusyId(null);
+		}
+	}, []);
+
+	/** Puts an older entry back in the editor; it becomes current only when saved. */
+	const restore = useCallback(
+		(id: number) =>
+			withEntry(id, (value) => {
+				setText(value);
+				field.current?.focus();
+			}),
+		[withEntry, setText],
+	);
+
+	const copyEntry = useCallback(
+		(id: number) =>
+			withEntry(id, async (value) => {
+				await copyToDevice(value, null);
+				toast.success('Copied to this device');
+			}),
+		[withEntry],
+	);
+
+	const remove = useCallback(
+		async (id: number) => {
+			setBusyId(id);
+			try {
+				await clipboardApi.remove(id);
+				setHistory((items) => items.filter((item) => item.id !== id));
+				toast.success('Removed from history');
+				await load();
+			} catch (cause) {
+				toast.error(message(cause));
+			} finally {
+				setBusyId(null);
+			}
+		},
+		[load],
+	);
+
+	const clearAll = useCallback(async () => {
+		try {
+			await clipboardApi.clear();
+			setHistory([]);
+			toast.success('Clipboard history cleared');
+			await load(!dirtyRef.current);
+		} catch (cause) {
+			toast.error(message(cause));
+		}
+	}, [load]);
+
+	return {
+		text,
+		setText,
+		dirty,
+		updated,
+		loading,
+		saving,
+		error,
+		bytes,
+		tooLong,
+		save,
+		copy,
+		reload,
+		field,
+		history,
+		busyId,
+		restore,
+		copyEntry,
+		remove,
+		clearAll,
+	};
 }

@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import sqlite3
 import stat
 import subprocess
 import tempfile
@@ -34,10 +35,7 @@ MAIN_NAVIGATION_FILE = Path(__file__).resolve().parent / "main_navigation.html"
 MAX_UPLOAD = 512 * 1024 * 1024
 CHUNK_SIZE = 128 * 1024
 MUTATION_LOCK = threading.RLock()
-CLIPBOARD_LOCK = threading.RLock()
-CLIPBOARD_TEXT = ""
-CLIPBOARD_UPDATED = None
-MAX_CLIPBOARD_BYTES = 32768
+CLIPBOARD_ROUTE = re.compile(r"/api/clipboard/history/([0-9]{1,18})")
 
 
 def optional_job_block_reason(available_mb, minimum_mb=None):
@@ -331,7 +329,7 @@ class FileHandler(BaseHTTPRequestHandler):
             page_file = HOSTING_UI_FILE if is_host_route else DEV_UI_FILE if route.path == "/dev" else UI_FILE
             self.serve_html_page(page_file, inject_navigation=True, admin=True)
         elif route.path == "/api/capabilities":
-            self.json_reply(200, {"devTerminal": True, "management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True})
+            self.json_reply(200, {"devTerminal": True, "management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "clipboardHistory": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True})
         elif route.path == "/api/dev/status":
             import dev_terminal
             dev_terminal.api_status(self)
@@ -451,9 +449,8 @@ class FileHandler(BaseHTTPRequestHandler):
         elif route.path == "/ws/chat":
             from chat import handle_websocket
             handle_websocket(self)
-        elif route.path == "/api/clipboard":
-            with CLIPBOARD_LOCK:
-                self.json_reply(200, {"text": CLIPBOARD_TEXT, "updated": CLIPBOARD_UPDATED})
+        elif route.path == "/api/clipboard" or route.path == "/api/clipboard/history" or CLIPBOARD_ROUTE.fullmatch(route.path):
+            self.clipboard_get(route)
         elif route.path == "/api/list":
             self.list_directory(query_value(q, "path"))
         elif route.path == "/api/search":
@@ -732,20 +729,7 @@ class FileHandler(BaseHTTPRequestHandler):
             return
         route = urlsplit(self.path)
         if route.path == "/api/clipboard":
-            data = self.read_json()
-            if data is None or not isinstance(data.get("text"), str):
-                self.json_reply(400, {"error": "Clipboard text must be valid JSON text"})
-                return
-            text = data["text"]
-            if len(text.encode("utf-8")) > MAX_CLIPBOARD_BYTES:
-                self.json_reply(413, {"error": "Clipboard text is limited to 32 KiB"})
-                return
-            global CLIPBOARD_TEXT, CLIPBOARD_UPDATED
-            with CLIPBOARD_LOCK:
-                CLIPBOARD_TEXT = text
-                CLIPBOARD_UPDATED = datetime.now().astimezone().isoformat(timespec="seconds")
-                updated = CLIPBOARD_UPDATED
-            self.json_reply(200, {"text": text, "updated": updated})
+            self.clipboard_put()
         elif route.path == "/api/agent/tags":
             data = self.read_json()
             if data is None or not isinstance(data.get("path"), str) or not isinstance(data.get("tags"), list):
@@ -764,6 +748,57 @@ class FileHandler(BaseHTTPRequestHandler):
             self.upload(route.query)
         else:
             self.reply(404, b"Not found")
+
+    def clipboard_get(self, route):
+        import app_db
+        try:
+            if route.path == "/api/clipboard":
+                self.json_reply(200, app_db.clipboard_current())
+            elif route.path == "/api/clipboard/history":
+                self.json_reply(200, {"items": app_db.clipboard_history(), "maxBytes": app_db.MAX_CLIPBOARD_BYTES, "maxItems": app_db.MAX_CLIPBOARD_HISTORY})
+            else:
+                item = app_db.clipboard_item(CLIPBOARD_ROUTE.fullmatch(route.path).group(1))
+                if item is None:
+                    self.json_reply(404, {"error": "Clipboard entry not found"})
+                else:
+                    self.json_reply(200, item)
+        except (sqlite3.Error, RuntimeError, OSError):
+            self.json_reply(503, {"error": "Clipboard storage is unavailable"})
+
+    def clipboard_put(self):
+        import app_db
+        limit = app_db.MAX_CLIPBOARD_BYTES
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            length = -1
+        # JSON escaping can grow text (quotes, backslashes, control characters); allow headroom before the exact byte check.
+        if length > limit * 2 + 1024:
+            self.json_reply(413, {"error": "Clipboard text is limited to 10 MiB"})
+            return
+        data = self.read_json(max_bytes=limit * 2 + 1024)
+        if data is None or not isinstance(data.get("text"), str):
+            self.json_reply(400, {"error": "Clipboard text must be valid JSON text"})
+            return
+        try:
+            self.json_reply(200, app_db.clipboard_save(data["text"]))
+        except ValueError as exc:
+            self.json_reply(413, {"error": str(exc)})
+        except (sqlite3.Error, RuntimeError, OSError):
+            self.json_reply(503, {"error": "Clipboard storage is unavailable"})
+
+    def clipboard_delete(self, route):
+        import app_db
+        try:
+            if route.path == "/api/clipboard/history":
+                self.json_reply(200, {"deleted": app_db.clipboard_clear()})
+                return
+            if not app_db.clipboard_delete(CLIPBOARD_ROUTE.fullmatch(route.path).group(1)):
+                self.json_reply(404, {"error": "Clipboard entry not found"})
+                return
+            self.json_reply(200, {"deleted": 1})
+        except (sqlite3.Error, RuntimeError, OSError):
+            self.json_reply(503, {"error": "Clipboard storage is unavailable"})
 
     def read_json(self, max_bytes=65536):
         try:
@@ -785,6 +820,9 @@ class FileHandler(BaseHTTPRequestHandler):
         if not self.allow_same_origin_mutation():
             return
         route = urlsplit(self.path)
+        if route.path == "/api/clipboard/history" or CLIPBOARD_ROUTE.fullmatch(route.path):
+            self.clipboard_delete(route)
+            return
         match = re.fullmatch(r"/api/dev/sessions/([A-Za-z0-9_-]{32,64})", route.path)
         if match:
             import dev_terminal

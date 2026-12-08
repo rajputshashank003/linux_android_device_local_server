@@ -38,7 +38,8 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 
 ## Mutations
 
-- PUT /api/clipboard: text up to 32 KiB.
+- GET/PUT /api/clipboard: current shared text (newest history entry); PUT stores up to 10 MiB of UTF-8 text in SQLite (`clipboard_items`, schema v4). Saving identical text refreshes the time instead of duplicating.
+- GET /api/clipboard/history: newest-first summaries (`id`, 280-character `preview`, `truncated`, `size`, `lines`, `created`), at most 100 entries; older ones are pruned. GET /api/clipboard/history/<id>: full text. DELETE /api/clipboard/history/<id> removes one entry; DELETE /api/clipboard/history clears all.
 - PUT /api/agent/tags: file/tag metadata validated by agent module.
 - PUT /api/mkdir and /api/upload: Shared paths; upload is bounded to 512 MiB and streamed.
 - POST /api/rename, /api/move, /api/delete: structured Shared operations.
