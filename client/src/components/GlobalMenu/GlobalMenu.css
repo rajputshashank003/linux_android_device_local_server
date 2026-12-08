@@ -1,0 +1,107 @@
+.global-menu {
+	position: relative;
+}
+.global-menu-panel {
+	position: absolute;
+	right: 0;
+	top: calc(100% + 8px);
+	z-index: 120;
+	width: min(290px, calc(100vw - 24px));
+	padding: 6px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-lg);
+	background: var(--surface-raised);
+	box-shadow: var(--shadow-lg);
+	transform-origin: top right;
+	animation: pop-in 140ms var(--ease);
+}
+.global-menu-label {
+	padding: 8px 10px 6px;
+	color: var(--faint);
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+.global-menu-themes {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: 4px;
+	padding: 3px;
+	margin: 0 4px 4px;
+	border-radius: var(--radius);
+	background: var(--surface-muted);
+}
+.global-menu-themes button {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	height: 30px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--muted);
+	font-size: 12.5px;
+	font-weight: 550;
+	cursor: pointer;
+}
+.global-menu-themes button svg {
+	width: 14px;
+	height: 14px;
+}
+.global-menu-themes button:hover {
+	color: var(--ink);
+}
+.global-menu-themes button[aria-checked='true'] {
+	background: var(--surface);
+	color: var(--ink);
+	box-shadow: var(--shadow-sm);
+}
+.global-menu-sep {
+	height: 1px;
+	margin: 6px 4px;
+	background: var(--line);
+}
+.global-menu-item {
+	display: grid;
+	grid-template-columns: 18px 1fr;
+	align-items: center;
+	gap: 11px;
+	padding: 9px 10px;
+	border-radius: var(--radius);
+	color: var(--ink);
+	text-decoration: none;
+}
+.global-menu-item svg {
+	width: 16px;
+	height: 16px;
+	color: var(--muted);
+}
+.global-menu-item:hover,
+.global-menu-item:focus-visible {
+	background: var(--surface-hover);
+	outline: none;
+}
+.global-menu-item strong {
+	display: block;
+	font-size: 13px;
+	font-weight: 550;
+}
+.global-menu-item small {
+	display: block;
+	color: var(--muted);
+	font-size: 11.5px;
+}
+.global-menu-foot {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 6px 10px 4px;
+	color: var(--faint);
+	font-size: 11px;
+}
+.global-menu-foot svg {
+	width: 12px;
+	height: 12px;
+}

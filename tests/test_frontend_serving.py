@@ -27,8 +27,9 @@ class FrontendServingTests(unittest.TestCase):
     def tearDown(self):
         self.patch.stop(); self.temp.cleanup()
 
-    def test_page_switch_is_explicit_and_empty_by_default(self):
-        self.assertFalse(frontend_serving.enabled('admin', {}))
+    def test_page_switch_defaults_to_react_and_allowlist_is_explicit(self):
+        self.assertTrue(frontend_serving.enabled('admin', {}))
+        self.assertFalse(frontend_serving.enabled('admin', {'MYFOREVER_REACT_PAGES': ''}))
         self.assertTrue(frontend_serving.enabled('admin', {'MYFOREVER_REACT_PAGES':'landing, admin'}))
         self.assertEqual(frontend_serving.page_path('admin').read_text(), '<div id="root"></div>')
 
@@ -85,10 +86,11 @@ class FrontendServingTests(unittest.TestCase):
                 self.assertEqual(denied.exception.code, 401)
                 request = Request(base + '/admin', headers={'Authorization': token})
                 self.assertIn(b'react-admin', urlopen(request, timeout=3).read())
-                # Host remains on its existing dedicated page until its own cutover.
+                # Host and Dev use the React admin entry when their staged page flag is enabled.
                 with patch.dict('os.environ', {'MYFOREVER_REACT_PAGES':'landing,admin,host,dev'}):
-                    host = Request(base + '/host', headers={'Authorization': token})
-                    self.assertIn(b'hostMain', urlopen(host, timeout=3).read())
+                    for path in ('/host','/host/new','/host/existing','/deployed/a1','/dev'):
+                        response = urlopen(Request(base + path, headers={'Authorization': token}), timeout=3)
+                        self.assertIn(b'react-admin', response.read(), path)
             with patch.dict('os.environ', {'MYFOREVER_REACT_PAGES':''}):
                 self.assertIn(b'Your files', urlopen(base + '/', timeout=3).read())
         finally:
@@ -157,22 +159,81 @@ class FrontendServingTests(unittest.TestCase):
                 self.assertIn("connect-src 'self' ws: wss:", headers.get('Content-Security-Policy'))
                 self.assertEqual(headers.get('Referrer-Policy'), 'strict-origin-when-cross-origin')
 
-    def test_missing_build_returns_clear_error(self):
+    def test_missing_build_falls_back_to_legacy_pages(self):
         (self.root/'.vite'/'manifest.json').unlink()
         base = self._serve()
         with patch.dict('os.environ', {'MYFOREVER_REACT_PAGES': 'landing,admin'}):
             status, _, body = self._status(base + '/')
-            self.assertEqual((status, body), (500, b'React frontend build is missing'))
-            self.assertEqual(self._status(base + '/admin', auth=True)[0], 500)
+            self.assertEqual(status, 200)
+            self.assertIn(b'Your files', body)
+            status, _, body = self._status(base + '/admin', auth=True)
+            self.assertEqual(status, 200)
+            self.assertNotIn(b'<div id="root"></div>', body)
+
+    def test_react_is_default_and_legacy_is_a_server_switch(self):
+        self.assertEqual(frontend_serving.enabled_pages({}), set(frontend_serving.ALL_PAGES))
+        self.assertEqual(frontend_serving.enabled_pages({'MYFOREVER_FRONTEND': 'legacy'}), set())
+        self.assertEqual(frontend_serving.enabled_pages({'MYFOREVER_FRONTEND': 'Legacy '}), set())
+        self.assertEqual(frontend_serving.enabled_pages({'MYFOREVER_REACT_PAGES': 'dev'}), {'dev'})
+        self.assertEqual(frontend_serving.enabled_pages({'MYFOREVER_FRONTEND': 'legacy'}, 'react'), set(frontend_serving.ALL_PAGES))
+        self.assertEqual(frontend_serving.enabled_pages({}, 'legacy'), set())
+
+    def test_cookie_preference_parsing_and_redirect_targets(self):
+        self.assertEqual(frontend_serving.preference_from_cookie('a=1; myforever_ui=legacy'), 'legacy')
+        self.assertEqual(frontend_serving.preference_from_cookie('myforever_ui=react'), 'react')
+        self.assertIsNone(frontend_serving.preference_from_cookie('myforever_ui=evil'))
+        self.assertIsNone(frontend_serving.preference_from_cookie('"broken'))
+        self.assertIsNone(frontend_serving.preference_from_cookie(None))
+        self.assertEqual(frontend_serving.safe_switch_target('/deployed/a1'), '/deployed/a1')
+        self.assertEqual(frontend_serving.safe_switch_target('/dev'), '/dev')
+        for bad in ('//evil.example', 'https://evil.example', '/admin/../x', '/api/list', '', None):
+            self.assertEqual(frontend_serving.safe_switch_target(bad), '/admin', bad)
+
+    def test_ui_switch_route_sets_cookie_and_selects_interface(self):
+        import base64
+        from urllib.request import HTTPRedirectHandler, Request, build_opener
+        base = self._serve()
+        token = 'Basic ' + base64.b64encode(b'admin:test-password').decode()
+
+        class NoRedirect(HTTPRedirectHandler):
+            def redirect_request(self, *args, **kwargs):
+                return None
+        opener = build_opener(NoRedirect)
+        env = {k: v for k, v in __import__('os').environ.items() if k not in ('MYFOREVER_REACT_PAGES', 'MYFOREVER_FRONTEND')}
+        with patch.dict('os.environ', env, clear=True):
+            self.assertEqual(self._status(base + '/ui?mode=legacy')[0], 401)
+            from urllib.error import HTTPError
+            with self.assertRaises(HTTPError) as switched:
+                opener.open(Request(base + '/ui?mode=legacy&next=/host/new', headers={'Authorization': token}), timeout=3)
+            self.assertEqual(switched.exception.code, 303)
+            self.assertEqual(switched.exception.headers.get('Location'), '/host/new')
+            cookie = switched.exception.headers.get('Set-Cookie')
+            self.assertIn('myforever_ui=legacy', cookie)
+            self.assertIn('HttpOnly', cookie)
+            switched.exception.close()
+            with self.assertRaises(HTTPError) as offsite:
+                opener.open(Request(base + '/ui?mode=react&next=//evil.example', headers={'Authorization': token}), timeout=3)
+            self.assertEqual(offsite.exception.headers.get('Location'), '/admin')
+            offsite.exception.close()
+            self.assertEqual(self._status(base + '/ui?mode=nope', auth=True)[0], 400)
+            # Default (no cookie, no env): React everywhere.
+            self.assertIn(b'<div id="root"></div>', self._status(base + '/admin', auth=True)[2])
+            # Cookie selects legacy for this browser only.
+            legacy = Request(base + '/admin', headers={'Authorization': token, 'Cookie': 'myforever_ui=legacy'})
+            with build_opener().open(legacy, timeout=3) as response:
+                self.assertNotIn(b'<div id="root"></div>', response.read())
+        with patch.dict('os.environ', {'MYFOREVER_FRONTEND': 'legacy'}):
+            self.assertNotIn(b'<div id="root"></div>', self._status(base + '/admin', auth=True)[2])
 
 
-class CommittedBuildTests(unittest.TestCase):
-    """Checks the real committed client/dist, not a fixture."""
+class BuiltClientTests(unittest.TestCase):
+    """Checks the local client/dist when it has been built; it is no longer committed."""
 
-    def test_committed_manifest_files_exist_and_public_closure_excludes_admin(self):
+    def test_built_manifest_files_exist_and_public_closure_excludes_admin(self):
         dist = frontend_serving.DIST_DIR
         manifest = frontend_serving._manifest(dist)
-        self.assertIsNotNone(manifest, 'a committed frontend build manifest is required')
+        if manifest is None:
+            self.skipTest('client/dist is not built; run bash scripts/build_client.sh')
         all_files, public_files = frontend_serving.static_files(dist)
         self.assertTrue(all_files)
         for name in all_files:

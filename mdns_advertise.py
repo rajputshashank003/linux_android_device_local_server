@@ -128,6 +128,8 @@ def resource_records(packet):
 
 def conflicting_address(packet, address):
     """Return a competing A address from an answer or an opposing probe, if any."""
+    if len(packet) < 12:
+        return None  # Any LAN host can send a runt datagram; it must not crash the responder.
     flags = struct.unpack_from("!H", packet, 2)[0]
     local = socket.inet_aton(address)
     for section, name, rtype, rclass, data in resource_records(packet):
@@ -142,6 +144,8 @@ def conflicting_address(packet, address):
 
 def should_yield_name(packet, address):
     """An established different A record or winning simultaneous probe means yield."""
+    if len(packet) < 12:
+        return False
     flags = struct.unpack_from("!H", packet, 2)[0]
     if flags & 0x8000:
         return conflicting_address(packet, address) is not None

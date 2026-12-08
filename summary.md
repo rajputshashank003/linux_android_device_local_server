@@ -4,7 +4,7 @@ Portable handoff for an AI coding agent. The checked-out repository is the sourc
 
 ## Purpose and stack
 
-MyForever (rajputshashank003/linux_android_device_local_server) is a self-hosted file workspace for Termux/Android and ordinary Python. Backend: Python 3 ThreadingHTTPServer in server.py. Frontend: vanilla JavaScript/CSS in HTML documents. Persistence: SQLite via app_db.py. Core dependencies are Python standard library; optional PDF extraction uses pypdf. The React + TypeScript frontend migration is staged under `docs/frontend-revamp/`; legacy pages remain the serving default until each page passes parity review. At the recorded baseline no React client existed; an opt-in preview client now lives under `client/` (Vite build committed in `client/dist`, served by `frontend_serving.py` only when `MYFOREVER_REACT_PAGES` is set; `/static/` is closed otherwise). It migrates no admin features yet; do not enable it in production.
+MyForever (rajputshashank003/linux_android_device_local_server) is a self-hosted file workspace for Termux/Android and ordinary Python. Backend: Python 3 ThreadingHTTPServer in server.py. Frontend: React 18 + TypeScript + Vite client under `client/` is the default; the legacy vanilla pages remain and are selectable with `MYFOREVER_FRONTEND=legacy` or per browser via `/ui?mode=legacy`. Persistence: SQLite via app_db.py. Core dependencies are Python standard library; optional PDF extraction uses pypdf. The React + TypeScript frontend migration is tracked under `docs/frontend-revamp/`. `client/dist` is built locally (`scripts/build_client.sh`, run automatically by `run_myforever.sh` when Node is present) and is not committed; releases attach a prebuilt bundle. Android device verification of every React screen is still pending. `MYFOREVER_REACT_PAGES` is an optional per-page allowlist; see `skills/FRONTEND.md` for switch precedence.
 
 ## Architecture and files
 
@@ -31,7 +31,7 @@ Shared file operations reject path traversal/symlinks and upload through bounded
 
 Foreground local start: create shared/ if absent, then bash run_myforever.sh; visit http://127.0.0.1:8000/admin. Persistent Termux commands are in README and myforever_service.sh; do not start competing port 8000 servers.
 
-Full suite: python -m unittest discover -s tests -q. Other checks: `python -m execution_engine.diagnostics`; Python `py_compile`; `bash -n myforever_service.sh myforever_android_watchdog.sh termux/boot/10-myforever.sh`; `python scripts/validate_knowledge.py`. For the staged client, run npm ci/format:check/typecheck/lint/test/build in `client/`; `npm ci` installs Git hooks that Prettier-format staged client files and reject commits not authored as `rajputshashank003` or carrying AI attribution (skills/COMMITS_AND_FORMATTING.md).
+Full suite: python -m unittest discover -s tests -q. Other checks: `python -m execution_engine.diagnostics`; Python `py_compile`; `bash -n myforever_service.sh myforever_android_watchdog.sh termux/boot/10-myforever.sh`; `python scripts/validate_knowledge.py`. For the staged client, run npm ci/format:check/typecheck/lint/test/build in `client/`; `npm ci` installs Git hooks that Prettier-format staged client files and reject AI attribution (and, where `myforever.requiredAuthor` is set, other authors) (skills/COMMITS_AND_FORMATTING.md).
 
 ## Frontend migration status
 
@@ -43,4 +43,4 @@ Preserve server-side auth, APIs, SQLite and user files. Local inference must not
 
 ## Current state and handoff
 
-The current migration work is isolated on a feature branch from `origin/main` db902bf. Existing checkout changes outside that worktree are preserved and not included. Read `AGENTS.md`, `skills/README.md`, and `skills/agents/UNIVERSAL_AGENT_INSTRUCTIONS.md` before changes, then only relevant skills. Update affected documentation and this summary with code changes.
+The React full-revamp work is isolated in `.worktree-react-full-revamp` on branch `feat/react-full-revamp`, based on `origin/main` at PR #8 commit 100c511. The worktree contains uncommitted migration code; inspect `git status` before continuing. Existing checkout changes outside that worktree are preserved and not included. Read `AGENTS.md`, `skills/README.md`, and `skills/agents/UNIVERSAL_AGENT_INSTRUCTIONS.md` before changes, then only relevant skills. Update affected documentation and this summary with code changes.

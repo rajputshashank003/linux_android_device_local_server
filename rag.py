@@ -97,10 +97,16 @@ def start(paths):
     if not _worker_lock.acquire(blocking=False): raise RuntimeError('An indexing job is already running.')
     import uuid
     job_id=uuid.uuid4().hex
-    with _job_lock:_job.update(running=True,id=job_id,total=len(unique),done=0,current='',results=[],startedAt=time.time(),error='')
-    _job['status']='running'
-    app_db.save_index_job(_job)
-    threading.Thread(target=_index_worker,args=(job_id,unique),name='myforever-rag-index',daemon=True).start()
+    try:
+        with _job_lock:
+            _job.update(running=True,id=job_id,total=len(unique),done=0,current='',results=[],startedAt=time.time(),error='',status='running')
+            app_db.save_index_job(_job)
+        threading.Thread(target=_index_worker,args=(job_id,unique),name='myforever-rag-index',daemon=True).start()
+    except BaseException:
+        # The worker owns the lock only once it is running; otherwise indexing would stay blocked until restart.
+        with _job_lock:_job.update(running=False,current='',status='failed',error='Indexing could not start.')
+        _worker_lock.release()
+        raise
     return {'started':True,'id':job_id,'total':len(unique)}
 
 

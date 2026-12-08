@@ -6,12 +6,13 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 
 | Method/path | Authentication and behavior |
 |---|---|
-| GET / | Public landing.html; legacy /?view=agentic requires auth. |
-| GET /admin, /admin/login, /agentic | Authenticated ui.html. |
-| GET /host, /host/new, /host/existing, /deployed/<safe-id> | Authenticated hosting.html. |
-| GET /dev | Authenticated dev.html. |
+| GET / | Public landing page; legacy /?view=agentic requires auth. Serves `client/dist/index.html` when React is selected for `landing` (default), otherwise `landing.html`. |
+| GET /ui?mode=react\|legacy\|default&next=/path | Authenticated. Sets or clears the per-browser `myforever_ui` cookie and 303-redirects to an allowlisted page (`/admin` otherwise). 400 for an unknown mode. |
+| GET /admin, /admin/login, /agentic | Authenticated React admin entry when `admin` is selected (default); otherwise `ui.html`. |
+| GET /host, /host/new, /host/existing, /deployed/<safe-id> | Authenticated React admin entry when `host` is selected; otherwise `hosting.html`. |
+| GET /dev | Authenticated React admin entry when `dev` is selected; otherwise `dev.html`. |
 | GET /assets/xterm/* and /assets/pdfjs/* | Authenticated fixed allowlisted assets. |
-| GET /static/<file> | React build assets, only while `MYFOREVER_REACT_PAGES` is non-empty. Files must be listed in `client/dist/.vite/manifest.json` and have an allowlisted extension (js, css, fonts, raster images; never html/svg). Public only for the landing entry's import closure while `landing` is enabled; everything else needs auth, checked before the file lookup. Sent with `Cache-Control: private, max-age=31536000, immutable` and `Content-Security-Policy: default-src 'none'`. |
+| GET /static/<file> | React build assets, only while at least one React page is selected. Files must be listed in `client/dist/.vite/manifest.json` and have an allowlisted extension (js, css, fonts, raster images; never html/svg). Public only for the landing entry's import closure while `landing` is enabled; everything else needs auth, checked before the file lookup. Sent with `Cache-Control: private, max-age=31536000, immutable` and `Content-Security-Policy: default-src 'none'`. |
 | GET /preview?path=, /download?path=, /zip?path= | Authenticated Shared file stream/archive. |
 | /hosted/<id>/... | Hosting proxy dispatch before generic auth; publication and separate-origin policy determine public/private access. |
 
@@ -37,7 +38,8 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 
 ## Mutations
 
-- PUT /api/clipboard: text up to 32 KiB.
+- GET/PUT /api/clipboard: current shared text (newest history entry); PUT stores up to 10 MiB of UTF-8 text in SQLite (`clipboard_items`, schema v4). Saving identical text refreshes the time instead of duplicating.
+- GET /api/clipboard/history: newest-first summaries (`id`, 280-character `preview`, `truncated`, `size`, `lines`, `created`), at most 100 entries; older ones are pruned. GET /api/clipboard/history/<id>: full text. DELETE /api/clipboard/history/<id> removes one entry; DELETE /api/clipboard/history clears all.
 - PUT /api/agent/tags: file/tag metadata validated by agent module.
 - PUT /api/mkdir and /api/upload: Shared paths; upload is bounded to 512 MiB and streamed.
 - POST /api/rename, /api/move, /api/delete: structured Shared operations.

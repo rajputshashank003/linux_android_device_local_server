@@ -1,10 +1,10 @@
 # Frontend migration status
 
-This folder records the staged vanilla-to-React migration. The legacy pages remain the behavior oracle and remain served by default until each page passes its parity rehearsal and review.
+This folder records the in-progress vanilla-to-React migration. React is now served by default; legacy pages remain in the repo as the behavior oracle and a one-switch fallback (see `../FRONTEND.md`).
 
 ## Selected decisions
 
-See [the recorded defaults](../../docs/frontend-revamp/PLAN_DECISIONS.md). They were chosen after the user asked the agent to make the needed choices. The key security requirement is for the future Vite API proxy (none exists yet; the preview shell makes no API calls): it must preserve HTTP `Origin` and `Host`, because rewriting `Origin` would weaken the existing server mutation defense.
+See [the recorded defaults](../../docs/frontend-revamp/PLAN_DECISIONS.md). They were chosen after the user asked the agent to make the needed choices. The key security requirement is for the Vite API and WebSocket proxy preserves HTTP `Origin` and `Host` with `changeOrigin: false`, because rewriting `Origin` would weaken the existing server mutation defense.
 
 ## Documents
 
@@ -17,12 +17,12 @@ See [the recorded defaults](../../docs/frontend-revamp/PLAN_DECISIONS.md). They 
 
 ## Commands
 
-Python: `python -m unittest discover -s tests -q`, `python scripts/validate_knowledge.py`, `python -m execution_engine.diagnostics`. Client (in `client/`): `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run e2e`; then `scripts/check_dist_fresh.sh` from the repo root. Browser and physical-device checks must be reported separately.
+Python: `python -m unittest discover -s tests -q`, `python scripts/validate_knowledge.py`, `python -m execution_engine.diagnostics`. Client (in `client/`): `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run e2e`. `client/dist` is not committed, so there is no freshness check; `scripts/build_client.sh` builds it. Browser and physical-device checks must be reported separately.
 
 ## Phase status
 
-Phase 0 baseline and decisions: recorded. Phase 1 harness/inventories/ledgers: in progress (static inventory done; executable parity harness not started). React scaffold and opt-in route switch: landed as a preview slice ahead of the full harness, by recorded decision, because neither is enabled by default. Screen migrations, page cutovers, legacy removal and production deployment: not started. Do not infer completion from the Python baseline passing.
+Phase 0 baseline and decisions: recorded. Phase 1 deterministic parity harness: incomplete; generated static inventories exist, but no executable old-versus-new checkpoint/fingerprint harness is present. React screen work exists on the active development branch, but the screens and tests do not yet meet the migration contract. React is the default; `MYFOREVER_FRONTEND=legacy` or `/ui?mode=legacy` restores the legacy HTML application. Legacy pages and source-coupled tests remain. No route is approved for cutover and this migration is not complete.
 
-## Current branch progress
+## Current branch progress (historical snapshot)
 
-The current review slice adds the Vite/React workspace, a non-connected landing/admin preview, opt-in fixed-route serving, manifest-scoped assets, and basic tests. It does not migrate application features. The preview command runs Vite on `127.0.0.1:5173`; the Python server's React selector is empty by default. Before any page cutover, complete the deterministic parity harness and the relevant behavior tests.
+A development branch contains a React public landing page, admin workspace views, hosting route wrappers, database and Agentic Chat screens, a PTY terminal screen, centralized request modules, and a Vite fixture E2E harness. These are in-progress implementations, not verified parity. Current local checks are recorded in `../../docs/frontend-revamp/TEST_REPORT.md`; Android browser checks and Playwright execution are blocked on this Termux Node platform because Playwright does not support the detected `android` platform and no browser executable is installed. Check current Git/source state before relying on this snapshot.

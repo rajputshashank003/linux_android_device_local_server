@@ -9,13 +9,58 @@ from urllib.parse import unquote, urlsplit
 DIST_DIR = Path(__file__).resolve().parent / "client" / "dist"
 
 
-def enabled_pages(environ=None):
+ALL_PAGES = ("landing", "admin", "host", "dev")
+UI_COOKIE = "myforever_ui"
+UI_MODES = ("react", "legacy")
+
+
+def default_mode(environ=None):
+    """Server-wide default interface: React unless MYFOREVER_FRONTEND=legacy."""
     environ = os.environ if environ is None else environ
-    return {value.strip() for value in environ.get("MYFOREVER_REACT_PAGES", "").split(",") if value.strip()}
+    return "legacy" if environ.get("MYFOREVER_FRONTEND", "").strip().lower() == "legacy" else "react"
 
 
-def enabled(page, environ=None):
-    return page in enabled_pages(environ)
+def preference_from_cookie(cookie_header):
+    """Return the per-browser interface choice ("react"/"legacy") or None."""
+    if not cookie_header:
+        return None
+    from http.cookies import CookieError, SimpleCookie
+    jar = SimpleCookie()
+    try:
+        jar.load(cookie_header)
+    except CookieError:
+        return None
+    morsel = jar.get(UI_COOKIE)
+    return morsel.value if morsel is not None and morsel.value in UI_MODES else None
+
+
+def enabled_pages(environ=None, preference=None):
+    """Pages served by React for this request.
+
+    Order of precedence: the browser's switch cookie, then the explicit staged
+    allowlist MYFOREVER_REACT_PAGES (when the variable is set, even empty),
+    then MYFOREVER_FRONTEND (default "react": every page).
+    """
+    environ = os.environ if environ is None else environ
+    if preference == "legacy":
+        return set()
+    if preference == "react":
+        return set(ALL_PAGES)
+    if "MYFOREVER_REACT_PAGES" in environ:
+        return {value.strip() for value in environ["MYFOREVER_REACT_PAGES"].split(",") if value.strip()}
+    return set() if default_mode(environ) == "legacy" else set(ALL_PAGES)
+
+
+def enabled(page, environ=None, preference=None):
+    return page in enabled_pages(environ, preference)
+
+
+def safe_switch_target(value):
+    """Only same-site page paths are valid redirect targets for the UI switch."""
+    import re
+    if isinstance(value, str) and re.fullmatch(r"/(admin(/login)?|agentic|host(/new|/existing)?|deployed/[A-Za-z0-9_-]{1,64}|dev)?", value):
+        return value
+    return "/admin"
 
 
 # Built assets are served only with these extensions and fixed content types, so a
@@ -123,6 +168,28 @@ def is_public_asset(request_path, dist_dir=None):
     raw = unquote(urlsplit(request_path).path[len("/static/"):])
     _, public_files = static_files(dist_dir)
     return raw in public_files
+
+
+BUILD_HINT = ("Run `bash scripts/build_client.sh` to build it (Node.js required; "
+              "on Termux: `pkg install nodejs`).")
+
+
+def missing_build_notice(environ=None, dist_dir=None):
+    """One startup message when React is selected but client/dist is not built.
+
+    Requests already fall back to the classic pages in that case; this only
+    tells the operator why and how to fix it. Returns None when nothing is wrong.
+    """
+    pages = enabled_pages(environ)
+    entries = set()
+    if "landing" in pages:
+        entries.add("landing")
+    if pages & {"admin", "host", "dev"}:
+        entries.add("admin")
+    if all(page_path(entry, dist_dir) is not None for entry in entries):
+        return None
+    return ("The React interface is selected but its build (client/dist) is missing or incomplete, "
+            "so the classic interface is being served. " + BUILD_HINT)
 
 
 def asset_content_type(path):

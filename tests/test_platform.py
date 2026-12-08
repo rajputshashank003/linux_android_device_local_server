@@ -180,6 +180,7 @@ class PlatformPersistenceTests(unittest.TestCase):
         self.assertIn('INDEXED SOURCE: course/salesforce.txt', captured[0]['content'])
         self.assertEqual(result['sources'][0]['path'], 'course/salesforce.txt')
 
+    @patch.dict('os.environ', {'MYFOREVER_FRONTEND': 'legacy'})  # these assert the legacy pages
     def test_public_landing_and_private_admin_route_are_separate(self):
         http = ThreadingHTTPServer(('127.0.0.1', 0), FileHandler)
         http.password = 'unit-test-password'
@@ -262,6 +263,7 @@ class PlatformPersistenceTests(unittest.TestCase):
         finally:
             http.shutdown(); http.server_close(); thread.join(timeout=2)
 
+    @patch.dict('os.environ', {'MYFOREVER_FRONTEND': 'legacy'})  # these assert the legacy pages
     def test_standalone_agentic_route_requires_auth_and_serves_full_chat_page(self):
         http = ThreadingHTTPServer(('127.0.0.1', 0), FileHandler)
         http.password = 'unit-test-password'

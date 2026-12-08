@@ -4,7 +4,7 @@
 
 - Baseline source: `db902bfa9e2b611a0f97b2b3a631860512fa81e8` (`origin/main`, `feat: polish mobile Dev terminal scrolling`).
 - Tested in a clean detached worktree. No product files were changed.
-- The older `/home/.github-push-review` checkout remains behind `origin/main` with unrelated terminal changes and was not modified.
+- The older `/home/myforever-checkout` checkout remains behind `origin/main` with unrelated terminal changes and was not modified.
 - A separate remote feature branch contains a newer Resume Codex control; that branch is outside this baseline and must not be lost during Dev cutover.
 
 ## Baseline checks actually run

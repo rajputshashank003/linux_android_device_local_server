@@ -112,6 +112,7 @@ class DevTerminalTests(unittest.TestCase):
         with patch.dict(os.environ, {'PREFIX': prefix}, clear=True):
             self.assertEqual(dev_terminal.termux_shell(), os.path.realpath(os.path.join(prefix, 'bin', 'bash')))
 
+    @patch.dict('os.environ', {'MYFOREVER_FRONTEND': 'legacy'})  # these assert the legacy pages
     def test_admin_page_and_terminal_assets_remain_authenticated(self):
         for route in ('/dev', '/api/dev/status', '/api/dev/sessions', '/assets/xterm/xterm.js'):
             with self.subTest(route=route), self.assertRaises(HTTPError) as denied:

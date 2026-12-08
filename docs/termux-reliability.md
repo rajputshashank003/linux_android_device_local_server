@@ -2,9 +2,9 @@
 
 ## Audited deployment
 
-This machine is a non-root Samsung SM-X115-class ARM64 tablet running Android 16 and Google Play Termux (the installed environment was observed directly during this audit; earlier project notes mention Android 10, so re-check after any OS change). The core MyForever server runs directly in Termux, supervised by `lan_host.py`; it is not in Docker or PRoot. Hosted applications may use PRoot-Distro independently.
+This machine is a non-root test tablet-class ARM64 tablet running Android 16 and Google Play Termux (the installed environment was observed directly during this audit; earlier project notes mention Android 10, so re-check after any OS change). The core MyForever server runs directly in Termux, supervised by `lan_host.py`; it is not in Docker or PRoot. Hosted applications may use PRoot-Distro independently.
 
-- Live project / working directory: `$HOME` (`/data/data/com.termux/files/home`). The review checkout is `$HOME/.github-push-review`.
+- Live project / working directory: `$HOME` (`/data/data/com.termux/files/home`). The review checkout is `$HOME/myforever-checkout`.
 - Main server: `server.py`, port 8000, launched by the supervisor with the existing private password file.
 - Supervisor: `lan_host.py --manage-server`, started detached by `bash ~/myforever_service.sh start`; a `flock` lock and verified PID prevent duplicate managed supervisors.
 - LAN discovery/access: existing Wi-Fi address proxy and mDNS child managed by the same supervisor.
@@ -65,7 +65,7 @@ Tasker/MacroDroid-style automation was not installed. On stock Android, an autom
 
 ## Independent monitoring and optional standby
 
-No external uptime or notification provider is configured. To receive an alert independent of the tablet, configure an uptime checker on another system to request `https://files.costop.in/` at a reasonable interval (for example, 2–5 minutes), accept the existing HTTP 401 password challenge as “origin reachable,” and alert after 3 consecutive failures with a recovery notification. Do not provide it credentials or a private file URL. This only alerts; it cannot restart Termux or power on the tablet. A second host is optional: it should monitor first, and only serve read-only/static fallback content until a deliberate promotion with an explicit data-sync and split-brain plan. Automatic failover and data replication are not implemented.
+No external uptime or notification provider is configured. To receive an alert independent of the tablet, configure an uptime checker on another system to request your public hostname (for example `https://files.example.com/`) at a reasonable interval (for example, 2–5 minutes), accept the existing HTTP 401 password challenge as “origin reachable,” and alert after 3 consecutive failures with a recovery notification. Do not provide it credentials or a private file URL. This only alerts; it cannot restart Termux or power on the tablet. A second host is optional: it should monitor first, and only serve read-only/static fallback content until a deliberate promotion with an explicit data-sync and split-brain plan. Automatic failover and data replication are not implemented.
 
 ## Safe commands
 

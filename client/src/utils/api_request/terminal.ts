@@ -1,0 +1,39 @@
+import { apiRequest } from './utils';
+
+/** One PTY session as returned by `Session.state()` in dev_terminal.py. */
+export type TerminalSession = {
+	id: string;
+	state: string;
+	cwd?: string | null;
+	connected?: boolean;
+	createdAt?: number;
+	sequence?: number;
+};
+
+/** `TerminalManager.status()` in dev_terminal.py. */
+export type TerminalStatus = {
+	available: boolean;
+	shell: string | null;
+	activeSessions: number;
+	maximumSessions: number;
+	availableMemoryBytes: number | null;
+	memoryPressure: boolean;
+};
+
+export type TicketPurpose = 'connect' | 'reauth';
+
+const REQUEST_TIMEOUT_MS = 15000;
+
+export const terminalApi = {
+	status: () => apiRequest<TerminalStatus>('/api/dev/status', { timeoutMs: REQUEST_TIMEOUT_MS }),
+	sessions: () => apiRequest<{ sessions: TerminalSession[] }>('/api/dev/sessions', { timeoutMs: REQUEST_TIMEOUT_MS }),
+	// The server rejects any body content on create; `{}` is the accepted empty payload.
+	create: () => apiRequest<TerminalSession>('/api/dev/sessions', { method: 'POST', data: {} }),
+	ticket: (sessionId: string, purpose: TicketPurpose = 'connect') =>
+		apiRequest<{ ticket: string; expiresInSeconds?: number }>('/api/dev/tickets', {
+			method: 'POST',
+			data: { sessionId, purpose },
+			timeoutMs: REQUEST_TIMEOUT_MS,
+		}),
+	terminate: (id: string) => apiRequest<{ closed?: boolean }>(`/api/dev/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+};

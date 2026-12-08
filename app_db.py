@@ -9,7 +9,10 @@ import uuid
 from pathlib import Path
 
 DB_PATH = Path(os.environ.get('MYFOREVER_DB_PATH', str(Path.home() / '.local' / 'share' / 'myforever' / 'platform.sqlite3'))).expanduser()
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
+MAX_CLIPBOARD_BYTES = 10 * 1024 * 1024
+MAX_CLIPBOARD_HISTORY = 100
+CLIPBOARD_PREVIEW_CHARS = 280
 OWNER_RE = re.compile(r'^[A-Za-z0-9_-]{32,64}$')
 MAX_TITLE = 100
 MAX_MESSAGE = 30000
@@ -109,6 +112,16 @@ def init():
                 );
                 CREATE INDEX IF NOT EXISTS hosted_apps_owner_updated ON hosted_apps(owner_id,updated_at DESC);
                 PRAGMA user_version=3;
+            ''')
+        version=db.execute('PRAGMA user_version').fetchone()[0]
+        if version < 4:
+            db.executescript('''
+                CREATE TABLE IF NOT EXISTS clipboard_items (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, text TEXT NOT NULL,
+                    size INTEGER NOT NULL, created_at REAL NOT NULL
+                );
+                CREATE INDEX IF NOT EXISTS clipboard_items_created ON clipboard_items(created_at DESC, id DESC);
+                PRAGMA user_version=4;
             ''')
     return {'ok': True, 'schemaVersion': SCHEMA_VERSION}
 
@@ -297,8 +310,9 @@ def health():
             chunks=db.execute('SELECT COUNT(*) FROM document_chunks').fetchone()[0]
             jobs=db.execute('SELECT COUNT(*) FROM indexing_jobs').fetchone()[0]
             hosted_apps=db.execute('SELECT COUNT(*) FROM hosted_apps').fetchone()[0]
+            clipboard_items=db.execute('SELECT COUNT(*) FROM clipboard_items').fetchone()[0]
         return {'state':'healthy','path':'private application storage','sizeBytes':DB_PATH.stat().st_size if DB_PATH.exists() else 0,
-                'conversations':conversations,'messages':messages,'indexedDocuments':docs,'indexedChunks':chunks,'indexingJobs':jobs,'hostedApps':hosted_apps}
+                'conversations':conversations,'messages':messages,'indexedDocuments':docs,'indexedChunks':chunks,'indexingJobs':jobs,'hostedApps':hosted_apps,'clipboardItems':clipboard_items}
     except (OSError,sqlite3.Error,RuntimeError) as exc:
         return {'state':'unavailable','error':type(exc).__name__}
 
@@ -355,3 +369,58 @@ def delete_hosted_app(app_id, owner_id=None):
         if owner_id is None: cur=db.execute('DELETE FROM hosted_apps WHERE id=?',(str(app_id),))
         else: cur=db.execute('DELETE FROM hosted_apps WHERE id=? AND owner_id=?',(str(app_id),str(owner_id)))
         return cur.rowcount>0
+
+
+def _iso(ts):
+    return time.strftime('%Y-%m-%dT%H:%M:%S%z', time.localtime(ts)) if ts else None
+
+
+def clipboard_current():
+    """Latest clipboard entry as {id,text,updated}; empty text when there is no history."""
+    with _connect() as db:
+        row=db.execute('SELECT id,text,created_at FROM clipboard_items ORDER BY created_at DESC,id DESC LIMIT 1').fetchone()
+    if row is None: return {'id':None,'text':'','updated':None}
+    return {'id':row['id'],'text':row['text'],'updated':_iso(row['created_at'])}
+
+
+def clipboard_save(text):
+    """Stores text as the current clipboard. Saving the same text as the latest entry only refreshes its time."""
+    if not isinstance(text,str): raise ValueError('Clipboard text must be a string.')
+    size=len(text.encode('utf-8'))
+    if size>MAX_CLIPBOARD_BYTES: raise ValueError('Clipboard text is limited to 10 MiB.')
+    now=time.time()
+    with _connect() as db:
+        latest=db.execute('SELECT id,text FROM clipboard_items ORDER BY created_at DESC,id DESC LIMIT 1').fetchone()
+        if latest is not None and latest['text']==text:
+            db.execute('UPDATE clipboard_items SET created_at=? WHERE id=?',(now,latest['id']));item_id=latest['id']
+        else:
+            item_id=db.execute('INSERT INTO clipboard_items(text,size,created_at) VALUES(?,?,?)',(text,size,now)).lastrowid
+        db.execute('DELETE FROM clipboard_items WHERE id NOT IN (SELECT id FROM clipboard_items ORDER BY created_at DESC,id DESC LIMIT ?)',(MAX_CLIPBOARD_HISTORY,))
+    return {'id':item_id,'text':text,'updated':_iso(now)}
+
+
+def clipboard_history(limit=MAX_CLIPBOARD_HISTORY):
+    limit=max(1,min(MAX_CLIPBOARD_HISTORY,int(limit)))
+    with _connect() as db:
+        rows=db.execute('SELECT id,substr(text,1,?) AS text,size,created_at,length(text) AS chars,'
+                        '(length(text)-length(replace(text,char(10),\'\'))) AS newlines '
+                        'FROM clipboard_items ORDER BY created_at DESC,id DESC LIMIT ?',(CLIPBOARD_PREVIEW_CHARS,limit)).fetchall()
+    return [{'id':r['id'],'preview':r['text'],'truncated':r['chars']>CLIPBOARD_PREVIEW_CHARS,'size':r['size'],
+             'lines':(r['newlines']+1) if r['chars'] else 0,'created':_iso(r['created_at'])} for r in rows]
+
+
+def clipboard_item(item_id):
+    with _connect() as db:
+        row=db.execute('SELECT id,text,size,created_at FROM clipboard_items WHERE id=?',(int(item_id),)).fetchone()
+    if row is None: return None
+    return {'id':row['id'],'text':row['text'],'size':row['size'],'created':_iso(row['created_at'])}
+
+
+def clipboard_delete(item_id):
+    with _connect() as db:
+        return db.execute('DELETE FROM clipboard_items WHERE id=?',(int(item_id),)).rowcount>0
+
+
+def clipboard_clear():
+    with _connect() as db:
+        return db.execute('DELETE FROM clipboard_items').rowcount

@@ -265,8 +265,46 @@ def _snippet(text, terms, limit=2800):
     return ("…" if start else "") + text[start:end] + ("…" if end < len(text) else "")
 
 
+def _selected_rows(selected_paths):
+    """Read explicitly selected files directly, so scan/index caps on large folders never drop them."""
+    root = ROOT.resolve()
+    tags = _read_state()
+    rows, errors = [], []
+    for relative in dict.fromkeys(selected_paths):
+        parts = relative.split("/")
+        target = root.joinpath(*parts)
+        try:
+            probe = root
+            for part in parts:
+                probe = probe / part
+                if probe.is_symlink():
+                    raise ValueError
+            if not target.resolve(strict=True).is_relative_to(root) or not target.is_file():
+                raise ValueError
+            size = target.stat().st_size
+        except (OSError, ValueError):
+            errors.append(f"Selected file is unavailable: {relative}")
+            continue
+        ext = target.suffix.lower()
+        if ext not in TEXT_EXTENSIONS and ext != ".pdf":
+            errors.append(f"Selected file type is not supported for text context: {relative}")
+            continue
+        if size > (MAX_PDF_BYTES if ext == ".pdf" else MAX_TEXT_BYTES):
+            errors.append(f"Selected file exceeds the text extraction size limit: {relative}")
+            continue
+        text, error = _extract(target)
+        if error and error not in errors:
+            errors.append(error)
+        inherited = []
+        for i in range(1, len(parts)):
+            inherited.extend(tags.get("/".join(parts[:i]), []))
+        rows.append({"path": relative, "name": target.name, "tags": list(dict.fromkeys(tags.get(relative, []) + inherited)),
+                     "text": text})
+    return rows, errors
+
+
 def _retrieve(question, selected_paths=None):
-    rows, errors = _build_index(force=True)
+    rows, errors = _selected_rows(selected_paths) if selected_paths else _build_index(force=True)
     terms = list(dict.fromkeys(re.findall(r"[\w-]{2,}", question.casefold())))[:24]
     selected = set(selected_paths or [])
     ranked = []

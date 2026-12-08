@@ -27,8 +27,17 @@ Names and purposes only; never document values of secrets.
 Inspect source/deployment overrides before operational use. Never print secret file contents or full environment values.
 
 
-## Staged React frontend (local/opt-in)
+## Choosing the interface (React default, legacy switch)
 
-`MYFOREVER_REACT_PAGES` is a comma-separated, opt-in page selector for the staged Vite build. It accepts `landing` and `admin` only while those pages are implemented. The default is empty, which serves the existing vanilla pages. `host` and `dev` remain on legacy pages until their dedicated migration gates are passed. Missing builds return a generic 500 response and do not fall back silently. **Do not set `landing` or `admin` in production yet:** the React landing is not a legacy-equivalent replacement (see `skills/migration/DIVERGENCES.md` L11) and `admin` is a preview shell with no file manager, so enabling it would hide every admin feature.
+React serves every page by default. The legacy HTML pages (`landing.html`, `ui.html`, `hosting.html`, `dev.html`) are kept unchanged as the "classic interface" and can be selected at any time:
 
-The local UI shell can be previewed with `scripts/preview_frontend.sh` after `npm ci` in `client/`. Vite binds to `127.0.0.1:5173` and the preview shell does not proxy APIs or expose private data.
+| How | Scope | Effect |
+|---|---|---|
+| `MYFOREVER_FRONTEND=legacy` | whole server | Legacy pages by default (`react` or unset = React). |
+| `/ui?mode=legacy` / `/ui?mode=react` (menu items in both UIs) | one browser | Sets the HttpOnly `myforever_ui` cookie (1 year) and redirects to an allowlisted `next` page. |
+| `/ui?mode=default` | one browser | Clears the cookie; the server default applies again. |
+| `MYFOREVER_REACT_PAGES=landing,admin,host,dev` | whole server | Explicit staged allowlist (set but empty = all legacy). Overrides `MYFOREVER_FRONTEND`; the browser cookie still wins. |
+
+Precedence: browser cookie, then `MYFOREVER_REACT_PAGES` (when set), then `MYFOREVER_FRONTEND`. If the local `client/dist` build is missing, the server falls back to the legacy pages instead of failing.
+
+`MYFOREVER_SKIP_CLIENT_BUILD=1` stops `run_myforever.sh`, `start_myserver.sh` and `myforever_service.sh` from running `scripts/build_client.sh --auto` before start (useful on devices without Node.js or when a prebuilt `client/dist` from a release is in place).

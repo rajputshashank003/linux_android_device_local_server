@@ -43,8 +43,11 @@ Curated high-impact entry points. Recheck exact signatures in source before chan
 
 | Function | File | Behavior / side effects |
 |---|---|---|
-| `enabled_pages(environ=None)` | `frontend_serving.py` | Parses the comma-separated opt-in selector without mutating state. |
-| `enabled(page, environ=None)` | `frontend_serving.py` | Checks a page selector; default environment enables no React pages. |
+| `enabled_pages(environ=None, preference=None)` | `frontend_serving.py` | React pages for a request: browser cookie preference, then `MYFOREVER_REACT_PAGES`, then `MYFOREVER_FRONTEND` (default all React). |
+| `enabled(page, environ=None, preference=None)` | `frontend_serving.py` | Checks one page against `enabled_pages`. |
+| `default_mode(environ=None)` | `frontend_serving.py` | `legacy` only when `MYFOREVER_FRONTEND=legacy`, else `react`. |
+| `preference_from_cookie(header)` | `frontend_serving.py` | Reads the `myforever_ui` cookie (`react`/`legacy`), ignoring malformed values. |
+| `safe_switch_target(value)` | `frontend_serving.py` | Allowlists the `/ui` redirect target to known page paths; otherwise `/admin`. |
 | `_manifest(dist_dir=None)` | `frontend_serving.py` | Reads the Vite manifest; returns `None` for absent/invalid data. |
 | `_closure(entry_key, manifest)` | `frontend_serving.py` | Walks static and dynamic imports and computes the manifest file closure. |
 | `static_files(dist_dir=None)` | `frontend_serving.py` | Returns all staged assets and the public landing dependency closure. |
@@ -52,3 +55,16 @@ Curated high-impact entry points. Recheck exact signatures in source before chan
 | `asset_path(request_path, dist_dir=None)` | `frontend_serving.py` | Resolves only exact manifest-listed paths under the built static directory; rejects traversal and outside symlinks. |
 | `is_public_asset(request_path, dist_dir=None)` | `frontend_serving.py` | Checks membership in the landing entry closure. |
 | `asset_content_type(path)` | `frontend_serving.py` | Uses Python's MIME database with binary fallback. |
+
+## React client key functions
+
+| Function | File | Responsibility |
+|---|---|---|
+| `apiRequest<T>` / `uploadFile` | `client/src/utils/api_request/utils.ts` | Same-origin requests, response/error normalization, Basic-auth-compatible credentials, and upload progress. |
+| `useAgent` | `client/src/screens/Agent/useAgent.ts` | Agent/local-AI/RAG screen state, existing API calls, model/file selection, request status, bounded polling, model lifecycle actions, RAG state, and local memory optimization results. |
+| `useWorkspace` | `client/src/screens/Workspace/useWorkspace.ts` | Workspace state, route query path, polling, stale request generation and file/clipboard actions. |
+| `useHosting` | `client/src/screens/HostingOverview/useHosting.ts` | Shared hosting app/status loading and lifecycle operations. |
+| `useDatabase` | `client/src/screens/Database/useDatabase.ts` | Database explorer state, table loading, search and pagination. |
+| `useDevTerminal` | `client/src/screens/DevTerminal/useDevTerminal.ts` | Dev screen connection/session/error state. PTY and WebSocket lifecycle currently resides in `TerminalPanel.tsx`. |
+
+These are current source locations, not evidence that legacy parity is complete.

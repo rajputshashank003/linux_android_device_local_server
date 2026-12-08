@@ -302,7 +302,7 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 ### `main_navigation.html`
 
 - Endpoint/path expressions: 0
-- DOM IDs: 8
+- DOM IDs: 9
 - Timer expressions: 0
 - Storage keys/constants: 0
 - Roles: 4
@@ -329,7 +329,60 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 
 ## Client paths found
 
+- `${scheme}://${window.location.host}/ws/chat`
+- `/api/agent/ask`
+- `/api/agent/files`
+- `/api/agent/status`
+- `/api/agent/tags`
+- `/api/agentic/activity?${ownerQuery(owner)}&after=${Math.max(0, Math.floor(after))}&limit=512`
+- `/api/agentic/ask`
+- `/api/agentic/metrics/memory`
 - `/api/capabilities`
+- `/api/clipboard`
+- `/api/clipboard/history`
+- `/api/clipboard/history/${id}`
+- `/api/conversations`
+- `/api/conversations/${encodeURIComponent(id)}?${ownerQuery(owner)}`
+- `/api/conversations/delete`
+- `/api/conversations/rename`
+- `/api/conversations?${ownerQuery(owner)}`
+- `/api/database/overview`
+- `/api/database/table?${query.toString()}`
+- `/api/delete`
+- `/api/dev/sessions`
+- `/api/dev/sessions/${encodeURIComponent(id)}`
+- `/api/dev/status`
+- `/api/dev/tickets`
+- `/api/direct-hosting/configure`
+- `/api/direct-hosting/diagnose`
+- `/api/direct-hosting/dns-start`
+- `/api/direct-hosting/dns-stop`
+- `/api/direct-hosting/dns-update`
+- `/api/direct-hosting/logs`
+- `/api/direct-hosting/restart`
+- `/api/direct-hosting/start`
+- `/api/direct-hosting/status`
+- `/api/direct-hosting/stop`
+- `/api/health/live`
+- `/api/health/ready`
+- `/api/hosting/apps`
+- `/api/hosting/apps/${encodeURIComponent(id)}`
+- `/api/hosting/apps/${encodeURIComponent(id)}/logs`
+- `/api/hosting/source`
+- `/api/hosting/status`
+- `/api/list?path=${q(path)}`
+- `/api/local-ai/${action}`
+- `/api/local-ai/chat`
+- `/api/local-ai/documents/summarize`
+- `/api/local-ai/logs`
+- `/api/local-ai/status${model ? `
+- `/api/logs?limit=${limit}`
+- `/api/mkdir?path=${q(path)}&name=${q(name)}`
+- `/api/move`
+- `/api/rag/status`
+- `/api/rename`
+- `/api/search?q=${q(query)}`
+- `/download?path=${q(path)}`
 
 ## Dynamic behavior not inferred
 

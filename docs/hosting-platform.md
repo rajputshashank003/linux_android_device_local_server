@@ -4,7 +4,7 @@
 
 The runtime is Termux PRoot-Distro 5.3.0, which can pull and unpack OCI/Docker registry images and run an image's configured entrypoint without a Docker daemon or root. On this device, an ARM64 `nginx:alpine` image was pulled and run through the deployment controller; it served HTTP 200 locally, was reverse-proxied through MyFile, stopped, restarted, and deleted. A three-process Node source integration test also verified concurrent distinct ports and independent lifecycle actions.
 
-This verifies only that image and configuration on this device. It does not establish broad Docker compatibility or Android 10 compatibility. The detected device is a Samsung SM-X115 running Android 16, ARM64, under non-root Termux.
+This verifies only that image and configuration on this device. It does not establish broad Docker compatibility or Android 10 compatibility. The detected device is a test tablet running Android 16, ARM64, under non-root Termux.
 
 | Capability | Status |
 | --- | --- |

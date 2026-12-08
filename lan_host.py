@@ -53,7 +53,7 @@ def _safe_public_probe_url(value):
     return None
 
 
-PUBLIC_PROBE_URL = _safe_public_probe_url(os.environ.get("MYFOREVER_PUBLIC_URL", "https://files.costop.in/"))
+PUBLIC_PROBE_URL = _safe_public_probe_url(os.environ.get("MYFOREVER_PUBLIC_URL", ""))
 HEALTH_CHECK_INTERVAL_SECONDS = _int_setting("MYFOREVER_HEALTH_INTERVAL_SECONDS", 30, 10, 300)
 HEALTH_FAILURE_THRESHOLD = _int_setting("MYFOREVER_HEALTH_FAILURE_THRESHOLD", 3, 2, 10)
 RESOURCE_CHECK_INTERVAL_SECONDS = 60
@@ -500,7 +500,9 @@ def proxy_response(address):
         status = response.status
         response.read(1024)
         conn.close()
-        if "TermuxLANProxy" in server and status == 401:
+        # The root landing page is public (200); any non-5xx answer from the
+        # proxy proves it is forwarding to a live backend.
+        if "TermuxLANProxy" in server and status < 500:
             return status
     except (OSError, http.client.HTTPException):
         pass

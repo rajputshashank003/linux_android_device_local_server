@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import sqlite3
 import stat
 import subprocess
 import tempfile
@@ -34,10 +35,7 @@ MAIN_NAVIGATION_FILE = Path(__file__).resolve().parent / "main_navigation.html"
 MAX_UPLOAD = 512 * 1024 * 1024
 CHUNK_SIZE = 128 * 1024
 MUTATION_LOCK = threading.RLock()
-CLIPBOARD_LOCK = threading.RLock()
-CLIPBOARD_TEXT = ""
-CLIPBOARD_UPDATED = None
-MAX_CLIPBOARD_BYTES = 32768
+CLIPBOARD_ROUTE = re.compile(r"/api/clipboard/history/([0-9]{1,18})")
 
 
 def optional_job_block_reason(available_mb, minimum_mb=None):
@@ -112,6 +110,8 @@ PREVIEW_TYPES = {
 
 def safe_path(raw, allow_root=True):
     """Resolve a decoded relative path below ROOT; reject traversal and symlinks."""
+    if raw is not None and not isinstance(raw, str):
+        return None
     value = raw or ""
     if "\\" in value or "\x00" in value or value.startswith("/"):
         return None
@@ -135,7 +135,7 @@ def safe_path(raw, allow_root=True):
 
 
 def safe_leaf(name):
-    return bool(name and name not in (".", "..") and "/" not in name and "\\" not in name
+    return bool(isinstance(name, str) and name and name not in (".", "..") and "/" not in name and "\\" not in name
                 and "\x00" not in name and not any(ord(ch) < 32 for ch in name))
 
 
@@ -151,6 +151,28 @@ def metadata(path):
 
 
 SERVER_STARTED = time.monotonic()
+
+
+def _guarded(method):
+    """Turn an unexpected handler exception into a generic 500 response.
+
+    Without this, BaseHTTPRequestHandler drops the connection with no response
+    (the browser sees a network error) and prints a full traceback. The client
+    never receives exception text, paths or stack frames.
+    """
+    def run(self):
+        try:
+            method(self)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            self.close_connection = True
+        except Exception as exc:
+            self.close_connection = True
+            print(f"[ERROR] {self.command} handler failed: {type(exc).__name__}", flush=True)
+            if not self._audit_status:
+                self.json_reply(500, {"error": "Internal server error"})
+    run.__name__ = method.__name__
+    run.__doc__ = method.__doc__
+    return run
 
 
 class FileHandler(BaseHTTPRequestHandler):
@@ -256,6 +278,7 @@ class FileHandler(BaseHTTPRequestHandler):
             ("Referrer-Policy", "strict-origin-when-cross-origin"),
         ))
 
+    @_guarded
     def do_GET(self):
         if self._proxy_hosted_route(): return
         route = urlsplit(self.path)
@@ -264,7 +287,7 @@ class FileHandler(BaseHTTPRequestHandler):
             dev_terminal.websocket(self)
             return
         import frontend_serving
-        react_pages = frontend_serving.enabled_pages()
+        react_pages = frontend_serving.enabled_pages(preference=frontend_serving.preference_from_cookie(self.headers.get("Cookie")))
         react_landing = "landing" in react_pages
         react_admin = "admin" in react_pages
         # React build assets exist only while a page selector is enabled. Public
@@ -288,43 +311,50 @@ class FileHandler(BaseHTTPRequestHandler):
         if route.path == "/" and query_value(route.query, "view") == "agentic":
             if not self.authenticate():
                 return
-            if react_admin:
-                page = frontend_serving.page_path("admin")
-                if page is None:
-                    self.reply(500, b"React frontend build is missing")
-                else:
-                    self.serve_html_page(page, admin=True)
+            page = frontend_serving.page_path("admin") if react_admin else None
+            if page is not None:
+                self.serve_html_page(page, admin=True)
             else:
                 self.serve_html_page(UI_FILE, inject_navigation=True, admin=True)
             return
         # Only this static document is public. Every API, file, and admin route
         # continues through the existing server-side Basic authentication check.
         if route.path == "/":
-            if react_landing:
-                page = frontend_serving.page_path("landing")
-                if page is None:
-                    self.reply(500, b"React frontend build is missing")
-                else:
-                    self.serve_html_page(page)
+            page = frontend_serving.page_path("landing") if react_landing else None
+            if page is not None:
+                self.serve_html_page(page)
             else:
                 self.serve_html_page(LANDING_UI_FILE)
             return
         if not self.authenticate():
             return
         q = route.query
+        if route.path == "/ui":
+            # Per-browser interface switch: React (default) or the legacy pages.
+            mode = query_value(q, "mode")
+            target = frontend_serving.safe_switch_target(query_value(q, "next"))
+            if mode in frontend_serving.UI_MODES:
+                cookie = f"{frontend_serving.UI_COOKIE}={mode}; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly"
+            elif mode == "default":
+                cookie = f"{frontend_serving.UI_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax; HttpOnly"
+            else:
+                self.json_reply(400, {"error": "mode must be react, legacy or default"})
+                return
+            self.reply(303, b"", "text/plain; charset=utf-8", (("Location", target), ("Set-Cookie", cookie), ("Cache-Control", "no-store")))
+            return
         if (route.path in ("/admin", "/admin/login", "/agentic", "/host", "/host/new", "/host/existing", "/dev")
                 or re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path)):
-            if route.path in ("/admin", "/admin/login", "/agentic") and react_admin:
-                page = frontend_serving.page_path("admin")
-                if page is None:
-                    self.reply(500, b"React frontend build is missing")
-                else:
-                    self.serve_html_page(page, admin=True)
+            is_host_route = route.path in ("/host", "/host/new", "/host/existing") or bool(re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path))
+            use_react = (route.path in ("/admin", "/admin/login", "/agentic") and react_admin)
+            use_react = use_react or (is_host_route and "host" in react_pages) or (route.path == "/dev" and "dev" in react_pages)
+            page = frontend_serving.page_path("admin") if use_react else None
+            if page is not None:
+                self.serve_html_page(page, admin=True)
                 return
-            page_file = HOSTING_UI_FILE if (route.path in ("/host", "/host/new", "/host/existing") or re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path)) else DEV_UI_FILE if route.path == "/dev" else UI_FILE
+            page_file = HOSTING_UI_FILE if is_host_route else DEV_UI_FILE if route.path == "/dev" else UI_FILE
             self.serve_html_page(page_file, inject_navigation=True, admin=True)
         elif route.path == "/api/capabilities":
-            self.json_reply(200, {"devTerminal": True, "management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True})
+            self.json_reply(200, {"devTerminal": True, "management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "clipboardHistory": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True})
         elif route.path == "/api/dev/status":
             import dev_terminal
             dev_terminal.api_status(self)
@@ -444,9 +474,8 @@ class FileHandler(BaseHTTPRequestHandler):
         elif route.path == "/ws/chat":
             from chat import handle_websocket
             handle_websocket(self)
-        elif route.path == "/api/clipboard":
-            with CLIPBOARD_LOCK:
-                self.json_reply(200, {"text": CLIPBOARD_TEXT, "updated": CLIPBOARD_UPDATED})
+        elif route.path == "/api/clipboard" or route.path == "/api/clipboard/history" or CLIPBOARD_ROUTE.fullmatch(route.path):
+            self.clipboard_get(route)
         elif route.path == "/api/list":
             self.list_directory(query_value(q, "path"))
         elif route.path == "/api/search":
@@ -540,7 +569,10 @@ class FileHandler(BaseHTTPRequestHandler):
                 if item.is_symlink():
                     continue
                 rel = item.relative_to(ROOT).as_posix()
-                row = {"name": item.name, "path": rel, **metadata(item)}
+                try:
+                    row = {"name": item.name, "path": rel, **metadata(item)}
+                except OSError:
+                    continue  # Removed or unreadable between listing and stat.
                 rows.append(row)
         except OSError:
             self.json_reply(500, {"error": "Could not read folder"})
@@ -655,7 +687,7 @@ class FileHandler(BaseHTTPRequestHandler):
         try:
             if not first:
                 suffix = int(last)
-                if suffix <= 0:
+                if suffix <= 0 or size <= 0:
                     return None
                 return max(0, size - suffix), size - 1
             start = int(first)
@@ -672,6 +704,7 @@ class FileHandler(BaseHTTPRequestHandler):
             self.reply(400, b"Folder not found")
             return
         archive = tempfile.SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b")
+        headers_sent = False
         try:
             prefix = folder.name or "shared"
             with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as zf:
@@ -694,17 +727,23 @@ class FileHandler(BaseHTTPRequestHandler):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
+            headers_sent = True
             if self.command != "HEAD":
                 while True:
                     chunk = archive.read(CHUNK_SIZE)
                     if not chunk:
                         break
                     self.wfile.write(chunk)
-        except (OSError, zipfile.BadZipFile, BrokenPipeError):
+        except (OSError, zipfile.BadZipFile, zipfile.LargeZipFile):
+            # Unreadable files or a full temp directory: say so instead of
+            # closing the connection with no response at all.
+            if not headers_sent:
+                self.reply(500, b"Could not create the ZIP archive")
             return
         finally:
             archive.close()
 
+    @_guarded
     def do_HEAD(self):
         if self._proxy_hosted_route(): return
         if not self.authenticate():
@@ -717,6 +756,7 @@ class FileHandler(BaseHTTPRequestHandler):
         else:
             self.reply(404, b"Not found")
 
+    @_guarded
     def do_PUT(self):
         if self._proxy_hosted_route(): return
         if not self.authenticate():
@@ -725,20 +765,7 @@ class FileHandler(BaseHTTPRequestHandler):
             return
         route = urlsplit(self.path)
         if route.path == "/api/clipboard":
-            data = self.read_json()
-            if data is None or not isinstance(data.get("text"), str):
-                self.json_reply(400, {"error": "Clipboard text must be valid JSON text"})
-                return
-            text = data["text"]
-            if len(text.encode("utf-8")) > MAX_CLIPBOARD_BYTES:
-                self.json_reply(413, {"error": "Clipboard text is limited to 32 KiB"})
-                return
-            global CLIPBOARD_TEXT, CLIPBOARD_UPDATED
-            with CLIPBOARD_LOCK:
-                CLIPBOARD_TEXT = text
-                CLIPBOARD_UPDATED = datetime.now().astimezone().isoformat(timespec="seconds")
-                updated = CLIPBOARD_UPDATED
-            self.json_reply(200, {"text": text, "updated": updated})
+            self.clipboard_put()
         elif route.path == "/api/agent/tags":
             data = self.read_json()
             if data is None or not isinstance(data.get("path"), str) or not isinstance(data.get("tags"), list):
@@ -758,6 +785,59 @@ class FileHandler(BaseHTTPRequestHandler):
         else:
             self.reply(404, b"Not found")
 
+    def clipboard_get(self, route):
+        import app_db
+        try:
+            if route.path == "/api/clipboard":
+                self.json_reply(200, app_db.clipboard_current())
+            elif route.path == "/api/clipboard/history":
+                self.json_reply(200, {"items": app_db.clipboard_history(), "maxBytes": app_db.MAX_CLIPBOARD_BYTES, "maxItems": app_db.MAX_CLIPBOARD_HISTORY})
+            else:
+                item = app_db.clipboard_item(CLIPBOARD_ROUTE.fullmatch(route.path).group(1))
+                if item is None:
+                    self.json_reply(404, {"error": "Clipboard entry not found"})
+                else:
+                    self.json_reply(200, item)
+        except (sqlite3.Error, RuntimeError, OSError):
+            self.json_reply(503, {"error": "Clipboard storage is unavailable"})
+
+    def clipboard_put(self):
+        import app_db
+        limit = app_db.MAX_CLIPBOARD_BYTES
+        try:
+            length = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            length = -1
+        # JSON escaping can grow text (quotes, backslashes, control characters); allow headroom before the exact byte check.
+        if length > limit * 2 + 1024:
+            self.json_reply(413, {"error": "Clipboard text is limited to 10 MiB"})
+            return
+        data = self.read_json(max_bytes=limit * 2 + 1024)
+        if data is None or not isinstance(data.get("text"), str):
+            self.json_reply(400, {"error": "Clipboard text must be valid JSON text"})
+            return
+        try:
+            self.json_reply(200, app_db.clipboard_save(data["text"]))
+        except UnicodeError:
+            self.json_reply(400, {"error": "Clipboard text must be valid Unicode text"})
+        except ValueError as exc:
+            self.json_reply(413, {"error": str(exc)})
+        except (sqlite3.Error, RuntimeError, OSError):
+            self.json_reply(503, {"error": "Clipboard storage is unavailable"})
+
+    def clipboard_delete(self, route):
+        import app_db
+        try:
+            if route.path == "/api/clipboard/history":
+                self.json_reply(200, {"deleted": app_db.clipboard_clear()})
+                return
+            if not app_db.clipboard_delete(CLIPBOARD_ROUTE.fullmatch(route.path).group(1)):
+                self.json_reply(404, {"error": "Clipboard entry not found"})
+                return
+            self.json_reply(200, {"deleted": 1})
+        except (sqlite3.Error, RuntimeError, OSError):
+            self.json_reply(503, {"error": "Clipboard storage is unavailable"})
+
     def read_json(self, max_bytes=65536):
         try:
             length = int(self.headers.get("Content-Length", ""))
@@ -771,6 +851,7 @@ class FileHandler(BaseHTTPRequestHandler):
         except (UnicodeError, json.JSONDecodeError):
             return None
 
+    @_guarded
     def do_DELETE(self):
         if self._proxy_hosted_route(): return
         if not self.authenticate():
@@ -778,6 +859,9 @@ class FileHandler(BaseHTTPRequestHandler):
         if not self.allow_same_origin_mutation():
             return
         route = urlsplit(self.path)
+        if route.path == "/api/clipboard/history" or CLIPBOARD_ROUTE.fullmatch(route.path):
+            self.clipboard_delete(route)
+            return
         match = re.fullmatch(r"/api/dev/sessions/([A-Za-z0-9_-]{32,64})", route.path)
         if match:
             import dev_terminal
@@ -785,6 +869,7 @@ class FileHandler(BaseHTTPRequestHandler):
             return
         self.reply(405, b"Method not allowed")
 
+    @_guarded
     def do_POST(self):
         if self._proxy_hosted_route(): return
         if not self.authenticate():
@@ -839,7 +924,9 @@ class FileHandler(BaseHTTPRequestHandler):
                 elif action == "delete":
                     if data.get("confirm") != app_id:
                         self.json_reply(400,{"error":"Confirm deletion by sending the application ID."}); return
-                    result={"deleted":hosting.delete_application(app_id)}
+                    if not hosting.delete_application(app_id):
+                        self.json_reply(404,{"error":"Deployment not found"}); return
+                    result={"deleted":True}
                 else:
                     self.json_reply(400,{"error":"Unsupported application action."}); return
                 self.json_reply(202 if result and action in ("start","restart","redeploy") else (200 if result else 404),result or {"error":"Application not found"})
@@ -1045,9 +1132,7 @@ class FileHandler(BaseHTTPRequestHandler):
                 elif action == "configure": result = direct_host.configure(data.get("hostname", ""))
                 elif action == "start": result = direct_host._start_caddy(data.get("confirmHostname", ""))
                 elif action == "stop": result = {"running": False, "stopped": direct_host._stop_pid(direct_host.CADDY_PID, str(direct_host.CADDYFILE.resolve()))}
-                elif action == "restart":
-                    direct_host._stop_pid(direct_host.CADDY_PID, str(direct_host.CADDYFILE.resolve()))
-                    result = direct_host._start_caddy(data.get("confirmHostname", ""))
+                elif action == "restart": result = direct_host.restart_caddy(data.get("confirmHostname", ""))
                 elif action == "dns-update": result = direct_host.godaddy_update()
                 elif action == "dns-start": result = direct_host.start_dns_watch()
                 elif action == "dns-stop": result = direct_host.stop_dns_watch()
@@ -1212,7 +1297,13 @@ class FileHandler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         # Log route only: query strings may contain filenames or search terms.
-        route = urlsplit(getattr(self, "path", "")).path[:160]
+        try:
+            route = urlsplit(getattr(self, "path", "")).path[:160]
+        except ValueError:
+            route = "[invalid]"
+        # The raw request line is client-controlled: keep terminal escapes and
+        # other control characters out of stdout and the activity log.
+        route = "".join(ch if 32 <= ord(ch) != 127 else "?" for ch in route)
         route = re.sub(r"^/api/dev/sessions/[A-Za-z0-9_-]{32,64}$", "/api/dev/sessions/[session]", route)
         if route != "/api/logs":
             try: body_bytes = int(self.headers.get("Content-Length", "0"))
@@ -1221,6 +1312,21 @@ class FileHandler(BaseHTTPRequestHandler):
                                route=route, http_status=self._audit_status, bytes=body_bytes,
                                duration_ms=int((time.monotonic() - self._request_started) * 1000))
         print(f"[{self.log_date_time_string()}] {self.client_address[0]} {getattr(self, 'command', '')} {route} {self._audit_status}")
+
+
+def prepare_storage_root(root=None):
+    """Create the shared/ folder, refusing a symlink; exit cleanly when impossible."""
+    root = ROOT if root is None else root
+    if root.is_symlink():
+        raise SystemExit("Refusing to serve a symbolic-link storage directory")
+    try:
+        root.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise SystemExit(f"Could not create the shared storage folder {root}: {exc.strerror or type(exc).__name__}")
+    if not root.is_dir():
+        raise SystemExit(f"Shared storage path {root} is not a folder")
+    if not os.access(root, os.W_OK):
+        print(f"[WARN] Shared storage folder {root} is read-only: uploads and file changes will fail.", flush=True)
 
 
 def main():
@@ -1237,17 +1343,28 @@ def main():
         ipaddress.ip_address(args.host)
     except ValueError:
         parser.error("host must be an IPv4 or IPv6 address")
-    password = server_password_from_environment() or getpass.getpass("Choose a password for this session: ")
+    try:
+        password = server_password_from_environment() or getpass.getpass("Choose a password for this session: ")
+    except RuntimeError as exc:
+        raise SystemExit(str(exc))
+    except (EOFError, KeyboardInterrupt):
+        raise SystemExit("No password entered. Set TERMUX_SERVER_PASSWORD_FILE to a private (mode 600) file "
+                         "or run the server from an interactive terminal.")
     if not password:
         parser.error("Password cannot be empty")
-    ROOT.mkdir(parents=True, exist_ok=True)
+    # Child processes (hosted apps, the dev terminal, local AI, git) inherit
+    # os.environ. The admin password must not be visible to them.
+    os.environ.pop("TERMUX_SERVER_PASSWORD", None)
+    prepare_storage_root()
     try:
         import app_db
         app_db.init()
     except Exception as exc:
         print(f"[WARN] Local metadata database unavailable: {type(exc).__name__}", flush=True)
-    if ROOT.is_symlink():
-        raise SystemExit("Refusing to serve a symbolic-link storage directory")
+    import frontend_serving
+    notice = frontend_serving.missing_build_notice()
+    if notice:
+        print(f"[WARN] {notice}", flush=True)
     try:
         server = ThreadingHTTPServer((args.host, args.port), FileHandler)
     except OSError as exc:
@@ -1265,7 +1382,7 @@ def main():
         if recovered:print(f"Recovered {len(recovered)} previously active hosted application(s).",flush=True)
     except Exception as exc:
         print(f"[WARN] Hosted application recovery unavailable: {type(exc).__name__}",flush=True)
-    print(f"Serving {ROOT} on 0.0.0.0:{args.port}")
+    print(f"Serving {ROOT} on {args.host}:{args.port}")
     print("Open http://127.0.0.1:%d/ on this device." % args.port)
     if args.host in ("0.0.0.0", "::"):
         print("For other LAN devices, use this device's Wi-Fi IP and the same port.")

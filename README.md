@@ -42,13 +42,15 @@ The public landing page is available at `http://127.0.0.1:8000/`. Keep the termi
    cd linux_android_device_local_server
    ```
 
-4. Start MyForever:
+4. Optional, for the new interface: install Node.js (`pkg install nodejs-lts`). `run_myforever.sh` then builds the React client automatically. Without Node.js the classic interface is served; you can also download the prebuilt bundle from the [Releases](https://github.com/rajputshashank003/linux_android_device_local_server/releases) page instead of cloning.
+
+5. Start MyForever:
 
    ```sh
    bash run_myforever.sh
    ```
 
-5. Open `http://127.0.0.1:8000/admin` to sign in to the private application, or `/` for the public landing page.
+6. Open `http://127.0.0.1:8000/admin` to sign in to the private application, or `/` for the public landing page.
 
 To use Android shared storage, copy files into the repository's `shared/` directory using a file manager, or grant Termux storage access with `termux-setup-storage` and copy files from the resulting `~/storage/shared/` path. MyForever only serves files inside its own `shared/` folder.
 
@@ -111,7 +113,7 @@ A passing process/filesystem/loopback probe does not mean Docker/OCI image execu
 
 ## Install on Linux or macOS
 
-Install Python 3 and Git with your operating system's package manager, clone the repository, then run:
+Install Python 3 and Git with your operating system's package manager (and Node.js 20+ for the new interface; it is built automatically on start), clone the repository, then run:
 
 ```sh
 git clone https://github.com/rajputshashank003/linux_android_device_local_server.git
@@ -187,16 +189,26 @@ This checks the local origin, the observed outbound IPv4/IPv6, DNS authority and
 Prepare a dedicated hostname configuration (this only writes private local files):
 
 ```sh
-python direct_host.py configure direct.costop.in
+python direct_host.py configure direct.example.com
 ```
 
-Review the displayed authoritative DNS provider. Add a DNS-only `A` record for that dedicated hostname at the provider that is actually authoritative, pointing to the current public IPv4. Do not replace existing website, mail, or Cloudflare records. If the address changes, update that record manually unless the supported GoDaddy updater is explicitly configured. The optional GoDaddy updater only works when GoDaddy is authoritative and updates a reviewed, existing single A record; it is unavailable while another DNS provider is authoritative. If GoDaddy becomes authoritative after reviewing and copying every required record, configure it with `python ~/direct_host.py configure-godaddy costop.in direct --confirm-host direct.costop.in`; the terminal prompts for the API key and secret using hidden input. Do not put credentials in a command, browser, or repository.
+Review the displayed authoritative DNS provider. Add a DNS-only `A` record for that dedicated hostname at the provider that is actually authoritative, pointing to the current public IPv4. Do not replace existing website, mail, or Cloudflare records. If the address changes, update that record manually unless the supported GoDaddy updater is explicitly configured. The optional GoDaddy updater only works when GoDaddy is authoritative and updates a reviewed, existing single A record; it is unavailable while another DNS provider is authoritative. If GoDaddy becomes authoritative after reviewing and copying every required record, configure it with `python ~/direct_host.py configure-godaddy example.com direct --confirm-host direct.example.com`; the terminal prompts for the API key and secret using hidden input. Do not put credentials in a command, browser, or repository.
 
 On a router with a public WAN address, forward external TCP 80 to the Android device's current LAN address on port 8080, and TCP 443 to that device on port 443. Keep a stable LAN address/DHCP reservation. If the ISP blocks inbound traffic or uses CGNAT, request a public address from the ISP; DNS and certificates cannot bypass that restriction. The Android device must permit Termux background activity.
 
 After DNS and router setup, install Caddy from the Termux package repository (`pkg install caddy`), review the generated configuration, then start only after the app confirms the prerequisites and you type the configured hostname. Caddy obtains and renews a trusted HTTPS certificate when public DNS and validation ports work. Setup/start commands are also available from the authenticated Direct Hosting tab. Stop only this optional proxy with `python direct_host.py stop`; inspect state/logs with `python direct_host.py status` and `python direct_host.py logs`.
 
 Direct hosting is not enabled by default. Public access exposes the authenticated file manager to the internet; use a strong unique password. Android may suspend background processes or lose network connectivity, so continuous uptime is not guaranteed. No direct internet route or certificate is claimed until tested externally.
+
+## Switch between the new and classic interface
+
+The React interface is the default. The classic (legacy) pages are still shipped and you can switch at any time:
+
+- In the browser: open the menu (top right) and choose **Classic interface**, or visit `/ui?mode=legacy`. From the classic pages use **Switch to new interface**, or visit `/ui?mode=react`. `/ui?mode=default` clears your choice. The choice is stored per browser in a cookie.
+- For the whole server: start it with `MYFOREVER_FRONTEND=legacy`.
+- Per page: `MYFOREVER_REACT_PAGES=landing,admin` serves only those pages with React.
+
+If `client/dist` is missing (no Node.js and no release bundle), the server serves the classic pages automatically. Build it any time with `bash scripts/build_client.sh`; set `MYFOREVER_SKIP_CLIENT_BUILD=1` to skip the automatic build on start.
 
 ## Useful project commands
 
@@ -291,6 +303,6 @@ Database initialization is included in server startup and is safe to repeat. Exi
 
 ## Optional: Hosting trusted OCI images on this device
 
-The authenticated **Host** page at `/host` is served as a separate document from the home application and uses Termux PRoot-Distro to pull and run ARM64-compatible OCI images locally. It supports multiple concurrent deployments, each with its own stable deployment ID, reserved loopback host port, runtime process, logs, and `/hosted/<id>/` route. Ports are selected from 20000–29999 after checking persisted assignments, reserved MyFile services, and current listeners. Available RAM and storage warnings are advisory; device resources still limit practical capacity. The deployment uses the local SQLite database and keeps app logs/configuration in private Termux storage. The `nginx:alpine` deployment, local proxy, stop/restart, and delete path were exercised on a Samsung SM-X115 (Android 16, ARM64).
+The authenticated **Host** page at `/host` is served as a separate document from the home application and uses Termux PRoot-Distro to pull and run ARM64-compatible OCI images locally. It supports multiple concurrent deployments, each with its own stable deployment ID, reserved loopback host port, runtime process, logs, and `/hosted/<id>/` route. Ports are selected from 20000–29999 after checking persisted assignments, reserved MyFile services, and current listeners. Available RAM and storage warnings are advisory; device resources still limit practical capacity. The deployment uses the local SQLite database and keeps app logs/configuration in private Termux storage. The `nginx:alpine` deployment, local proxy, stop/restart, and delete path were exercised on a test tablet (Android 16, ARM64).
 
 This is not Docker-equivalent isolation: PRoot shares the host kernel/network namespace and has no CPU/RAM cgroups. OCI image ports may be directly reachable to LAN clients; source-based Node.js apps bind their assigned host ports to loopback. Only deploy trusted images; do not use it for untrusted or multi-tenant workloads. Publishing an app bypasses the MyFile password for that specific path. Existing Cloudflare Tunnel/DNS were not changed and external reachability was not verified. See [the hosting platform guide](docs/hosting-platform.md) and [execution-engine details](execution_engine/README.md).

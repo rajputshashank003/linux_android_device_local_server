@@ -2,7 +2,7 @@
 
 ## Project shape
 
-MyForever is a Python HTTP file server with a single-page frontend in `ui.html`. It is designed to run on Android through Termux, as well as ordinary Python environments. Core server code uses the Python standard library; optional document and local inference features are isolated in modules such as `agent.py`, `local_ai.py`, `rag.py`, and `health.py`.
+MyForever is a Python HTTP file server. Its default UI is the React + TypeScript client in `client/` (built locally into `client/dist`, which is not committed); the classic pages (`ui.html`, `landing.html`, `hosting.html`, `dev.html`) remain selectable with `MYFOREVER_FRONTEND=legacy` or `/ui?mode=legacy`. It is designed to run on Android through Termux, as well as ordinary Python environments. Core server code uses the Python standard library; optional document and local inference features are isolated in modules such as `agent.py`, `local_ai.py`, `rag.py`, and `health.py`.
 
 ## Preserve existing behavior
 
@@ -15,7 +15,8 @@ MyForever is a Python HTTP file server with a single-page frontend in `ui.html`.
 
 ## Frontend
 
-- `ui.html` contains the frontend markup, styles, and scripts. Preserve mobile layouts and existing themes.
+- React (`client/`) is the default frontend. The legacy pages stay as a switchable classic interface (`MYFOREVER_FRONTEND=legacy` or `/ui?mode=legacy`); never delete them. Read `skills/modules/FRONTEND_REACT.md` and `skills/CONFIGURATION.md` before client work.
+- `ui.html` contains legacy frontend markup, styles, and scripts. Preserve mobile layouts and existing themes when porting behavior.
 - Use existing CSS tokens and route/tab behavior. Avoid adding dependencies for small UI changes.
 - Keep status and loading indicators tied to real backend state; do not fabricate progress or model activity.
 - Ensure controls remain keyboard accessible and respect reduced-motion preferences.
@@ -31,12 +32,13 @@ MyForever is a Python HTTP file server with a single-page frontend in `ui.html`.
 
 - Run `python -m unittest discover -s tests -q` for the full suite when Python behavior or routes change.
 - Run `python -m py_compile` on modified Python files.
-- For inline JavaScript edits, extract scripts from `ui.html` and run `node --check` when Node is available.
+- For inline JavaScript edits, extract scripts from `ui.html` and run `node --check` when Node is available. For React changes, run client formatting/type/lint/unit/build checks and verify parity before changing the serving default.
 - Report browser/device checks only when actually performed. Do not claim public access or model inference was tested unless it was tested against the real service.
 
 ## Commits and formatting
 
-- Commit only as `rajputshashank003` (`git config user.name rajputshashank003`, email `120770676+rajputshashank003@users.noreply.github.com`). Never commit under an agent name or another account, and never add AI attribution (`Co-Authored-By: <agent>`, "Generated with …") to commit messages. The `commit-msg` hook rejects both.
+- Commit under the human contributor's own Git identity, never an agent or bot name, and never add AI attribution (`Co-Authored-By: <AI tool>`, "Generated with …") to commit messages. The `commit-msg` hook rejects AI attribution; in a checkout where `git config myforever.requiredAuthor` is set (the maintainer's), it also enforces that author.
+- Do not commit `client/dist`; it is build output (`bash scripts/build_client.sh`).
 - Client code is formatted by Prettier through the pre-commit hook (run `npm ci` in `client/` once to install it). Never use `--no-verify`.
 - Details: [skills/COMMITS_AND_FORMATTING.md](skills/COMMITS_AND_FORMATTING.md).
 

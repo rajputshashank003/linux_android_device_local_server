@@ -231,6 +231,14 @@ def _resource_snapshot():
             "storageFreeBytes":free,"activeDeployments":active,"warnings":warnings}
 
 
+# Server credentials that third-party code (git, npm, PRoot guests) must never inherit.
+_SECRET_ENV_KEYS = frozenset({"TERMUX_SERVER_PASSWORD", "TERMUX_SERVER_PASSWORD_FILE", "OPENROUTER_API_KEY"})
+
+
+def _child_environment(base=None):
+    return {k: v for k, v in (os.environ if base is None else base).items() if k not in _SECRET_ENV_KEYS}
+
+
 def _log_path(app_id): return _LOGS / (app_id + ".log")
 def _secret_path(app_id): return _SECRETS / (app_id + ".sh")
 
@@ -254,9 +262,9 @@ def _write_secrets(app_id, values):
 
 def _redact_line(app_id,line):
     safe=str(line).replace("\x00", "")
-    try: values=_private_config(app_id).get("environment",{})
-    except Exception: values={}
-    private=_private_config(app_id)
+    try: private=_private_config(app_id)
+    except Exception: private={}
+    values=private.get("environment",{}) if isinstance(private,dict) else {}
     candidates=list(values.values()) if isinstance(values,dict) else []
     command=private.get("command",[]) if isinstance(private,dict) else []
     for index,arg in enumerate(command if isinstance(command,list) else []):
@@ -591,7 +599,7 @@ def _spawn(app):
     os.close(read_fd)
     try:
         proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=write_fd, stderr=subprocess.STDOUT,
-                                close_fds=True,start_new_session=True)
+                                close_fds=True,start_new_session=True,env=_child_environment())
     finally: os.close(write_fd)
     proc._myfile_logger=logger
     with _LOCK: _PROCESSES[app["id"]] = proc
@@ -671,7 +679,7 @@ def _run_job(app_id, spec):
                     _append_log(app_id, f"Docker Hub manifest resolved before pull: {manifest_info['repository']}{manifest_info['selector']}; native architecture {manifest_info['architecture']}; published platforms: {platforms}.")
                 else:
                     _append_log(app_id, "Image registry is not Docker Hub; architecture preflight is delegated to PRoot-Distro.")
-            proc = subprocess.Popen(backend.install_argv(alias, spec["image"]),
+            proc = subprocess.Popen(backend.install_argv(alias, spec["image"]), env=_child_environment(),
                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1, close_fds=True, start_new_session=True)
             def capture_pull():
                 try:
@@ -720,7 +728,7 @@ def _run_job(app_id, spec):
                 if proc and proc.poll() is None:
                     proc.send_signal(signal.SIGQUIT)
                     try: proc.wait(timeout=8)
-                    except subprocess.TimeoutExpired: proc.kill(); proc.wait(timeout=3)
+                    except subprocess.TimeoutExpired: _kill_group(proc); proc.wait(timeout=3)
                     with _LOCK: _PROCESSES.pop(app_id,None)
                 else: os.kill(current["process_pid"], signal.SIGQUIT)
             except OSError: pass
@@ -739,7 +747,7 @@ def _run_node_source_job(app_id, spec):
         if free<MIN_SOURCE_FREE_BYTES:raise RuntimeError(f"Only {free} bytes are free for source deployment; at least {MIN_SOURCE_FREE_BYTES} bytes are required.")
         if staging.exists():shutil.rmtree(staging)
         if source_root.exists():shutil.rmtree(source_root)
-        env=os.environ.copy();env["GIT_TERMINAL_PROMPT"]="0"
+        env=_child_environment();env["GIT_TERMINAL_PROMPT"]="0"
         git=shutil.which("git")
         if not git:raise RuntimeError("Git is required for GitHub source deployment.")
         url=f"https://github.com/{spec['owner']}/{spec['repo']}.git"
@@ -996,6 +1004,14 @@ def _start_existing(app_id):
             if app_id in _JOBS:_JOBS[app_id].update(status="failed",progress="failed",error=str(exc)[:500])
 
 
+def _kill_group(proc):
+    """SIGKILL the managed process group (started with start_new_session) so guest children cannot keep the port."""
+    try: os.killpg(proc.pid,signal.SIGKILL)
+    except OSError:
+        try: proc.kill()
+        except OSError: pass
+
+
 @_serialized_per_app
 def stop_application(app_id):
     app=app_db.get_hosted_app(app_id,OWNER)
@@ -1011,19 +1027,23 @@ def stop_application(app_id):
         else:proc.send_signal(signal.SIGQUIT)
         try: code=proc.wait(timeout=8)
         except subprocess.TimeoutExpired:
-            if is_node_source(app):
-                try:os.killpg(proc.pid,signal.SIGKILL)
-                except OSError:proc.kill()
-            else:proc.kill()
+            _kill_group(proc)
             code=proc.wait(timeout=3)
         try: proc._myfile_logger.wait(timeout=3)
         except (AttributeError,subprocess.TimeoutExpired): pass
         with _LOCK: _PROCESSES.pop(app_id,None)
     elif _owned_process_alive(app):
-        os.kill(app["process_pid"],signal.SIGTERM if is_node_source(app) else signal.SIGQUIT)
-        deadline=time.monotonic()+8
-        while time.monotonic()<deadline and _ticks(app["process_pid"])==app["process_start_ticks"]: time.sleep(.1)
-        if _ticks(app["process_pid"])==app["process_start_ticks"]: os.kill(app["process_pid"],signal.SIGKILL)
+        pid=app["process_pid"]
+        try:
+            os.kill(pid,signal.SIGTERM if is_node_source(app) else signal.SIGQUIT)
+            deadline=time.monotonic()+8
+            while time.monotonic()<deadline and _ticks(pid)==app["process_start_ticks"]: time.sleep(.1)
+            if _ticks(pid)==app["process_start_ticks"]:
+                # Recovered processes were started with start_new_session, so pid is also the group id.
+                try: os.killpg(pid,signal.SIGKILL)
+                except OSError: os.kill(pid,signal.SIGKILL)
+        except ProcessLookupError:
+            pass
     app_db.update_hosted_app(app_id,OWNER,status="stopped",process_pid=None,process_start_ticks=None,error="")
     _append_log(app_id,"Application stopped by administrator.")
     return public_app(app_db.get_hosted_app(app_id,OWNER))
@@ -1090,7 +1110,7 @@ def redeploy_application(app_id):
         app_db.update_hosted_app(app_id,OWNER,status="queued",error="",process_pid=None,process_start_ticks=None)
         with _LOCK: _JOBS[app_id]={"id":app_id,"status":"queued","progress":"queued","createdAt":time.time(),"lastOutput":""}
         worker=_run_node_source_job if source_app else _run_job
-        thread=threading.Thread(target=worker,args=(app_id,spec),name=f"myfile-redeploy-{app_id[:8]}")
+        thread=threading.Thread(target=worker,args=(app_id,spec),name=f"myfile-redeploy-{app_id[:8]}",daemon=True)
         thread.start()
         return public_app(app_db.get_hosted_app(app_id,OWNER))
 
@@ -1230,26 +1250,33 @@ def proxy_request(handler):
     if length<0 or length>10*1024*1024:handler.reply(413,b"Request body too large");return
     body=handler.rfile.read(length) if length else None
     headers={}
-    for key in ("Accept","Accept-Encoding","Content-Type","Content-Length","User-Agent","Range","If-None-Match","If-Modified-Since","Origin","Cookie"):
+    for key in ("Accept","Accept-Encoding","Content-Type","User-Agent","Range","If-None-Match","If-Modified-Since","Origin","Cookie"):
         value=handler.headers.get(key)
         if value is not None:headers[key]=value
+    # Forward the length we actually parsed and read, never the client's raw spelling of it.
+    if body is not None or handler.command in ("POST","PUT","PATCH"):headers["Content-Length"]=str(len(body or b""))
     headers["Host"]=handler.headers.get("Host",f"127.0.0.1:{app['host_port']}")
     headers["X-Forwarded-Host"]=headers["Host"]
     headers["X-Forwarded-Proto"]="https" if handler.client_address and handler.server.server_port == 443 else "http"
     headers["X-Forwarded-For"]=handler.client_address[0] if handler.client_address else "127.0.0.1"
     headers["X-Forwarded-Prefix"]=prefix
     conn=http.client.HTTPConnection("127.0.0.1",app["host_port"],timeout=15)
+    started=False
     try:
         conn.request(handler.command,target,body=body,headers=headers)
         upstream=conn.getresponse()
+        started=True
         handler.send_response(upstream.status,upstream.reason)
         hop={"connection","keep-alive","proxy-authenticate","proxy-authorization","te","trailers","transfer-encoding","upgrade"}
+        hop|={item.strip().lower() for item in (upstream.getheader("Connection") or "").split(",") if item.strip()}
         for key,value in upstream.getheaders():
             if key.lower() not in hop and key.lower() not in {"content-length","server","date"}:
                 handler.send_header(key,value)
         if upstream.length is None:
-            handler.protocol_version="HTTP/1.1"
-            handler.send_header("Transfer-Encoding","chunked")
+            # Unknown length: delimit the body by closing the connection. The status line was already
+            # written with the handler's protocol version, so chunked encoding would not be valid here.
+            handler.close_connection=True
+            handler.send_header("Connection","close")
         else:
             handler.send_header("Content-Length",str(upstream.length))
         handler.send_header("X-Content-Type-Options","nosniff")
@@ -1258,11 +1285,10 @@ def proxy_request(handler):
             while True:
                 chunk=upstream.read(65536)
                 if not chunk:break
-                if upstream.length is None:handler.wfile.write(f"{len(chunk):X}\r\n".encode()+chunk+b"\r\n")
-                else:handler.wfile.write(chunk)
-            if upstream.length is None:handler.wfile.write(b"0\r\n\r\n")
-    except (OSError,TimeoutError,http.client.HTTPException,BrokenPipeError,ConnectionResetError):
-        if not handler.wfile.closed:
-            try:handler.close_connection=True
-            except Exception:pass
+                handler.wfile.write(chunk)
+    except (OSError,TimeoutError,http.client.HTTPException):
+        if not started:
+            handler.reply(502,b"Hosted application did not respond")
+        else:
+            handler.close_connection=True
     finally:conn.close()

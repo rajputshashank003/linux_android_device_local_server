@@ -2,6 +2,7 @@
 import re
 import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 
 import app_db
@@ -36,7 +37,7 @@ def _quoted_identifier(value):
 
 def overview():
     path = app_db.DB_PATH.expanduser()
-    with _connect() as db:
+    with closing(_connect()) as db:
         db.execute("SELECT 1").fetchone()
         result = []
         for name in _tables(db):
@@ -57,7 +58,7 @@ def table(name, *, page=1, limit=25, search="", sort="", direction="asc"):
         raise ValueError("Page and limit must be integers.")
     search = str(search or "")[:200]
     direction = "DESC" if str(direction).lower() == "desc" else "ASC"
-    with _connect() as db:
+    with closing(_connect()) as db:
         available = _tables(db)
         if name not in available:
             raise ValueError("Table not found.")

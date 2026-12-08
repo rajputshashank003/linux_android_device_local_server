@@ -448,6 +448,7 @@ class HostedProxyTests(unittest.TestCase):
                 self.assertEqual(json.loads(response.read()),create.return_value)
             create.assert_called_once_with(json.loads(body))
 
+    @patch.dict('os.environ', {'MYFOREVER_FRONTEND': 'legacy'})  # these assert the legacy pages
     def test_dedicated_hosting_pages_are_authenticated_and_refreshable(self):
         token='Basic '+base64.b64encode(b'admin:test-password').decode()
         routes=('/host','/host/new','/host/existing','/deployed/'+('a'*32))
@@ -473,6 +474,7 @@ class HostedProxyTests(unittest.TestCase):
         with self.assertRaises(HTTPError) as error:urlopen(Request(self.base+'/api/hosting/apps/not-a-deployment-id',headers={'Authorization':token}),timeout=3)
         self.assertEqual(error.exception.code,404)
 
+    @patch.dict('os.environ', {'MYFOREVER_FRONTEND': 'legacy'})  # these assert the legacy pages
     def test_host_tab_capability_and_status_are_served_by_existing_handler(self):
         token='Basic '+base64.b64encode(b'admin:test-password').decode()
         with urlopen(Request(self.base+'/api/capabilities',headers={'Authorization':token}),timeout=3) as response:

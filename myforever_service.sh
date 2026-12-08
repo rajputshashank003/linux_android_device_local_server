@@ -30,13 +30,26 @@ Usage: bash myforever_service.sh COMMAND
 HELP
 }
 
+# Command line of a live pid; /proc on Linux/Android, ps elsewhere (macOS has no /proc).
+pid_cmdline() {
+    if [ -d /proc/self ]; then
+        [ -r "/proc/$1/cmdline" ] || return 1
+        tr '\0' ' ' < "/proc/$1/cmdline" 2>/dev/null
+    else
+        ps -p "$1" -o command= 2>/dev/null
+    fi
+}
+
+pid_alive() {
+    pid_cmdline "$1" >/dev/null
+}
+
 verified_supervisor() {
     [ -r "$PIDFILE" ] || return 1
     local pid cmd
     IFS= read -r pid < "$PIDFILE" || return 1
     [[ "$pid" =~ ^[0-9]+$ ]] || return 1
-    [ -r "/proc/$pid/cmdline" ] || return 1
-    cmd="$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)"
+    cmd="$(pid_cmdline "$pid")" || return 1
     case "$cmd" in
         *"$ROOT/lan_host.py"*"--manage-server"*) printf '%s' "$pid"; return 0 ;;
         *) return 1 ;;
@@ -105,6 +118,19 @@ PY
                 printf 'Another MyForever start request is in progress; no duplicate was launched.\n'
                 exit 0
             fi
+        else
+            # No flock (macOS): an atomic mkdir lock still prevents two concurrent launches.
+            start_lock="$STATE/start.lock.d"
+            if ! mkdir "$start_lock" 2>/dev/null; then
+                holder="$(cat "$start_lock/pid" 2>/dev/null || true)"
+                if [[ "$holder" =~ ^[0-9]+$ ]] && kill -0 "$holder" 2>/dev/null; then
+                    printf 'Another MyForever start request is in progress; no duplicate was launched.\n'
+                    exit 0
+                fi
+                rm -rf "$start_lock"; mkdir "$start_lock" 2>/dev/null || { printf 'Could not take the start lock.\n' >&2; exit 1; }
+            fi
+            printf '%s\n' "$$" > "$start_lock/pid"
+            trap 'rm -rf "$start_lock"' EXIT
         fi
         for file in server.py lan_host.py lan_access.py mdns_advertise.py; do
             [ -f "$ROOT/$file" ] || { printf 'Required MyForever file is missing: %s\n' "$file" >&2; exit 1; }
@@ -116,7 +142,11 @@ PY
         fi
         [ -s "$PASSFILE" ] || { printf 'Unattended start requires a private password file. Run: bash myforever_service.sh configure-password\n' >&2; exit 1; }
         [ -f "$ROOT/lan_host.py" ] || { printf 'lan_host.py is missing.\n' >&2; exit 1; }
-        [ -x "$PYTHON" ] || { printf 'Python was not found.\n' >&2; exit 1; }
+        [ -n "$PYTHON" ] && [ -x "$PYTHON" ] || { printf 'Python was not found.\n' >&2; exit 1; }
+        if [ "${MYFOREVER_SKIP_CLIENT_BUILD:-}" != 1 ] && [ -f "$ROOT/scripts/build_client.sh" ]; then
+            # Builds client/dist only when missing or stale; never blocks startup (falls back to the classic UI).
+            bash "$ROOT/scripts/build_client.sh" --auto 9>&- || true
+        fi
         if command -v termux-wake-lock >/dev/null 2>&1; then
             termux-wake-lock >/dev/null 2>&1 || printf '[%s] wake-lock request failed or Termux:API companion unavailable\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" >> "$LOG"
         fi
@@ -148,10 +178,10 @@ PY
         fi
         kill -TERM "$pid" 2>/dev/null || { printf 'Could not signal verified supervisor pid %s.\n' "$pid" >&2; exit 1; }
         for _ in $(seq 1 15); do
-            [ -r "/proc/$pid/cmdline" ] || break
+            pid_alive "$pid" || break
             sleep 1
         done
-        if [ -r "/proc/$pid/cmdline" ]; then
+        if pid_alive "$pid"; then
             printf 'Supervisor is still stopping (pid %s); inspect logs before taking further action.\n' "$pid"
         else
             printf 'Supervisor stopped; only children it created are stopped.\n'
@@ -160,13 +190,13 @@ PY
         ;;
     restart)
         if pid="$(verified_supervisor)"; then
-            if [ -r "/proc/$pid/cmdline" ] && kill -0 "$pid" 2>/dev/null; then
+            if pid_alive "$pid" && kill -0 "$pid" 2>/dev/null; then
                 kill -USR1 "$pid" 2>/dev/null || { printf 'Server restart signal failed.\n' >&2; exit 1; }
                 printf 'Sent a request to restart the supervisor-managed server only; check logs for confirmation. The tunnel and proxy are not intentionally restarted.\n'
             fi
         else
             printf 'No verified supervisor is running. Starting the supervised deployment.\n'
-            exec "$0" start
+            exec bash "$ROOT/myforever_service.sh" start
         fi
         ;;
     status)

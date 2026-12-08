@@ -1,13 +1,16 @@
 """Authenticated, bounded PTY sessions for MyForever's private Dev page."""
-import base64, errno, fcntl, hashlib, hmac, json, os, pty, re, select
+import base64, fcntl, hashlib, hmac, json, os, pty, re, select
 import secrets, signal, socket, struct, termios, threading, time, urllib.parse
 from collections import deque
 import server_logs
 
 MAX_SESSIONS=3
-MAX_BUFFER=192*1024
-MAX_FRAME=16*1024
-MAX_INPUT=8*1024
+MAX_BUFFER=1024*1024
+MAX_FRAME=256*1024
+MAX_INPUT=64*1024
+# Input waiting for the shell to read it. A real terminal blocks the typist instead of dropping keystrokes;
+# here pastes queue per session (bounded only to protect memory) so nothing is lost when the shell is slow.
+MAX_PENDING_INPUT=64*1024*1024
 TICKET_TTL=45
 AUTH_LEASE=360
 CONTROLLER_LEASE=45
@@ -34,6 +37,15 @@ def termux_shell():
         if os.path.commonpath((shell,bindir))!=bindir or os.path.basename(shell) not in ("bash","zsh"):return None
         return shell if os.path.isfile(shell) and os.access(shell,os.X_OK) else None
     except (OSError,ValueError):return None
+
+# Server secrets that must not leak into the interactive shell or anything it starts.
+SECRET_ENV_KEYS=("TERMUX_SERVER_PASSWORD","TERMUX_SERVER_PASSWORD_FILE","OPENROUTER_API_KEY")
+FRAME_DEADLINE=8
+
+def shell_environment(cwd,base=None):
+    env={k:v for k,v in (os.environ if base is None else base).items() if k not in SECRET_ENV_KEYS}
+    env.update(TERM="xterm-256color",COLORTERM="truecolor",HOME=os.path.expanduser("~"),PWD=cwd,HISTFILE=os.devnull)
+    return env
 
 def available_memory_bytes():
     try:
@@ -96,11 +108,12 @@ class Session:
         self.activity=self.born;self.detached=self.born;self.lock=threading.RLock();self.buffer=bytearray()
         self.base=0;self.sequence=0;self.attached=False;self.controller=None;self.controller_activity=0.0;self.closed=False;self.cleaned=False
         self.exit_code=None;self.reaped=False;self.fd=-1;self.pid=-1
+        self.pending=deque();self.pending_bytes=0;self.input_ready=threading.Condition(threading.Lock());self.writer=None
+        env=shell_environment(cwd)
         pid,fd=pty.fork()
         if pid==0:
             try:
-                os.chdir(cwd);env=os.environ.copy()
-                env.update(TERM="xterm-256color",COLORTERM="truecolor",HOME=os.path.expanduser("~"),PWD=cwd,HISTFILE=os.devnull)
+                os.chdir(cwd)
                 os.execve(shell,[shell,"-il"],env)
             except BaseException:os._exit(127)
         self.pid=pid;self.fd=fd
@@ -116,15 +129,15 @@ class Session:
                     if got:
                         with self.lock:self.exit_code=os.waitstatus_to_exitcode(status);self.reaped=True;self.closed=True
                     continue
-                data=os.read(self.fd,16384)
+                try:data=os.read(self.fd,16384)
+                except (BlockingIOError,InterruptedError):continue
                 if not data:break
                 with self.lock:
                     self.buffer.extend(data);self.sequence+=len(data)
                     if len(self.buffer)>MAX_BUFFER:
                         trim=len(self.buffer)-MAX_BUFFER;del self.buffer[:trim];self.base+=trim
                     self.activity=time.monotonic()
-            except (OSError, ValueError) as exc:
-                if isinstance(exc, OSError) and exc.errno not in (errno.EIO,errno.EBADF):pass
+            except (OSError, ValueError):
                 break
         try:
             got,status=os.waitpid(self.pid,os.WNOHANG);code=os.waitstatus_to_exitcode(status) if got else None
@@ -134,20 +147,41 @@ class Session:
             if self.exit_code is None:self.exit_code=code
             self.closed=True
     def resize(self,rows,cols):
-        rows=max(5,min(100,int(rows)));cols=max(20,min(300,int(cols)))
+        rows=max(5,min(500,int(rows)));cols=max(20,min(1000,int(cols)))
         if self.fd<0 or self.closed:return False
         try:fcntl.ioctl(self.fd,termios.TIOCSWINSZ,struct.pack("HHHH",rows,cols,0,0));return True
         except OSError:return False
     def write(self,data):
+        """Queues input for the shell in order. Only refuses when the session is gone or the queue is full."""
         if self.fd<0 or self.closed:return False
-        view=memoryview(data)
-        while view:
-            try:
-                _,ready,_=select.select([],[self.fd],[],2)
-                if not ready:return False
-                n=os.write(self.fd,view[:4096]);view=view[n:]
-            except OSError:return False
+        if not data:return True
+        with self.input_ready:
+            if self.pending_bytes+len(data)>MAX_PENDING_INPUT:return False
+            self.pending.append(bytes(data));self.pending_bytes+=len(data)
+            if self.writer is None:
+                self.writer=threading.Thread(target=self._drain,name="myforever-pty-input",daemon=True);self.writer.start()
+            self.input_ready.notify()
         self.activity=time.monotonic();return True
+    def pending_input(self):
+        with self.input_ready:return self.pending_bytes
+    def _drain(self):
+        while True:
+            with self.input_ready:
+                while not self.pending and not self.closed:self.input_ready.wait(0.5)
+                if self.closed:self.pending.clear();self.pending_bytes=0;return
+                chunk=self.pending.popleft()
+            view=memoryview(chunk)
+            while view and not self.closed:
+                try:
+                    _,ready,_=select.select([],[self.fd],[],0.5)
+                    if not ready:continue
+                    n=os.write(self.fd,view[:4096]);view=view[n:]
+                except BlockingIOError:continue
+                except OSError:
+                    with self.input_ready:self.pending.clear();self.pending_bytes=0
+                    return
+            with self.input_ready:self.pending_bytes-=len(chunk)
+            self.activity=time.monotonic()
     def snapshot(self,cursor):
         with self.lock:
             cursor=max(self.base,min(int(cursor),self.sequence))
@@ -180,15 +214,36 @@ class Session:
     def detach(self,token):
         with self.lock:
             if self.controller==token:self.attached=False;self.controller=None;self.controller_activity=0.0;self.detached=time.monotonic()
+    def _join_io_threads(self):
+        """Wait for the reader/writer to leave the fd so a reused descriptor number never gets PTY input."""
+        try:
+            with self.input_ready:self.input_ready.notify_all()
+        except (AttributeError,RuntimeError):pass
+        for thread in (getattr(self,"reader",None),getattr(self,"writer",None)):
+            if isinstance(thread,threading.Thread) and thread is not threading.current_thread():
+                try:thread.join(2)
+                except RuntimeError:pass
+    def _close_fd(self):
+        self._join_io_threads()
+        if self.fd>=0:
+            try:os.close(self.fd)
+            except OSError:pass
+            self.fd=-1
+    def _reap(self,timeout=2.0):
+        deadline=time.monotonic()+timeout
+        while True:
+            try:
+                got,_=os.waitpid(self.pid,os.WNOHANG)
+                if got:self.reaped=True;return True
+            except (ChildProcessError,OSError):return False
+            if time.monotonic()>=deadline:return False
+            time.sleep(.02)
     def terminate(self):
         with self.lock:
             if self.cleaned:return
             self.cleaned=True;self.closed=True;self.attached=False;self.controller=None
         if self.reaped:
-            if self.fd>=0:
-                try:os.close(self.fd)
-                except OSError:pass
-                self.fd=-1
+            self._close_fd()
             return
         try:fg=os.tcgetpgrp(self.fd) if self.fd>=0 else -1
         except OSError:fg=-1
@@ -206,12 +261,8 @@ class Session:
         for group in groups:
             try:os.killpg(group,signal.SIGKILL)
             except OSError:pass
-        if self.fd>=0:
-            try:os.close(self.fd)
-            except OSError:pass
-            self.fd=-1
-        try:os.waitpid(self.pid,os.WNOHANG)
-        except (ChildProcessError,OSError):pass
+        self._close_fd()
+        if not self.reaped:self._reap()
 
 class TerminalManager:
     def __init__(self):
@@ -301,7 +352,7 @@ def _exact(sock,n,deadline):
         out.extend(part)
     return bytes(out)
 def _read(sock):
-    deadline=time.monotonic()+8;a,b=_exact(sock,2,deadline)
+    deadline=time.monotonic()+FRAME_DEADLINE;a,b=_exact(sock,2,deadline)
     if a&0x70 or not a&0x80 or not b&0x80:raise ValueError("Invalid frame")
     op,n=a&15,b&127
     if n==126:n=struct.unpack("!H",_exact(sock,2,deadline))[0]
@@ -373,9 +424,15 @@ def websocket(handler):
                 _send(handler.connection,1,json.dumps({"type":"state","session":session.state(),"sequence":cursor},separators=(",",":")).encode());last_state=now
             try:
                 readable,_,_=select.select([handler.connection],[],[],0.1)
-                if not readable:continue
-                opcode,payload=_read(handler.connection)
-            except (socket.timeout,TimeoutError):continue
+            except (OSError,ValueError):reason="transport_error";break
+            if not readable:continue
+            try:opcode,payload=_read(handler.connection)
+            except TimeoutError:
+                # select() saw data, so part of a frame was consumed; the stream cannot be resynchronised.
+                reason="frame_timeout";close_code=1002
+                try:_send(handler.connection,8,struct.pack("!H",close_code))
+                except OSError:pass
+                break
             if not session.touch_controller(control):reason="controller_lease_reclaimed";close_code=4001;break
             if opcode==8:
                 reason="client_close";close_code=1000
@@ -391,7 +448,7 @@ def websocket(handler):
             if kind=="input":
                 value=message.get("data")
                 if not isinstance(value,str) or len(value.encode("utf-8"))>MAX_INPUT:
-                    _send(handler.connection,1,b'{"type":"error","message":"Input is limited to 8 KiB per message."}')
+                    _send(handler.connection,1,b'{"type":"error","message":"Input is limited to 64 KiB per message; send larger pastes in chunks."}')
                     continue
                 if not session.write(value.encode("utf-8")):_send(handler.connection,1,b'{"type":"error","message":"Terminal input could not be delivered."}')
             elif kind=="resize":
@@ -409,6 +466,14 @@ def websocket(handler):
                 server_logs.record("terminal.auth_refresh",handler.client_address[0],outcome="success",auth_result="authorized",session_ref=session_ref,connection_state="CONNECTED")
                 _send(handler.connection,1,b'{"type":"authorized"}')
             else:raise ValueError("Unsupported terminal message")
+        else:
+            # The shell exited: send output it wrote just before exiting, the final state, then a normal close.
+            data,end,base=session.snapshot(cursor);live_start=max(cursor,base)
+            for offset in range(0,len(data),8192):
+                chunk=data[offset:offset+8192]
+                _send(handler.connection,2,struct.pack("!Q",live_start+offset+len(chunk))+chunk)
+            _send(handler.connection,1,json.dumps({"type":"state","session":session.state(),"sequence":end},separators=(",",":")).encode())
+            reason="session_exited";close_code=1000;_send(handler.connection,8,struct.pack("!H",close_code))
     except (OSError,EOFError,TimeoutError):reason="transport_error"
     except (ValueError,UnicodeError,json.JSONDecodeError):reason="invalid_protocol_message";close_code=1002
     finally:
