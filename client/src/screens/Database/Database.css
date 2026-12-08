@@ -1,0 +1,239 @@
+.db-panel {
+	display: grid;
+	gap: 16px;
+	min-width: 0;
+}
+.db-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 12px;
+}
+.db-head .eyebrow {
+	margin-bottom: 6px;
+}
+.db-head h2 {
+	font-size: 20px;
+}
+.db-sub {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 8px;
+	font-size: 12.5px;
+}
+.db-layout {
+	display: grid;
+	grid-template-columns: 220px minmax(0, 1fr);
+	gap: 16px;
+	align-items: start;
+}
+.db-skeleton-side {
+	height: 260px;
+}
+.db-skeleton-main {
+	height: 360px;
+}
+.db-tables {
+	position: sticky;
+	top: calc(var(--header-h) + 16px);
+	padding: 12px 8px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-lg);
+	background: var(--surface);
+}
+.db-tables .eyebrow {
+	margin: 0 8px 8px;
+}
+.db-tables ul {
+	display: grid;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.db-tables button {
+	display: flex;
+	width: 100%;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 7px 8px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--ink-soft);
+	font-size: 12.5px;
+	text-align: left;
+	cursor: pointer;
+}
+.db-tables button .mono {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.db-tables button:hover {
+	background: var(--surface-hover);
+}
+.db-tables button[aria-current='true'] {
+	background: var(--surface-muted);
+	color: var(--ink);
+	font-weight: 600;
+}
+.db-count {
+	color: var(--faint);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+.db-table-select {
+	display: none;
+}
+.db-main {
+	display: grid;
+	gap: 12px;
+	min-width: 0;
+}
+.db-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+.db-search {
+	position: relative;
+	flex: 1;
+	max-width: 420px;
+}
+.db-search svg {
+	position: absolute;
+	left: 11px;
+	top: 50%;
+	width: 15px;
+	height: 15px;
+	color: var(--faint);
+	transform: translateY(-50%);
+	pointer-events: none;
+}
+.db-search .input {
+	padding-left: 33px !important;
+}
+.db-total {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+	color: var(--muted);
+	font-size: 12.5px;
+	font-variant-numeric: tabular-nums;
+}
+.db-grid {
+	max-height: min(64dvh, 680px);
+}
+.db-grid td {
+	max-width: 320px;
+	overflow: hidden;
+	font-family: var(--font-mono);
+	font-size: 12px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.db-grid tbody tr {
+	cursor: pointer;
+}
+.db-grid tbody tr:focus-visible td {
+	background: var(--surface-hover);
+}
+.db-grid tbody tr:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+.db-null {
+	color: var(--faint) !important;
+	font-style: italic;
+}
+.db-sort {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+.db-sort svg {
+	width: 12px;
+	height: 12px;
+}
+.db-sort .db-sort-icon {
+	opacity: 0.45;
+}
+th[aria-sort='ascending'] .db-sort,
+th[aria-sort='descending'] .db-sort {
+	color: var(--ink);
+}
+th[aria-sort='ascending'] .db-sort-icon,
+th[aria-sort='descending'] .db-sort-icon {
+	opacity: 1;
+}
+.db-pager {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 10px;
+	font-size: 12.5px;
+}
+.db-record {
+	display: grid;
+	gap: 0;
+	margin: 0;
+}
+.db-record > div {
+	display: grid;
+	grid-template-columns: minmax(120px, 0.7fr) minmax(0, 2fr);
+	gap: 14px;
+	padding: 10px 0;
+	border-bottom: 1px solid var(--line);
+}
+.db-record dt {
+	display: grid;
+	gap: 2px;
+	font-size: 12.5px;
+}
+.db-record dt small {
+	color: var(--faint);
+	font-size: 11px;
+}
+.db-record dd {
+	margin: 0;
+	min-width: 0;
+}
+.db-record pre {
+	margin: 0;
+	color: var(--ink-soft);
+	font-size: 12px;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+.empty-state svg {
+	width: 22px;
+	height: 22px;
+	color: var(--faint);
+}
+@media (max-width: 760px) {
+	.db-layout {
+		grid-template-columns: 1fr;
+	}
+	.db-tables {
+		display: none;
+	}
+	.db-table-select {
+		display: grid;
+	}
+	.db-record > div {
+		grid-template-columns: 1fr;
+		gap: 4px;
+	}
+}

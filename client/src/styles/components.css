@@ -612,3 +612,8 @@ kbd {
 .dialog-error {
 	color: var(--danger) !important;
 }
+
+.pill-tabs > [aria-pressed='true'] {
+	background: var(--ink);
+	color: var(--bg);
+}
