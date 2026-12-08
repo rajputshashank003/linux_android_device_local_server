@@ -302,7 +302,7 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 ### `main_navigation.html`
 
 - Endpoint/path expressions: 0
-- DOM IDs: 8
+- DOM IDs: 9
 - Timer expressions: 0
 - Storage keys/constants: 0
 - Roles: 4
