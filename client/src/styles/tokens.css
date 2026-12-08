@@ -1,0 +1,89 @@
+/* MyFile design tokens. Light is the default; [data-theme='dark'] overrides. */
+:root {
+	color-scheme: light;
+	--font-sans: 'Inter', 'InterVariable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+	--font-mono: 'JetBrains Mono', 'SFMono-Regular', ui-monospace, Menlo, Consolas, 'Liberation Mono', monospace;
+
+	--bg: #fafafa;
+	--bg-subtle: #f4f4f5;
+	--surface: #ffffff;
+	--surface-raised: #ffffff;
+	--surface-muted: #f4f4f5;
+	--surface-hover: #f0f0f1;
+	--line: #e7e7ea;
+	--line-strong: #d6d6db;
+	--ink: #0b0b0f;
+	--ink-soft: #2e2e35;
+	--muted: #6b6b76;
+	--faint: #9b9ba6;
+
+	--accent: #15803d;
+	--accent-hover: #166534;
+	--accent-ink: #ffffff;
+	--accent-soft: #e8f6ed;
+	--accent-line: #b9e4c8;
+
+	--danger: #dc2626;
+	--danger-soft: #fdecec;
+	--warning: #b45309;
+	--warning-soft: #fdf3e2;
+	--info: #2563eb;
+	--info-soft: #e9f0fe;
+
+	--radius-xs: 6px;
+	--radius-sm: 8px;
+	--radius: 10px;
+	--radius-lg: 14px;
+	--radius-xl: 20px;
+	--radius-pill: 999px;
+
+	--shadow-xs: 0 1px 2px rgba(15, 15, 20, 0.04);
+	--shadow-sm: 0 1px 2px rgba(15, 15, 20, 0.05), 0 1px 1px rgba(15, 15, 20, 0.03);
+	--shadow: 0 1px 2px rgba(15, 15, 20, 0.04), 0 8px 24px -12px rgba(15, 15, 20, 0.12);
+	--shadow-lg: 0 2px 4px rgba(15, 15, 20, 0.04), 0 24px 48px -16px rgba(15, 15, 20, 0.18);
+	--ring: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
+
+	--ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+	--dur: 160ms;
+	--header-h: 60px;
+	--content-w: 1200px;
+
+	/* Legacy aliases still referenced by older rules. */
+	--surface-soft: var(--surface-muted);
+	--green: var(--accent);
+	--green-dark: var(--accent-hover);
+}
+
+:root[data-theme='dark'] {
+	color-scheme: dark;
+	--bg: #09090b;
+	--bg-subtle: #0e0e11;
+	--surface: #111114;
+	--surface-raised: #17171b;
+	--surface-muted: #1a1a1f;
+	--surface-hover: #202026;
+	--line: #25252c;
+	--line-strong: #33333b;
+	--ink: #f4f4f5;
+	--ink-soft: #d4d4d8;
+	--muted: #9b9ba6;
+	--faint: #6b6b76;
+
+	--accent: #4ade80;
+	--accent-hover: #86efac;
+	--accent-ink: #052e14;
+	--accent-soft: #10291a;
+	--accent-line: #1f5133;
+
+	--danger: #f87171;
+	--danger-soft: #2a1314;
+	--warning: #fbbf24;
+	--warning-soft: #2a2110;
+	--info: #60a5fa;
+	--info-soft: #111d33;
+
+	--shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+	--shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
+	--shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 32px -12px rgba(0, 0, 0, 0.7);
+	--shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.5), 0 28px 56px -16px rgba(0, 0, 0, 0.8);
+}

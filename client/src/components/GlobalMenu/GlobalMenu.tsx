@@ -1,117 +1,88 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
-import { ChevronRight, House, Menu, Server, Settings2, Sparkles, TerminalSquare } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { Check, Github, History, Laptop, Menu, Moon, Sun } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
-export default function GlobalMenu() {
-	const location = useLocation(),
-		root = useRef<HTMLDivElement>(null),
-		trigger = useRef<HTMLButtonElement>(null);
-	const [open, setOpen] = useState(false),
-		[themes, setThemes] = useState(false);
-	const { preference, isDark, setThemePreference } = useTheme();
+import './GlobalMenu.css';
+
+export const REPOSITORY_URL = 'https://github.com/rajputshashank003/linux_android_device_local_server';
+const THEMES = [
+	{ value: 'light', label: 'Light', icon: Sun },
+	{ value: 'dark', label: 'Dark', icon: Moon },
+	{ value: 'system', label: 'System', icon: Laptop },
+] as const;
+
+export function legacySwitchHref(pathname: string): string {
+	return `/ui?mode=legacy&next=${encodeURIComponent(pathname)}`;
+}
+
+export default function GlobalMenu(): React.JSX.Element {
+	const location = useLocation();
+	const root = useRef<HTMLDivElement>(null);
+	const trigger = useRef<HTMLButtonElement>(null);
+	const [open, setOpen] = useState(false);
+	const { preference, setThemePreference } = useTheme();
+	const close = useCallback((restoreFocus: boolean) => {
+		setOpen(false);
+		if (restoreFocus) trigger.current?.focus();
+	}, []);
 	useEffect(() => {
-		function outside(e: PointerEvent) {
-			if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
-		}
-		function key(e: KeyboardEvent) {
-			if (e.key === 'Escape') {
-				setOpen(false);
-				setThemes(false);
-			}
-		}
+		if (!open) return;
+		const outside = (event: PointerEvent) => {
+			if (root.current && !root.current.contains(event.target as Node)) close(false);
+		};
+		const key = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') close(true);
+		};
 		document.addEventListener('pointerdown', outside);
 		document.addEventListener('keydown', key);
 		return () => {
 			document.removeEventListener('pointerdown', outside);
 			document.removeEventListener('keydown', key);
 		};
-	}, []);
-	const home = location.pathname === '/admin' || location.pathname === '/admin/login';
-	const host = location.pathname.startsWith('/host') || location.pathname.startsWith('/deployed/');
-	const dev = location.pathname === '/dev';
-	const agentic = location.pathname === '/agentic';
+	}, [open, close]);
 	return (
-		<div className='global-menu-wrap' ref={root}>
+		<div className='global-menu' ref={root}>
 			<button
-				className='shared-menu-trigger'
 				ref={trigger}
+				className='icon-button ghost'
 				type='button'
-				aria-label='Open MyFile navigation'
+				aria-label='Open menu'
 				aria-haspopup='menu'
 				aria-expanded={open}
-				onClick={() => setOpen((v) => !v)}>
-				<Menu size={20} />
+				onClick={() => setOpen((value) => !value)}>
+				<Menu aria-hidden='true' />
 			</button>
 			{open && (
-				<div className='global-menu-react' role='menu' aria-label='MyFile navigation menu'>
-					<button className='global-menu-row' type='button' role='menuitem' aria-expanded={themes} onClick={() => setThemes((v) => !v)}>
-						<Settings2 />
-						<span>
-							<strong>Select Theme</strong>
-							<small>{preference === 'system' ? 'Default / System' : isDark ? 'Dark' : 'Light'}</small>
-						</span>
-						<ChevronRight />
-					</button>
-					{themes && (
-						<div role='radiogroup' aria-label='Theme'>
-							{(['light', 'dark', 'system'] as const).map((theme) => (
-								<button
-									role='radio'
-									aria-checked={preference === theme}
-									className='theme-choice'
-									key={theme}
-									onClick={() => {
-										setThemePreference(theme);
-										setOpen(false);
-										setThemes(false);
-									}}>
-									{theme === 'system' ? 'Default / System' : theme === 'dark' ? 'Dark' : 'Light'}
-								</button>
-							))}
-						</div>
-					)}
-					<div className='global-menu-group'>
-						{!host && (
-							<Link className='global-menu-row' role='menuitem' to='/host' onClick={() => setOpen(false)}>
-								<Server />
-								<span>
-									<strong>Hosting</strong>
-									<small>Deploy and manage applications</small>
-								</span>
-								<ChevronRight />
-							</Link>
-						)}
-						{!dev && (
-							<Link className='global-menu-row' role='menuitem' to='/dev' onClick={() => setOpen(false)}>
-								<TerminalSquare />
-								<span>
-									<strong>Dev</strong>
-									<small>Open Termux terminal</small>
-								</span>
-								<ChevronRight />
-							</Link>
-						)}
-						{!agentic && (
-							<Link className='global-menu-row' role='menuitem' to='/agentic' onClick={() => setOpen(false)}>
-								<Sparkles />
-								<span>
-									<strong>Agentic Chat</strong>
-									<small>Open the dedicated chat</small>
-								</span>
-								<ChevronRight />
-							</Link>
-						)}
-						{!home && (
-							<Link className='global-menu-row' role='menuitem' to='/admin' onClick={() => setOpen(false)}>
-								<House />
-								<span>
-									<strong>Home</strong>
-									<small>Return to MyFile</small>
-								</span>
-								<ChevronRight />
-							</Link>
-						)}
+				<div className='global-menu-panel' role='menu' aria-label='MyFile menu'>
+					<p className='global-menu-label'>Theme</p>
+					<div className='global-menu-themes' role='radiogroup' aria-label='Theme'>
+						{THEMES.map(({ value, label, icon: Icon }) => (
+							<button key={value} type='button' role='radio' aria-checked={preference === value} onClick={() => setThemePreference(value)}>
+								<Icon aria-hidden='true' />
+								{label}
+							</button>
+						))}
 					</div>
+					<div className='global-menu-sep' />
+					<a className='global-menu-item' role='menuitem' href={legacySwitchHref(location.pathname)}>
+						<History aria-hidden='true' />
+						<span>
+							<strong>Classic interface</strong>
+							<small>Switch this browser to the legacy pages</small>
+						</span>
+					</a>
+					<a className='global-menu-item' role='menuitem' href={REPOSITORY_URL} target='_blank' rel='noopener noreferrer'>
+						<Github aria-hidden='true' />
+						<span>
+							<strong>Source on GitHub</strong>
+							<small>Open-source repository</small>
+						</span>
+					</a>
+					{preference !== 'system' && (
+						<p className='global-menu-foot'>
+							<Check aria-hidden='true' /> Theme saved on this device
+						</p>
+					)}
 				</div>
 			)}
 		</div>

@@ -2,6 +2,7 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { Toaster } from 'react-hot-toast';
 import { ThemeProvider } from './context/ThemeContext';
 import { CapabilitiesProvider } from './context/CapabilitiesContext';
+import { DialogProvider } from './components/Dialog/DialogContext';
 import AppShell from './components/AppShell/AppShell';
 import HostingOverview from './screens/HostingOverview/HostingOverview';
 import HostingNew from './screens/HostingNew/HostingNew';
@@ -18,23 +19,25 @@ export default function App(): React.JSX.Element {
 	return (
 		<ThemeProvider>
 			<CapabilitiesProvider>
-				<BrowserRouter>
-					<Routes>
-						<Route element={<AppShell />}>
-							<Route path='/' element={<RootRoute />} />
-							<Route path='/admin' element={<Workspace />} />
-							<Route path='/admin/login' element={<Workspace />} />
-							<Route path='/agentic' element={<AgenticChat />} />
-							<Route path='/host' element={<HostingOverview />} />
-							<Route path='/host/new' element={<HostingNew />} />
-							<Route path='/host/existing' element={<HostingExisting />} />
-							<Route path='/deployed/:id' element={<HostingDetails />} />
-							<Route path='/dev' element={<DevTerminal />} />
-							<Route path='*' element={<Navigate to='/admin' replace />} />
-						</Route>
-					</Routes>
-				</BrowserRouter>
-				<Toaster position='bottom-right' />
+				<DialogProvider>
+					<BrowserRouter>
+						<Routes>
+							<Route element={<AppShell />}>
+								<Route path='/' element={<RootRoute />} />
+								<Route path='/admin' element={<Workspace />} />
+								<Route path='/admin/login' element={<Workspace />} />
+								<Route path='/agentic' element={<AgenticChat />} />
+								<Route path='/host' element={<HostingOverview />} />
+								<Route path='/host/new' element={<HostingNew />} />
+								<Route path='/host/existing' element={<HostingExisting />} />
+								<Route path='/deployed/:id' element={<HostingDetails />} />
+								<Route path='/dev' element={<DevTerminal />} />
+								<Route path='*' element={<Navigate to='/admin' replace />} />
+							</Route>
+						</Routes>
+					</BrowserRouter>
+					<Toaster position='bottom-right' toastOptions={{ className: 'toast' }} />
+				</DialogProvider>
 			</CapabilitiesProvider>
 		</ThemeProvider>
 	);
