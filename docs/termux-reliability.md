@@ -2,9 +2,9 @@
 
 ## Audited deployment
 
-This machine is a non-root Samsung SM-X115-class ARM64 tablet running Android 16 and Google Play Termux (the installed environment was observed directly during this audit; earlier project notes mention Android 10, so re-check after any OS change). The core MyForever server runs directly in Termux, supervised by `lan_host.py`; it is not in Docker or PRoot. Hosted applications may use PRoot-Distro independently.
+This machine is a non-root test tablet-class ARM64 tablet running Android 16 and Google Play Termux (the installed environment was observed directly during this audit; earlier project notes mention Android 10, so re-check after any OS change). The core MyForever server runs directly in Termux, supervised by `lan_host.py`; it is not in Docker or PRoot. Hosted applications may use PRoot-Distro independently.
 
-- Live project / working directory: `$HOME` (`/data/data/com.termux/files/home`). The review checkout is `$HOME/.github-push-review`.
+- Live project / working directory: `$HOME` (`/data/data/com.termux/files/home`). The review checkout is `$HOME/myforever-checkout`.
 - Main server: `server.py`, port 8000, launched by the supervisor with the existing private password file.
 - Supervisor: `lan_host.py --manage-server`, started detached by `bash ~/myforever_service.sh start`; a `flock` lock and verified PID prevent duplicate managed supervisors.
 - LAN discovery/access: existing Wi-Fi address proxy and mDNS child managed by the same supervisor.

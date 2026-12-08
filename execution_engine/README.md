@@ -26,7 +26,7 @@ The report reads `/proc/meminfo` when available and reports storage for the file
 
 | Capability | Status on inspected tablet |
 | --- | --- |
-| Android/Termux | Detected; Android 16, Samsung SM-X115 (the brief's Android 10 assumption does not match this device) |
+| Android/Termux | Detected; Android 16, test tablet (the brief's Android 10 assumption does not match this device) |
 | CPU architecture | ARM64 / `aarch64` |
 | Root | Not available; process runs as an unprivileged app UID |
 | PRoot-Distro | Package is listed by the configured Termux repository, but not installed during this task |

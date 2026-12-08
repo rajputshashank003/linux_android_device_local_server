@@ -1,6 +1,6 @@
 # MyForever final Termux edge-case audit
 
-Audit date: 2026-10-20. Device identity was read from Termux: Samsung SM-X115, Android 16 / API 36, ARM64, Termux Google Play build `googleplay.2026.10.09`. The prompt's Android 10 description does not match the live device.
+Audit date: 2026-10-20. Device identity was read from Termux: test tablet, Android 16 / API 36, ARM64, Termux Google Play build `googleplay.2026.10.09`. The prompt's Android 10 description does not match the live device.
 
 ## Current implementation and measured live state
 
