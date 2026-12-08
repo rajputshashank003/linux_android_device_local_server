@@ -1,0 +1,370 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+	BUSY_RETRY_MS,
+	HANDSHAKE_TIMEOUT_MS,
+	MAX_BUSY_ATTEMPTS,
+	MAX_HANDSHAKE_FAILURES,
+	TerminalConnection,
+	type ConnectionStatus,
+} from './connection';
+import { REAUTH_INTERVAL_MS } from './keepalive';
+import { INPUT_CHUNK_BYTES, utf8Length } from './helpers';
+
+class FakeSocket {
+	static all: FakeSocket[] = [];
+	readyState = 0;
+	binaryType = '';
+	sent: Array<Record<string, unknown>> = [];
+	closed = false;
+	onopen: (() => void) | null = null;
+	onmessage: ((event: { data: unknown }) => void) | null = null;
+	onclose: ((event: { code: number }) => void) | null = null;
+	onerror: (() => void) | null = null;
+	constructor(public protocols: string[]) {
+		FakeSocket.all.push(this);
+	}
+	send(value: string) {
+		this.sent.push(JSON.parse(value) as Record<string, unknown>);
+	}
+	close() {
+		this.closed = true;
+		this.readyState = 3;
+	}
+	frames(type: string) {
+		return this.sent.filter((frame) => frame.type === type);
+	}
+	json(value: unknown) {
+		this.onmessage?.({ data: JSON.stringify(value) });
+	}
+	output(end: number, text: string) {
+		const body = new TextEncoder().encode(text);
+		const bytes = new Uint8Array(8 + body.length);
+		new DataView(bytes.buffer).setBigUint64(0, BigInt(end), false);
+		bytes.set(body, 8);
+		this.onmessage?.({ data: bytes.buffer });
+	}
+	/** Server `ready` → (client attach) → `attached`. */
+	attach(sequence = 0) {
+		this.readyState = 1;
+		this.json({ type: 'ready', session: { sequence } });
+		this.json({ type: 'attached', sequence, session: { cwd: '/home' } });
+	}
+	serverClose(code = 1006) {
+		this.readyState = 3;
+		this.onclose?.({ code });
+	}
+}
+
+type ApiError = Error & { status?: number };
+const failure = (status: number): ApiError => Object.assign(new Error(`HTTP ${status}`), { status });
+
+const setup = () => {
+	const statuses: ConnectionStatus[] = [];
+	const events = {
+		onStatus: vi.fn((s: ConnectionStatus) => statuses.push(s)),
+		onOutput: vi.fn(),
+		onReset: vi.fn(),
+		onSession: vi.fn(),
+		onNotice: vi.fn(),
+	};
+	const ticket = vi.fn(async () => ({ ticket: 't'.repeat(43) }));
+	const connection = new TerminalConnection(events, {
+		ticket,
+		createSocket: (protocols) => new FakeSocket(protocols) as unknown as WebSocket,
+		random: () => 0,
+	});
+	return { connection, events, ticket, statuses, last: () => FakeSocket.all[FakeSocket.all.length - 1] };
+};
+const flush = () => vi.advanceTimersByTimeAsync(0);
+
+beforeEach(() => {
+	vi.useFakeTimers();
+	FakeSocket.all = [];
+});
+afterEach(() => vi.useRealTimers());
+
+describe('TerminalConnection handshake', () => {
+	it('sends exactly one attach frame, only after ready, with the subprotocol ticket', async () => {
+		const { connection, last } = setup();
+		connection.open('A');
+		await flush();
+		const socket = last();
+		expect(socket.protocols[0]).toBe('myforever-dev-v1');
+		expect(socket.protocols[1]).toMatch(/^ticket\./);
+		expect(socket.frames('attach')).toHaveLength(0);
+		socket.readyState = 1;
+		socket.json({ type: 'ready', session: { sequence: 0 } });
+		socket.json({ type: 'ready', session: { sequence: 0 } });
+		expect(socket.frames('attach')).toEqual([{ type: 'attach', cursor: 0 }]);
+	});
+
+	it('drops a socket that never attaches within 20 s and reconnects', async () => {
+		const { connection, last } = setup();
+		connection.open('A');
+		await flush();
+		const first = last();
+		await vi.advanceTimersByTimeAsync(HANDSHAKE_TIMEOUT_MS);
+		expect(first.closed).toBe(true);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(FakeSocket.all).toHaveLength(2);
+	});
+});
+
+describe('replay cursor (regression: shared cursor key caused an endless reconnect loop)', () => {
+	it('keeps the cursor per session: switching sessions attaches the new one at 0', async () => {
+		const { connection, events, last } = setup();
+		connection.open('A');
+		await flush();
+		last().attach(0);
+		last().output(500, 'hello');
+		expect(connection.renderedSequence).toBe(500);
+		connection.open('B');
+		await flush();
+		last().readyState = 1;
+		last().json({ type: 'ready', session: { sequence: 0 } });
+		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 0 }]);
+		expect(events.onReset).toHaveBeenCalledTimes(2);
+	});
+
+	it('resumes the same session from its cursor after a network blip', async () => {
+		const { connection, events, last } = setup();
+		connection.open('A');
+		await flush();
+		last().attach(0);
+		last().output(120, 'output');
+		last().serverClose(1006);
+		await vi.advanceTimersByTimeAsync(1000);
+		last().readyState = 1;
+		last().json({ type: 'ready', session: { sequence: 150 } });
+		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 120 }]);
+		expect(events.onReset).toHaveBeenCalledTimes(1); // only the initial open
+	});
+
+	it('falls back once to a full replay when the server rejects the cursor', async () => {
+		const { connection, events, last } = setup();
+		connection.open('A');
+		await flush();
+		last().attach(0);
+		last().output(900, 'x');
+		last().serverClose();
+		await vi.advanceTimersByTimeAsync(1000);
+		last().readyState = 1;
+		last().json({ type: 'ready', session: {} }); // unknown sequence: client tries 900
+		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 900 }]);
+		last().serverClose(1002); // "Invalid cursor"
+		await vi.advanceTimersByTimeAsync(2000);
+		last().readyState = 1;
+		last().json({ type: 'ready', session: {} });
+		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 0 }]);
+		expect(events.onReset).toHaveBeenCalledTimes(2);
+		last().json({ type: 'attached', sequence: 40 });
+		expect(connection.currentStatus).toBe('connected');
+	});
+
+	it('uses a full replay when the server sequence is behind the rendered cursor', async () => {
+		const { connection, last } = setup();
+		connection.open('A');
+		await flush();
+		last().attach(0);
+		last().output(700, 'x');
+		last().serverClose();
+		await vi.advanceTimersByTimeAsync(1000);
+		last().readyState = 1;
+		last().json({ type: 'ready', session: { sequence: 10 } });
+		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 0 }]);
+	});
+
+	it('stops after repeated pre-attach failures instead of looping forever', async () => {
+		const { connection, last } = setup();
+		connection.open('A');
+		for (let index = 0; index < MAX_HANDSHAKE_FAILURES; index++) {
+			await vi.advanceTimersByTimeAsync(31000);
+			last().serverClose();
+		}
+		expect(connection.currentStatus).toBe('error');
+		const count = FakeSocket.all.length;
+		await vi.advanceTimersByTimeAsync(120000);
+		expect(FakeSocket.all).toHaveLength(count);
+		connection.retry();
+		await flush();
+		expect(FakeSocket.all).toHaveLength(count + 1);
+	});
+});
+
+describe('single connection invariant (regression: second socket → 409 busy loop)', () => {
+	it('neutralises the old socket so its late close does not reconnect', async () => {
+		const { connection, last } = setup();
+		connection.open('A');
+		await flush();
+		const first = last();
+		first.attach(0);
+		connection.retry();
+		await flush();
+		expect(first.closed).toBe(true);
+		expect(first.onclose).toBeNull();
+		expect(FakeSocket.all).toHaveLength(2);
+		first.onclose?.({ code: 1006 }); // nulled: nothing to call
+		last().attach(0);
+		await vi.advanceTimersByTimeAsync(30000);
+		expect(FakeSocket.all).toHaveLength(2);
+		expect(connection.currentStatus).toBe('connected');
+	});
+
+	it('stale sockets do not change state after close (terminate)', async () => {
+		const { connection, events, last } = setup();
+		connection.open('A');
+		await flush();
+		const socket = last();
+		socket.attach(0);
+		const handlers = { close: socket.onclose, message: socket.onmessage };
+		connection.close();
+		const calls = events.onStatus.mock.calls.length;
+		handlers.close?.({ code: 1006 });
+		handlers.message?.({ data: JSON.stringify({ type: 'attached', sequence: 1 }) });
+		await vi.advanceTimersByTimeAsync(60000);
+		expect(events.onStatus.mock.calls.length).toBe(calls);
+		expect(connection.currentStatus).toBe('idle');
+		expect(FakeSocket.all).toHaveLength(1);
+	});
+
+	it('retries a busy (409) session a bounded number of times, then shows busy', async () => {
+		const { connection, ticket } = setup();
+		ticket.mockRejectedValue(failure(409));
+		connection.open('A');
+		await vi.advanceTimersByTimeAsync(BUSY_RETRY_MS * (MAX_BUSY_ATTEMPTS + 2));
+		expect(ticket).toHaveBeenCalledTimes(MAX_BUSY_ATTEMPTS);
+		expect(connection.currentStatus).toBe('busy');
+		expect(FakeSocket.all).toHaveLength(0);
+	});
+
+	it('reports ended for a deleted session and sign-in for 401 without retrying', async () => {
+		const { connection, ticket } = setup();
+		ticket.mockRejectedValueOnce(failure(404));
+		connection.open('A');
+		await flush();
+		expect(connection.currentStatus).toBe('ended');
+		ticket.mockRejectedValueOnce(failure(401));
+		connection.open('B');
+		await vi.advanceTimersByTimeAsync(60000);
+		expect(connection.currentStatus).toBe('auth');
+		expect(ticket).toHaveBeenCalledTimes(2);
+	});
+
+	it('uses capped exponential backoff for network failures', async () => {
+		const { connection, ticket } = setup();
+		ticket.mockRejectedValue(new Error('Network request failed.'));
+		connection.open('A');
+		await flush();
+		expect(ticket).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(749);
+		expect(ticket).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(ticket).toHaveBeenCalledTimes(2);
+		expect(connection.currentStatus).toBe('reconnecting');
+	});
+});
+
+describe('keepalive (regression: server closed every 6 minutes)', () => {
+	it('sends heartbeats and renews the auth lease before it expires', async () => {
+		const { connection, ticket, last } = setup();
+		connection.open('A');
+		await flush();
+		const socket = last();
+		socket.attach(0);
+		await vi.advanceTimersByTimeAsync(15000);
+		expect(socket.frames('heartbeat')).toHaveLength(1);
+		for (let elapsed = 15000; elapsed < REAUTH_INTERVAL_MS; elapsed += 5000) {
+			socket.json({ type: 'state', session: {} }); // the server sends state every 2 s
+			await vi.advanceTimersByTimeAsync(5000);
+		}
+		expect(ticket).toHaveBeenLastCalledWith('A', 'reauth');
+		expect(socket.frames('reauth')).toHaveLength(1);
+		expect(socket.closed).toBe(false);
+		expect(connection.currentStatus).toBe('connected');
+	});
+
+	it('reconnects when heartbeats go unanswered', async () => {
+		const { connection, last } = setup();
+		connection.open('A');
+		await flush();
+		const socket = last();
+		socket.attach(0);
+		await vi.advanceTimersByTimeAsync(75000);
+		expect(socket.closed).toBe(true);
+		expect(connection.currentStatus).toBe('reconnecting');
+	});
+
+	it('reconnects immediately when the server closes for an expired lease (1008)', async () => {
+		const { connection, last } = setup();
+		connection.open('A');
+		await flush();
+		last().attach(0);
+		last().serverClose(1008);
+		await flush();
+		expect(FakeSocket.all).toHaveLength(2);
+	});
+
+	it('probes on resume and reconnects when the socket is silently dead', async () => {
+		const { connection, last } = setup();
+		connection.open('A');
+		await flush();
+		const socket = last();
+		socket.attach(0);
+		await vi.advanceTimersByTimeAsync(100);
+		connection.resume();
+		expect(socket.frames('heartbeat')).toHaveLength(1);
+		await vi.advanceTimersByTimeAsync(6000);
+		expect(socket.closed).toBe(true);
+		await vi.advanceTimersByTimeAsync(1000);
+		expect(FakeSocket.all).toHaveLength(2);
+	});
+});
+
+describe('input', () => {
+	it('splits large input into ordered UTF-8-safe chunks within the limit', async () => {
+		const { connection, last } = setup();
+		connection.open('A');
+		await flush();
+		last().attach(0);
+		const text = '😀é'.repeat(20000) + 'end';
+		expect(connection.send(text)).toBe(true);
+		const chunks = last()
+			.frames('input')
+			.map((frame) => String(frame.data));
+		expect(chunks.length).toBeGreaterThan(1);
+		expect(chunks.join('')).toBe(text);
+		for (const chunk of chunks) expect(utf8Length(chunk)).toBeLessThanOrEqual(INPUT_CHUNK_BYTES);
+	});
+
+	it('queues input typed while reconnecting (even a large paste) and sends it after attach', async () => {
+		const { connection, last } = setup();
+		connection.open('A');
+		await flush();
+		last().attach(0);
+		last().serverClose();
+		const big = 'x'.repeat(200 * 1024);
+		expect(connection.send('ls\r')).toBe(true);
+		expect(connection.send(big)).toBe(true);
+		await vi.advanceTimersByTimeAsync(1000);
+		last().attach(0);
+		const sent = last()
+			.frames('input')
+			.map((frame) => String(frame.data))
+			.join('');
+		expect(sent).toBe(`ls\r${big}`);
+	});
+
+	it('de-duplicates resize frames and forces one after attach', async () => {
+		const { connection, last } = setup();
+		connection.resize(80, 24);
+		connection.open('A');
+		await flush();
+		last().attach(0);
+		connection.resize(80, 24);
+		connection.resize(100, 30);
+		expect(last().frames('resize')).toEqual([
+			{ type: 'resize', cols: 80, rows: 24 },
+			{ type: 'resize', cols: 100, rows: 30 },
+		]);
+	});
+});

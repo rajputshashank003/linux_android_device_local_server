@@ -1,17 +1,10 @@
 import { createContext, useContext } from 'react';
-export type DevValue = {
-	connection: string;
-	setConnection: (value: string) => void;
-	session: string;
-	setSession: (value: string) => void;
-	cwd: string;
-	setCwd: (value: string) => void;
-	error: string;
-	setError: (value: string) => void;
-};
-export const DevContext = createContext<DevValue | null>(null);
-export function useDevContext(): DevValue {
-	const value = useContext(DevContext);
-	if (!value) throw new Error('Dev terminal requires DevContext.');
+import type { DevTerminalValue } from './useDevTerminal';
+
+export const DevTerminalContext = createContext<DevTerminalValue | null>(null);
+
+export const useDevTerminalContext = (): DevTerminalValue => {
+	const value = useContext(DevTerminalContext);
+	if (!value) throw new Error('Terminal components must be rendered inside DevTerminal.');
 	return value;
-}
+};

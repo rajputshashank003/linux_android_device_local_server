@@ -1,0 +1,53 @@
+import type { TicketPurpose } from '../../utils/api_request/terminal';
+
+/** Types and limits for the dev_terminal.py PTY WebSocket protocol, shared by the connection and its tests. */
+
+export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'offline' | 'busy' | 'ended' | 'auth' | 'error';
+
+export type SessionSnapshot = { id?: string; cwd?: string | null; sequence?: number; state?: string; connected?: boolean };
+
+export type ConnectionEvents = {
+	onStatus: (status: ConnectionStatus, message: string) => void;
+	onOutput: (data: Uint8Array) => void;
+	/** The terminal must be cleared because a full replay follows. */
+	onReset: () => void;
+	onSession: (session: SessionSnapshot) => void;
+	onNotice: (message: string) => void;
+};
+
+export type ConnectionDeps = {
+	ticket: (sessionId: string, purpose: TicketPurpose) => Promise<{ ticket: string }>;
+	createSocket: (protocols: string[]) => WebSocket;
+	isOnline?: () => boolean;
+	random?: () => number;
+};
+
+export const PROTOCOL = 'myforever-dev-v1';
+export const HANDSHAKE_TIMEOUT_MS = 20000;
+export const BUSY_RETRY_MS = 5000;
+/** 12 × 5 s covers the server's 45 s CONTROLLER_LEASE, so an abandoned tab's lease expires before we give up. */
+export const MAX_BUSY_ATTEMPTS = 12;
+export const MAX_HANDSHAKE_FAILURES = 8;
+/** Keystrokes typed during a short reconnect are kept (in order) and sent once the shell is attached again. */
+export const MAX_QUEUED_INPUT_BYTES = 1024 * 1024;
+
+export const SOCKET_OPEN = 1;
+const SOCKET_CLOSING = 2;
+export const AUTH_MESSAGE = 'Administrator sign-in expired. Reload the page to sign in again.';
+export const OFFLINE_MESSAGE = 'Waiting for the network…';
+
+export const messageOf = (error: unknown, fallback: string): string => (error instanceof Error && error.message ? error.message : fallback);
+
+/** Removes every handler, then closes: a replaced socket can never change state through a late event. */
+export const silenceSocket = (socket: WebSocket): void => {
+	socket.onopen = null;
+	socket.onmessage = null;
+	socket.onerror = null;
+	socket.onclose = null;
+	if (socket.readyState >= SOCKET_CLOSING) return;
+	try {
+		socket.close(1000, 'client replaced connection');
+	} catch {
+		/* already closing */
+	}
+};
