@@ -55,12 +55,12 @@ describe('HostingNew helpers', () => {
 			}),
 		);
 		expect(errors['env.2']).toMatch(/twice/);
-		expect(errors['env.3']).toBeTruthy();
+		expect(errors['env.3']).toBe('Use letters, digits and _ (not starting with a digit).');
 	});
 
 	it('requires a valid image and health path', () => {
 		const errors = validate(values({ image: '', healthPath: 'health' }));
-		expect(errors.image).toBeTruthy();
-		expect(errors.healthPath).toBeTruthy();
+		expect(errors.image).toBe('Enter an image reference, for example nginx:alpine.');
+		expect(errors.healthPath).toBe('Health path must be a URL path beginning with /, without spaces.');
 	});
 });

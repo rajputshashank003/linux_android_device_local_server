@@ -233,7 +233,7 @@ describe('DevTerminal', () => {
 		const writeText = vi.fn().mockResolvedValue(undefined);
 		Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 		act(() => void FakeTerminal.last.keyHandler(keydown('C')));
-		await waitFor(() => expect(toast).toHaveBeenCalledWith('Select text first', expect.anything()));
+		await waitFor(() => expect(toast).toHaveBeenCalledWith('Select text first', { id: 'term-copy' }));
 		FakeTerminal.last.selection = 'hello';
 		act(() => void FakeTerminal.last.keyHandler(keydown('C')));
 		await waitFor(() => expect(writeText).toHaveBeenCalledWith('hello'));
