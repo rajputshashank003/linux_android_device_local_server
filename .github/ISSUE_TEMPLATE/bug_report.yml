@@ -1,0 +1,51 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Security problems must not be reported here**: use the repository's Security tab → *Report a vulnerability* (see SECURITY.md).
+        Never paste passwords, tokens, API keys or private file contents.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Start with `bash run_myforever.sh`
+        2. Open /admin
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Termux on Android, Linux, macOS, Windows, Other]
+    validations:
+      required: true
+  - type: dropdown
+    id: ui
+    attributes:
+      label: Interface
+      options: [New (React), Classic (legacy), Both, Not UI related]
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      placeholder: v1.2.3 or the output of `git rev-parse --short HEAD`
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots
+      description: Redact hostnames, tokens and personal paths first.
+      render: text

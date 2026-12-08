@@ -38,4 +38,6 @@ React serves every page by default. The legacy HTML pages (`landing.html`, `ui.h
 | `/ui?mode=default` | one browser | Clears the cookie; the server default applies again. |
 | `MYFOREVER_REACT_PAGES=landing,admin,host,dev` | whole server | Explicit staged allowlist (set but empty = all legacy). Overrides `MYFOREVER_FRONTEND`; the browser cookie still wins. |
 
-Precedence: browser cookie, then `MYFOREVER_REACT_PAGES` (when set), then `MYFOREVER_FRONTEND`. If the committed `client/dist` build is missing, the server falls back to the legacy pages instead of failing.
+Precedence: browser cookie, then `MYFOREVER_REACT_PAGES` (when set), then `MYFOREVER_FRONTEND`. If the local `client/dist` build is missing, the server falls back to the legacy pages instead of failing.
+
+`MYFOREVER_SKIP_CLIENT_BUILD=1` stops `run_myforever.sh`, `start_myserver.sh` and `myforever_service.sh` from running `scripts/build_client.sh --auto` before start (useful on devices without Node.js or when a prebuilt `client/dist` from a release is in place).

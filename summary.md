@@ -4,7 +4,7 @@ Portable handoff for an AI coding agent. The checked-out repository is the sourc
 
 ## Purpose and stack
 
-MyForever (rajputshashank003/linux_android_device_local_server) is a self-hosted file workspace for Termux/Android and ordinary Python. Backend: Python 3 ThreadingHTTPServer in server.py. Frontend: React 18 + TypeScript + Vite client under `client/` is the default; the legacy vanilla pages remain and are selectable with `MYFOREVER_FRONTEND=legacy` or per browser via `/ui?mode=legacy`. Persistence: SQLite via app_db.py. Core dependencies are Python standard library; optional PDF extraction uses pypdf. The React + TypeScript frontend migration is tracked under `docs/frontend-revamp/`. Current development branch work includes React screen implementations (including Agent/local-AI/RAG workflows) and generated Vite assets, but behavior parity, full test coverage, route cutover and Android browser verification remain incomplete. `MYFOREVER_REACT_PAGES` is an optional per-page allowlist; see `skills/FRONTEND.md` for switch precedence.
+MyForever (rajputshashank003/linux_android_device_local_server) is a self-hosted file workspace for Termux/Android and ordinary Python. Backend: Python 3 ThreadingHTTPServer in server.py. Frontend: React 18 + TypeScript + Vite client under `client/` is the default; the legacy vanilla pages remain and are selectable with `MYFOREVER_FRONTEND=legacy` or per browser via `/ui?mode=legacy`. Persistence: SQLite via app_db.py. Core dependencies are Python standard library; optional PDF extraction uses pypdf. The React + TypeScript frontend migration is tracked under `docs/frontend-revamp/`. `client/dist` is built locally (`scripts/build_client.sh`, run automatically by `run_myforever.sh` when Node is present) and is not committed; releases attach a prebuilt bundle. Android device verification of every React screen is still pending. `MYFOREVER_REACT_PAGES` is an optional per-page allowlist; see `skills/FRONTEND.md` for switch precedence.
 
 ## Architecture and files
 
@@ -31,7 +31,7 @@ Shared file operations reject path traversal/symlinks and upload through bounded
 
 Foreground local start: create shared/ if absent, then bash run_myforever.sh; visit http://127.0.0.1:8000/admin. Persistent Termux commands are in README and myforever_service.sh; do not start competing port 8000 servers.
 
-Full suite: python -m unittest discover -s tests -q. Other checks: `python -m execution_engine.diagnostics`; Python `py_compile`; `bash -n myforever_service.sh myforever_android_watchdog.sh termux/boot/10-myforever.sh`; `python scripts/validate_knowledge.py`. For the staged client, run npm ci/format:check/typecheck/lint/test/build in `client/`; `npm ci` installs Git hooks that Prettier-format staged client files and reject commits not authored as `rajputshashank003` or carrying AI attribution (skills/COMMITS_AND_FORMATTING.md).
+Full suite: python -m unittest discover -s tests -q. Other checks: `python -m execution_engine.diagnostics`; Python `py_compile`; `bash -n myforever_service.sh myforever_android_watchdog.sh termux/boot/10-myforever.sh`; `python scripts/validate_knowledge.py`. For the staged client, run npm ci/format:check/typecheck/lint/test/build in `client/`; `npm ci` installs Git hooks that Prettier-format staged client files and reject AI attribution (and, where `myforever.requiredAuthor` is set, other authors) (skills/COMMITS_AND_FORMATTING.md).
 
 ## Frontend migration status
 

@@ -1132,9 +1132,7 @@ class FileHandler(BaseHTTPRequestHandler):
                 elif action == "configure": result = direct_host.configure(data.get("hostname", ""))
                 elif action == "start": result = direct_host._start_caddy(data.get("confirmHostname", ""))
                 elif action == "stop": result = {"running": False, "stopped": direct_host._stop_pid(direct_host.CADDY_PID, str(direct_host.CADDYFILE.resolve()))}
-                elif action == "restart":
-                    direct_host._stop_pid(direct_host.CADDY_PID, str(direct_host.CADDYFILE.resolve()))
-                    result = direct_host._start_caddy(data.get("confirmHostname", ""))
+                elif action == "restart": result = direct_host.restart_caddy(data.get("confirmHostname", ""))
                 elif action == "dns-update": result = direct_host.godaddy_update()
                 elif action == "dns-start": result = direct_host.start_dns_watch()
                 elif action == "dns-stop": result = direct_host.stop_dns_watch()

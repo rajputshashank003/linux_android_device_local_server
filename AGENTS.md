@@ -2,7 +2,7 @@
 
 ## Project shape
 
-MyForever is a Python HTTP file server whose legacy UI is in `ui.html`; an incomplete React + TypeScript client is being migrated under `client/`. It is designed to run on Android through Termux, as well as ordinary Python environments. Core server code uses the Python standard library; optional document and local inference features are isolated in modules such as `agent.py`, `local_ai.py`, `rag.py`, and `health.py`.
+MyForever is a Python HTTP file server. Its default UI is the React + TypeScript client in `client/` (built locally into `client/dist`, which is not committed); the classic pages (`ui.html`, `landing.html`, `hosting.html`, `dev.html`) remain selectable with `MYFOREVER_FRONTEND=legacy` or `/ui?mode=legacy`. It is designed to run on Android through Termux, as well as ordinary Python environments. Core server code uses the Python standard library; optional document and local inference features are isolated in modules such as `agent.py`, `local_ai.py`, `rag.py`, and `health.py`.
 
 ## Preserve existing behavior
 
@@ -37,7 +37,8 @@ MyForever is a Python HTTP file server whose legacy UI is in `ui.html`; an incom
 
 ## Commits and formatting
 
-- Commit only as `rajputshashank003` (`git config user.name rajputshashank003`, email `120770676+rajputshashank003@users.noreply.github.com`). Never commit under an agent name or another account, and never add AI attribution (`Co-Authored-By: <agent>`, "Generated with …") to commit messages. The `commit-msg` hook rejects both.
+- Commit under the human contributor's own Git identity, never an agent or bot name, and never add AI attribution (`Co-Authored-By: <AI tool>`, "Generated with …") to commit messages. The `commit-msg` hook rejects AI attribution; in a checkout where `git config myforever.requiredAuthor` is set (the maintainer's), it also enforces that author.
+- Do not commit `client/dist`; it is build output (`bash scripts/build_client.sh`).
 - Client code is formatted by Prettier through the pre-commit hook (run `npm ci` in `client/` once to install it). Never use `--no-verify`.
 - Details: [skills/COMMITS_AND_FORMATTING.md](skills/COMMITS_AND_FORMATTING.md).
 

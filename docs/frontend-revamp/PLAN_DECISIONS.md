@@ -4,7 +4,7 @@ These are the conservative defaults selected to make progress after the user ask
 
 | ID | Decision | Rationale / constraint |
 |---|---|---|
-| D1 | Commit `client/dist/`; CI rebuilds and checks freshness. | Production Termux can serve built assets without installing Node or compiling on the tablet. Generated output is limited to the reviewed frontend bundle. |
+| D1 | (Revised) Do not commit `client/dist/`; build locally with `scripts/build_client.sh` (run automatically by `run_myforever.sh` when Node is present). Releases attach a prebuilt bundle. | Keeps generated code out of review and history. Devices without Node can download a release bundle; with no build the server falls back to the classic pages. |
 | D2 | Use `client/`. | Matches the requested CostOp architecture and keeps frontend tooling separate from Python modules. |
 | D3 | Preserve MyForever's existing design tokens, themes, and visual identity. | Architecture is being migrated; product styling is not being redesigned. |
 | D4 | Use separate Vite entries: public `index.html` and authenticated `admin.html`. | `/` must remain public while all admin pages and APIs retain Basic Auth. |

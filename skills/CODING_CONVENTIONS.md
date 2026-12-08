@@ -11,5 +11,5 @@
 - Only mark ready/running after runtime readiness. Preserve null/unavailable metrics.
 - Tests use unittest, temporary paths, controlled child processes and mocked remote APIs.
 - React client: Prettier owns formatting (pre-commit + CI `format:check`); see COMMITS_AND_FORMATTING.md.
-- Commits: author `rajputshashank003`, no AI attribution; see [COMMITS_AND_FORMATTING.md](COMMITS_AND_FORMATTING.md).
+- Commits: the contributor's own identity (pinned in the maintainer's checkout), no AI attribution; see [COMMITS_AND_FORMATTING.md](COMMITS_AND_FORMATTING.md).
 - Update affected skills and summary.md after code changes.

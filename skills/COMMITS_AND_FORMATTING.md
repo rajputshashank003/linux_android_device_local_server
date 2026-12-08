@@ -4,17 +4,17 @@ Rules every human and AI agent (Codex, Claude, Cursor, Copilot, …) follows in 
 
 ## Commit authorship
 
-- Every commit is authored as **`rajputshashank003`** with email `120770676+rajputshashank003@users.noreply.github.com`.
-- Agents never author commits under their own name, a bot name, or another local account (for example a work account configured globally on the machine). Older commits by other accounts stay as they are; the rule applies to new commits.
+- Contributors commit under their own Git identity. Agents never author commits under their own name or a bot name; they use the identity of the human they work for.
+- In the maintainer's checkout the author is pinned with repo-local config, and the hook rejects any other author there:
 - Commit messages carry **no AI-agent attribution**: no `Co-Authored-By:` trailer naming an AI tool or vendor, and no "Generated with …" / "Created by …" lines. Human co-authors are fine.
-- Set the identity in this checkout before the first commit (repo-local, so other repos are not affected):
 
   ```bash
-  git config user.name rajputshashank003
-  git config user.email 120770676+rajputshashank003@users.noreply.github.com
+  git config myforever.requiredAuthor <name>
+  git config myforever.requiredEmail <email>   # optional
   ```
 
-- Enforcement: `client/.husky/commit-msg` runs `scripts/check_commit_message.sh`, which rejects a different author name or agent attribution and prints the fix. Tested in `tests/test_commit_rules.py`.
+  Without that config (any fork or contributor checkout) the author is not checked.
+- Enforcement: `client/.husky/commit-msg` runs `scripts/check_commit_message.sh`, which always rejects AI-agent attribution, rejects a different author only when `myforever.requiredAuthor`/`requiredEmail` is set, and prints the fix. Tested in `tests/test_commit_rules.py`.
 - Never bypass hooks with `--no-verify`. Fix the author or message instead.
 
 ## Formatting (React client)
@@ -34,5 +34,5 @@ Hooks are installed by `npm ci` (or `npm install`) in `client/` through the `pre
 
 ## Notes
 
-- After source changes, rebuild with `npm run build` and commit `client/dist`; CI's `scripts/check_dist_fresh.sh` fails on a stale build. The hook does not rebuild for you.
+- `client/dist` is build output and is ignored by Git. Never commit it. Build locally with `bash scripts/build_client.sh` (or `npm run build` in `client/`); `run_myforever.sh` does this automatically when Node.js is installed. CI builds it before the Python tests, and the release workflow attaches a prebuilt bundle to each `v*` tag.
 - Python files are not auto-formatted by this hook; follow `CODING_CONVENTIONS.md`.

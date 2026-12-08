@@ -20,7 +20,7 @@ Applies to Codex, Claude, Cursor, Copilot and future agents.
 16. Run relevant tests/compilation; report only executed checks and label historical results.
 17. Preserve auth, files, database, tunnel and supervisor unless task explicitly requires reviewed changes.
 18. Do not claim PRoot is Docker isolation or Android recovery is guaranteed.
-19. Commit only as `rajputshashank003`, never under your own or another account, and never add AI attribution (`Co-Authored-By`, "Generated with") to commit messages. See [COMMITS_AND_FORMATTING.md](../COMMITS_AND_FORMATTING.md).
+19. Commit under the human contributor's identity (the hook enforces `myforever.requiredAuthor` where it is set), never under an agent or bot name, and never add AI attribution (`Co-Authored-By`, "Generated with") to commit messages. Never commit `client/dist`. See [COMMITS_AND_FORMATTING.md](../COMMITS_AND_FORMATTING.md).
 20. Let Prettier format client code (pre-commit does it automatically); never write components on a single line or bypass hooks with `--no-verify`.
 
 For operations, determine the actual source of truth: checkout, live app root, supervisor and DB path. A repo edit does not necessarily update a separate live server.

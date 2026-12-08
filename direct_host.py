@@ -407,10 +407,22 @@ def _dns_watch():
         time.sleep(max(300, int(_config().get("dnsIntervalSeconds", 300))))
 
 
-def _start_caddy(confirmation):
-    cfg = _config(); host = cfg.get("hostname")
+def _require_confirmation(confirmation):
+    host = _config().get("hostname")
     if not host or confirmation != host:
         raise RuntimeError("Type the configured hostname exactly to confirm starting the direct service.")
+    return host
+
+
+def restart_caddy(confirmation):
+    """Restart the managed proxy, checking the confirmation before stopping the running one."""
+    _require_confirmation(confirmation)
+    _stop_pid(CADDY_PID, str(CADDYFILE.resolve()))
+    return _start_caddy(confirmation)
+
+
+def _start_caddy(confirmation):
+    host = _require_confirmation(confirmation)
     caddy = shutil.which("caddy")
     if not caddy:
         raise RuntimeError("Caddy is not installed. Termux provides it with: pkg install caddy")

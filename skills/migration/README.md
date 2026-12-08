@@ -17,7 +17,7 @@ See [the recorded defaults](../../docs/frontend-revamp/PLAN_DECISIONS.md). They 
 
 ## Commands
 
-Python: `python -m unittest discover -s tests -q`, `python scripts/validate_knowledge.py`, `python -m execution_engine.diagnostics`. Client (in `client/`): `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run e2e`; then `scripts/check_dist_fresh.sh` from the repo root. Browser and physical-device checks must be reported separately.
+Python: `python -m unittest discover -s tests -q`, `python scripts/validate_knowledge.py`, `python -m execution_engine.diagnostics`. Client (in `client/`): `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run e2e`. `client/dist` is not committed, so there is no freshness check; `scripts/build_client.sh` builds it. Browser and physical-device checks must be reported separately.
 
 ## Phase status
 

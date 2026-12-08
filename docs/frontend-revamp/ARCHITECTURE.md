@@ -9,7 +9,7 @@ SQLite is managed by `app_db.py`. Conversation history, hosting metadata and doc
 ## Target (incremental strangler)
 
 - `client/` owns React 18 + TypeScript + Vite source and tests.
-- `client/dist/` is the reviewed production build; CI rebuilds it and checks freshness.
+- `client/dist/` is local build output and is not committed (see PLAN_DECISIONS D1). `scripts/build_client.sh` builds it; CI builds it before the Python tests; tagged releases attach a prebuilt bundle.
 - Public `index.html` is a separate Vite entry. Authenticated `admin.html` is the entry for existing admin routes. Landing dependencies must not import admin screens or API clients.
 - The server's explicit allowlisted routes remain the only page paths. No catch-all is added. An empty `MYFOREVER_REACT_PAGES` selects legacy pages; page-by-page opt-in selects React only after rehearsal.
 - Build manifest files map to safe relative paths under `client/dist`. Public assets are only the landing entry's dependency closure. Admin chunks and manifest data stay Basic-auth protected. Admin route closures must include lazy chunks.

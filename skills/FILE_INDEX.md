@@ -30,16 +30,18 @@
 | docs/frontend-revamp/ | Migration decisions, inventory, baseline, architecture, parity and test/security reports. |
 | client/ | Staged React/Vite source and committed build; current screens are previews, not a full replacement. |
 | client/src/App.tsx | React admin route tree (default interface; legacy pages switchable). |
-| client/src/screens/ | React landing, workspace, Agent, database, Agentic Chat, hosting and Dev terminal screen work; migration incomplete. |
+| client/src/screens/ | React landing, workspace, Agent, database, Agentic Chat, hosting and Dev terminal screens (the default UI). |
 | client/src/screens/Agent/ | Agent screen, hook, typed context, file/model/RAG workflows, and focused behavior tests. |
 | client/src/utils/api_request/ | Same-origin typed client API modules and upload request boundary. |
-| client/dist/ | Committed Vite output used only when a React page is selected. |
+| client/dist/ | Local Vite build output (git-ignored). Served when a React page is selected; missing → classic pages. |
 | frontend_serving.py | Opt-in Vite manifest asset allowlist and public/admin entry closure. |
 | skills/migration/ | Generated source inventory, parity matrix, test/divergence ledgers and lessons. |
 | scripts/inventory_frontend.py | Generates legacy and client frontend inventories; static scan only. |
 | scripts/audit_test_strength.py | Flags common weak/skipped assertions in frontend tests. |
-| scripts/check_dist_fresh.sh | Rebuilds client assets and checks committed bundle freshness. |
-| scripts/check_commit_message.sh | commit-msg rule: author must be rajputshashank003; rejects AI-agent attribution. |
+| scripts/build_client.sh | Builds `client/dist` when missing or stale (`--auto` never fails, `--force` always builds). |
+| .github/workflows/ | `ci.yml` (Python + client checks), `release.yml` (prebuilt bundle on `v*` tags). |
+| .github/ISSUE_TEMPLATE/, .github/pull_request_template.md | Contributor issue forms and PR checklist. |
+| scripts/check_commit_message.sh | commit-msg rule: rejects AI-agent attribution; enforces `myforever.requiredAuthor` when configured. |
 | client/.husky/, client/.prettierrc.cjs | Pre-commit (Prettier, ESLint --fix, related Vitest via lint-staged) and commit-msg hooks; Prettier config. |
 | scripts/preview_frontend.sh | Starts loopback-only UI preview with Vite. |
 | tests/test_frontend_serving.py | Manifest allowlisting, React-default routing, legacy switch cookie/redirect and Basic Auth checks. |

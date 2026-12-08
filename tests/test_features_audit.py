@@ -678,6 +678,18 @@ class DirectHostAuditTests(unittest.TestCase):
         self.assertEqual(direct_host._dns_zone({'hostname': 'direct.example.org', 'dnsZone': 'example.org'}), 'example.org')
         self.assertIsNone(direct_host._dns_zone({}))
 
+    def test_restart_with_wrong_confirmation_keeps_the_running_proxy(self):
+        with patch.object(direct_host, '_config', return_value={'hostname': 'direct.example.org'}), \
+                patch.object(direct_host, '_stop_pid') as stop, \
+                patch.object(direct_host, '_start_caddy', return_value={'running': True}) as start:
+            with self.assertRaises(RuntimeError):
+                direct_host.restart_caddy('wrong.example.org')
+            stop.assert_not_called()
+            start.assert_not_called()
+            self.assertEqual(direct_host.restart_caddy('direct.example.org'), {'running': True})
+            stop.assert_called_once()
+            start.assert_called_once_with('direct.example.org')
+
 
 if __name__ == '__main__':
     unittest.main()

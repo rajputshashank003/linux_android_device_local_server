@@ -65,7 +65,7 @@ Tasker/MacroDroid-style automation was not installed. On stock Android, an autom
 
 ## Independent monitoring and optional standby
 
-No external uptime or notification provider is configured. To receive an alert independent of the tablet, configure an uptime checker on another system to request `https://files.costop.in/` at a reasonable interval (for example, 2–5 minutes), accept the existing HTTP 401 password challenge as “origin reachable,” and alert after 3 consecutive failures with a recovery notification. Do not provide it credentials or a private file URL. This only alerts; it cannot restart Termux or power on the tablet. A second host is optional: it should monitor first, and only serve read-only/static fallback content until a deliberate promotion with an explicit data-sync and split-brain plan. Automatic failover and data replication are not implemented.
+No external uptime or notification provider is configured. To receive an alert independent of the tablet, configure an uptime checker on another system to request your public hostname (for example `https://files.example.com/`) at a reasonable interval (for example, 2–5 minutes), accept the existing HTTP 401 password challenge as “origin reachable,” and alert after 3 consecutive failures with a recovery notification. Do not provide it credentials or a private file URL. This only alerts; it cannot restart Termux or power on the tablet. A second host is optional: it should monitor first, and only serve read-only/static fallback content until a deliberate promotion with an explicit data-sync and split-brain plan. Automatic failover and data replication are not implemented.
 
 ## Safe commands
 

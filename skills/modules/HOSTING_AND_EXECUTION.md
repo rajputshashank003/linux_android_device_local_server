@@ -14,4 +14,6 @@ Validate → assign ID and unique port → persist hosted_apps row/private confi
 
 Public data omits environment values. Logs are bounded/redacted. Public HTTP route requires configured separate origin and maps only registered apps. PRoot runs with the Termux user's permissions and is not hostile-code isolation; restrict deployments to trusted images.
 
-Relevant tests: tests/test_hosting.py. Separate mocked unit checks from real device OCI tests; docs/hosting-platform-final-report.md is historical unless freshly checked.
+The proxy returns 502 when an app is unreachable, normalises the request Content-Length, and ends unknown-length responses by closing the connection (never chunked on HTTP/1.0). Stop and failure paths kill the whole process group. Child processes (git clone, npm ci, proot) run with `_child_environment()`, which drops server secrets.
+
+Relevant tests: tests/test_hosting.py, tests/test_features_audit.py. Separate mocked unit checks from real device OCI tests; docs/hosting-platform-final-report.md is historical unless freshly checked.

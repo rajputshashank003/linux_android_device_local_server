@@ -42,13 +42,15 @@ The public landing page is available at `http://127.0.0.1:8000/`. Keep the termi
    cd linux_android_device_local_server
    ```
 
-4. Start MyForever:
+4. Optional, for the new interface: install Node.js (`pkg install nodejs-lts`). `run_myforever.sh` then builds the React client automatically. Without Node.js the classic interface is served; you can also download the prebuilt bundle from the [Releases](https://github.com/rajputshashank003/linux_android_device_local_server/releases) page instead of cloning.
+
+5. Start MyForever:
 
    ```sh
    bash run_myforever.sh
    ```
 
-5. Open `http://127.0.0.1:8000/admin` to sign in to the private application, or `/` for the public landing page.
+6. Open `http://127.0.0.1:8000/admin` to sign in to the private application, or `/` for the public landing page.
 
 To use Android shared storage, copy files into the repository's `shared/` directory using a file manager, or grant Termux storage access with `termux-setup-storage` and copy files from the resulting `~/storage/shared/` path. MyForever only serves files inside its own `shared/` folder.
 
@@ -111,7 +113,7 @@ A passing process/filesystem/loopback probe does not mean Docker/OCI image execu
 
 ## Install on Linux or macOS
 
-Install Python 3 and Git with your operating system's package manager, clone the repository, then run:
+Install Python 3 and Git with your operating system's package manager (and Node.js 20+ for the new interface; it is built automatically on start), clone the repository, then run:
 
 ```sh
 git clone https://github.com/rajputshashank003/linux_android_device_local_server.git
@@ -187,10 +189,10 @@ This checks the local origin, the observed outbound IPv4/IPv6, DNS authority and
 Prepare a dedicated hostname configuration (this only writes private local files):
 
 ```sh
-python direct_host.py configure direct.costop.in
+python direct_host.py configure direct.example.com
 ```
 
-Review the displayed authoritative DNS provider. Add a DNS-only `A` record for that dedicated hostname at the provider that is actually authoritative, pointing to the current public IPv4. Do not replace existing website, mail, or Cloudflare records. If the address changes, update that record manually unless the supported GoDaddy updater is explicitly configured. The optional GoDaddy updater only works when GoDaddy is authoritative and updates a reviewed, existing single A record; it is unavailable while another DNS provider is authoritative. If GoDaddy becomes authoritative after reviewing and copying every required record, configure it with `python ~/direct_host.py configure-godaddy costop.in direct --confirm-host direct.costop.in`; the terminal prompts for the API key and secret using hidden input. Do not put credentials in a command, browser, or repository.
+Review the displayed authoritative DNS provider. Add a DNS-only `A` record for that dedicated hostname at the provider that is actually authoritative, pointing to the current public IPv4. Do not replace existing website, mail, or Cloudflare records. If the address changes, update that record manually unless the supported GoDaddy updater is explicitly configured. The optional GoDaddy updater only works when GoDaddy is authoritative and updates a reviewed, existing single A record; it is unavailable while another DNS provider is authoritative. If GoDaddy becomes authoritative after reviewing and copying every required record, configure it with `python ~/direct_host.py configure-godaddy example.com direct --confirm-host direct.example.com`; the terminal prompts for the API key and secret using hidden input. Do not put credentials in a command, browser, or repository.
 
 On a router with a public WAN address, forward external TCP 80 to the Android device's current LAN address on port 8080, and TCP 443 to that device on port 443. Keep a stable LAN address/DHCP reservation. If the ISP blocks inbound traffic or uses CGNAT, request a public address from the ISP; DNS and certificates cannot bypass that restriction. The Android device must permit Termux background activity.
 
@@ -206,7 +208,7 @@ The React interface is the default. The classic (legacy) pages are still shipped
 - For the whole server: start it with `MYFOREVER_FRONTEND=legacy`.
 - Per page: `MYFOREVER_REACT_PAGES=landing,admin` serves only those pages with React.
 
-If `client/dist` is missing, the server serves the classic pages automatically.
+If `client/dist` is missing (no Node.js and no release bundle), the server serves the classic pages automatically. Build it any time with `bash scripts/build_client.sh`; set `MYFOREVER_SKIP_CLIENT_BUILD=1` to skip the automatic build on start.
 
 ## Useful project commands
 
