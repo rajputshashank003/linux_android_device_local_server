@@ -44,7 +44,18 @@ function renderInline(text: string): ReactNode[] {
 	});
 }
 
-export default function MarkdownText({ text }: { text: string }): React.JSX.Element {
+type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
+type MarkdownTextProps = {
+	text: string;
+
+	/** Heading level used for `#`; `##`/`###` follow. Keeps answers inside the page's heading outline. Default 1. */
+	headingLevel?: number;
+	className?: string;
+};
+
+/** Safe markdown subset rendered as React elements (never HTML strings). */
+export default function MarkdownText({ text, headingLevel = 1, className }: MarkdownTextProps): React.JSX.Element {
+	const base = Math.min(6, Math.max(1, Math.floor(headingLevel)));
 	const blocks: ReactNode[] = [];
 	let paragraph: string[] = [];
 	let list: { kind: 'ul' | 'ol'; items: string[] } | null = null;
@@ -94,17 +105,8 @@ export default function MarkdownText({ text }: { text: string }): React.JSX.Elem
 		if (heading) {
 			flushParagraph();
 			flushList();
-			const level = heading[1].length;
-			const content = renderInline(heading[2]);
-			blocks.push(
-				level === 1 ? (
-					<h1 key={`h-${blocks.length}`}>{content}</h1>
-				) : level === 2 ? (
-					<h2 key={`h-${blocks.length}`}>{content}</h2>
-				) : (
-					<h3 key={`h-${blocks.length}`}>{content}</h3>
-				),
-			);
+			const Heading = `h${Math.min(6, base + heading[1].length - 1)}` as HeadingTag;
+			blocks.push(<Heading key={`h-${blocks.length}`}>{renderInline(heading[2])}</Heading>);
 			continue;
 		}
 		const bullet = line.match(/^\s*[-*]\s+(.+)$/);
@@ -130,5 +132,5 @@ export default function MarkdownText({ text }: { text: string }): React.JSX.Elem
 				<code>{code.join('\n')}</code>
 			</pre>,
 		);
-	return <div className='markdown-content'>{blocks}</div>;
+	return <div className={className ? `markdown-content ${className}` : 'markdown-content'}>{blocks}</div>;
 }

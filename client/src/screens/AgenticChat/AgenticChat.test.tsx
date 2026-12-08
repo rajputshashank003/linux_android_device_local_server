@@ -1,62 +1,235 @@
-import { render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-import { operationsApi } from '../../utils/api_request/operations';
+import { MemoryRouter } from 'react-router-dom';
+import { toast, Toaster } from 'react-hot-toast';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { DialogProvider } from '../../components/Dialog/DialogContext';
+import { agentApi, agenticApi, type AgentConfig, type LocalStatus } from '../../utils/api_request/agent';
 import AgenticChat from './AgenticChat';
 
-vi.mock('../../utils/api_request/operations', () => ({
-	operationsApi: {
-		conversations: vi.fn().mockResolvedValue({ conversations: [] }),
-		conversation: vi.fn().mockResolvedValue({ messages: [] }),
-		createConversation: vi.fn().mockResolvedValue({ id: 'id1' }),
-		renameConversation: vi.fn(),
-		deleteConversation: vi.fn(),
-		agenticAsk: vi.fn().mockResolvedValue({ model: 'demo' }),
-		activity: vi.fn().mockResolvedValue({ events: [], cursor: 0 }),
-	},
-}));
 vi.mock('../../utils/api_request/agent', () => ({
 	agentApi: {
-		status: vi.fn().mockResolvedValue({ models: [{ id: 'demo', name: 'Demo' }] }),
-		localStatus: vi.fn().mockResolvedValue({}),
-		files: vi.fn().mockResolvedValue({ items: [] }),
+		status: vi.fn(),
+		localStatus: vi.fn(),
+		files: vi.fn(),
 		localAction: vi.fn(),
+		localLogs: vi.fn(),
+		memoryMetrics: vi.fn(),
+	},
+	agenticApi: {
+		conversations: vi.fn(),
+		conversation: vi.fn(),
+		create: vi.fn(),
+		rename: vi.fn(),
+		remove: vi.fn(),
+		ask: vi.fn(),
+		activity: vi.fn(),
 	},
 }));
-describe('AgenticChat', () => {
-	it('renders the conversation composer and empty state', async () => {
-		render(
-			<MemoryRouter>
+
+const CONFIG: AgentConfig = { configured: true, models: [{ id: 'remote-a', label: 'Remote A' }] };
+const LOCAL: LocalStatus = {
+	engineAvailable: true,
+	models: [{ id: 'local-a', name: 'Local A', installed: true }],
+	activeModel: 'local-a',
+	loaded: true,
+	inferenceReady: true,
+};
+
+const renderChat = () =>
+	render(
+		<MemoryRouter>
+			<DialogProvider>
+				<Toaster />
 				<AgenticChat />
-			</MemoryRouter>,
-		);
-		expect(await screen.findByRole('heading', { name: 'Agentic Chat' })).toBeInTheDocument();
-		expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument();
-		expect(await screen.findByText(/Start a conversation/)).toBeInTheDocument();
+			</DialogProvider>
+		</MemoryRouter>,
+	);
+
+describe('AgenticChat', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		toast.remove();
+		window.localStorage.clear();
+		vi.mocked(agentApi.status).mockResolvedValue(CONFIG);
+		vi.mocked(agentApi.localStatus).mockResolvedValue(LOCAL);
+		vi.mocked(agentApi.files).mockResolvedValue({ items: [{ path: 'notes.txt', name: 'notes.txt', indexable: true }] });
+		vi.mocked(agentApi.memoryMetrics).mockResolvedValue({
+			timestamp: '2026-12-08T10:00:00Z',
+			system: { usagePercent: 63, totalBytes: 4e9 },
+		});
+		vi.mocked(agenticApi.conversations).mockResolvedValue({ conversations: [] });
+		vi.mocked(agenticApi.conversation).mockResolvedValue({ id: 'c1', title: 'New chat', messages: [] });
+		vi.mocked(agenticApi.create).mockResolvedValue({ id: 'c1', title: 'New chat', updated_at: Date.now() / 1000 });
+		vi.mocked(agenticApi.ask).mockResolvedValue({ answer: 'world' });
+		vi.mocked(agenticApi.activity).mockResolvedValue({ events: [], cursor: 0, state: 'available', retained: 0 });
 	});
-	it('creates a conversation, refreshes its messages, then submits the question', async () => {
-		const user = userEvent.setup();
-		const conversation = vi.mocked(operationsApi.conversation);
-		conversation.mockResolvedValueOnce({ messages: [] }).mockResolvedValueOnce({
+
+	it('renders the greeting, composer and suggestions', async () => {
+		renderChat();
+		expect(screen.getByRole('heading', { name: 'Agentic Chat', level: 1 })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'What’s on your mind?' })).toBeInTheDocument();
+		expect(screen.getByRole('textbox', { name: 'Message' })).toBeInTheDocument();
+		expect(await screen.findByText('No saved conversations yet.')).toBeInTheDocument();
+		expect(within(screen.getByRole('group', { name: 'Suggestions' })).getAllByRole('button')).toHaveLength(3);
+	});
+
+	it('creates a conversation, sends, then shows the saved answer', async () => {
+		vi.mocked(agenticApi.conversation).mockResolvedValue({
+			id: 'c1',
+			title: 'New chat',
 			messages: [
-				{ role: 'user', content: 'hello' },
-				{ role: 'assistant', content: 'world' },
+				{ id: 1, role: 'user', content: 'hello' },
+				{ id: 2, role: 'assistant', content: 'world' },
 			],
 		});
-		vi.mocked(operationsApi.createConversation).mockResolvedValue({ id: 'id1', title: 'New chat' });
-		const ask = vi.mocked(operationsApi.agenticAsk);
-		ask.mockResolvedValue({ model: 'demo' });
-		render(
-			<MemoryRouter>
-				<AgenticChat />
-			</MemoryRouter>,
-		);
-		const textbox = await screen.findByRole('textbox', { name: 'Message' });
-		await user.type(textbox, 'hello');
+		const user = userEvent.setup();
+		renderChat();
+		await screen.findByText('No saved conversations yet.');
+		const box = screen.getByRole('textbox', { name: 'Message' });
+		await user.type(box, 'hello');
+		expect(screen.getByText('5/1800')).toBeInTheDocument();
 		await user.click(screen.getByRole('button', { name: 'Send' }));
 		expect(await screen.findByText('world')).toBeInTheDocument();
-		expect(ask).toHaveBeenCalledWith(expect.objectContaining({ conversationId: 'id1', question: 'hello' }));
-		expect(conversation).toHaveBeenCalledTimes(2);
+		expect(agenticApi.ask).toHaveBeenCalledWith(
+			expect.objectContaining({ conversationId: 'c1', question: 'hello', provider: 'openrouter', model: 'remote-a', selected: [] }),
+		);
+		expect(screen.getByRole('button', { name: 'Copy message' })).toBeInTheDocument();
+	});
+
+	it('regression: the model list is filtered by provider and the provider is persisted', async () => {
+		const user = userEvent.setup();
+		renderChat();
+		await user.click(await screen.findByRole('button', { name: /Model: Remote A/ }));
+		const list = screen.getByRole('listbox', { name: 'OpenRouter models' });
+		expect(within(list).getByText('Remote A')).toBeInTheDocument();
+		expect(within(list).queryByText('Local A')).not.toBeInTheDocument();
+		await user.click(screen.getByRole('tab', { name: 'Local AI' }));
+		const local = screen.getByRole('listbox', { name: 'Local models' });
+		expect(within(local).getByText('Local A')).toBeInTheDocument();
+		expect(within(local).queryByText('Remote A')).not.toBeInTheDocument();
+		expect(window.localStorage.getItem('myforever-agentic-provider')).toBe('local');
+	});
+
+	it('regression: a late status() response does not drop local models', async () => {
+		window.localStorage.setItem('myforever-agentic-provider', 'local');
+		let resolveStatus: (value: AgentConfig) => void = () => undefined;
+		vi.mocked(agentApi.status).mockReturnValue(new Promise((resolve) => (resolveStatus = resolve)));
+		const user = userEvent.setup();
+		renderChat();
+		await screen.findByRole('button', { name: /Model: Local A/ });
+		resolveStatus(CONFIG);
+		await user.click(screen.getByRole('button', { name: /Model: Local A/ }));
+		expect(within(screen.getByRole('listbox', { name: 'Local models' })).getByText('Local A')).toBeInTheDocument();
+		await user.click(screen.getByRole('tab', { name: 'OpenRouter' }));
+		expect(within(screen.getByRole('listbox', { name: 'OpenRouter models' })).getByText('Remote A')).toBeInTheDocument();
+	});
+
+	it('regression: the local action says Unload when the model is loaded and Load when it is not', async () => {
+		window.localStorage.setItem('myforever-agentic-provider', 'local');
+		vi.mocked(agentApi.localAction).mockResolvedValue({});
+		const user = userEvent.setup();
+		renderChat();
+		await user.click(await screen.findByRole('button', { name: /Model: Local A · Ready/ }));
+		expect(screen.queryByRole('button', { name: 'Load model' })).not.toBeInTheDocument();
+		vi.mocked(agentApi.localStatus).mockResolvedValue({ ...LOCAL, activeModel: '', loaded: false, inferenceReady: false });
+		await user.click(screen.getByRole('button', { name: 'Unload model' }));
+		expect(agentApi.localAction).toHaveBeenCalledWith('models/unload');
+		expect(await screen.findByRole('button', { name: 'Load model' })).toBeInTheDocument();
+	});
+
+	it('regression: rename and delete failures are reported instead of throwing', async () => {
+		vi.mocked(agenticApi.conversations).mockResolvedValue({
+			conversations: [{ id: 'c9', title: 'Trip plan', updated_at: Date.now() / 1000 }],
+		});
+		vi.mocked(agenticApi.rename).mockRejectedValue(new Error('boom'));
+		vi.mocked(agenticApi.remove).mockRejectedValue(new Error('gone'));
+		const user = userEvent.setup();
+		renderChat();
+		await user.click(await screen.findByRole('button', { name: 'Options for Trip plan' }));
+		await user.click(screen.getByRole('menuitem', { name: 'Rename' }));
+		const prompt = await screen.findByRole('dialog', { name: 'Rename conversation' });
+		const field = within(prompt).getByRole('textbox');
+		await user.clear(field);
+		await user.type(field, 'Holiday');
+		await user.click(within(prompt).getByRole('button', { name: /rename|save|ok/i }));
+		expect(await screen.findByText('Rename failed: boom')).toBeInTheDocument();
+		await user.click(screen.getByRole('button', { name: 'Options for Trip plan' }));
+		await user.click(screen.getByRole('menuitem', { name: 'Delete' }));
+		await user.click(within(await screen.findByRole('dialog', { name: 'Delete conversation?' })).getByRole('button', { name: 'Delete' }));
+		expect(await screen.findByText('Delete failed: gone')).toBeInTheDocument();
+	});
+
+	it('regression: conversations are grouped with relative dates', async () => {
+		const now = Date.now() / 1000;
+		vi.mocked(agenticApi.conversations).mockResolvedValue({
+			conversations: [
+				{ id: 'a', title: 'Fresh', updated_at: now },
+				{ id: 'b', title: 'Old', updated_at: now - 30 * 86400 },
+			],
+		});
+		renderChat();
+		expect(await screen.findByRole('heading', { name: 'Today' })).toBeInTheDocument();
+		expect(screen.getByRole('heading', { name: 'Earlier' })).toBeInTheDocument();
+		expect(screen.getByText('just now')).toBeInTheDocument();
+	});
+
+	it('regression: activity is polled while idle and rendered as a timeline, with RAM metrics', async () => {
+		vi.mocked(agenticApi.activity).mockResolvedValue({
+			events: [{ id: 5, message: 'Request received', status: 'working', overview: true, requestId: 'r1', level: 'INFO', source: 'api' }],
+			cursor: 5,
+			state: 'available',
+			retained: 1,
+		});
+		const user = userEvent.setup();
+		renderChat();
+		await waitFor(() => expect(agenticApi.activity).toHaveBeenCalledWith(expect.any(String), 0));
+		expect(await screen.findByRole('button', { name: 'RAM 63% used' })).toBeInTheDocument();
+		await user.click(screen.getByRole('button', { name: /Activity/ }));
+		const panel = screen.getByRole('region', { name: 'Agent activity' });
+		expect(within(panel).getByText('Request received')).toBeInTheDocument();
+		expect(panel.textContent).not.toContain('{');
+		await user.click(within(panel).getByRole('tab', { name: 'Logs' }));
+		expect(within(panel).getByRole('combobox', { name: 'Level' })).toBeInTheDocument();
+	});
+
+	it('regression: attachments show as removable pills and are sent as selected paths', async () => {
+		const user = userEvent.setup();
+		renderChat();
+		await screen.findByText('No saved conversations yet.');
+		await user.click(screen.getByRole('button', { name: 'Attach shared files' }));
+		await user.click(await screen.findByRole('button', { name: /notes\.txt/ }));
+		const pills = screen.getByRole('list', { name: 'Attached files' });
+		expect(within(pills).getByText('notes.txt')).toBeInTheDocument();
+		await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Use it');
+		await user.click(screen.getByRole('button', { name: 'Send' }));
+		await waitFor(() => expect(agenticApi.ask).toHaveBeenCalledWith(expect.objectContaining({ selected: ['notes.txt'] })));
+	});
+
+	it('regression: sending to an unloaded local model offers Load model in a toast', async () => {
+		window.localStorage.setItem('myforever-agentic-provider', 'local');
+		vi.mocked(agentApi.localStatus).mockResolvedValue({ ...LOCAL, activeModel: '', loaded: false, inferenceReady: false });
+		vi.mocked(agentApi.localAction).mockReturnValue(new Promise(() => {}));
+		const user = userEvent.setup();
+		renderChat();
+		await screen.findByRole('button', { name: /Model: Local A/ });
+		await user.type(screen.getByRole('textbox', { name: 'Message' }), 'hi');
+		await user.click(screen.getByRole('button', { name: 'Send' }));
+		await user.click(await screen.findByRole('button', { name: 'Load model' }));
+		expect(agentApi.localAction).toHaveBeenCalledWith('models/activate', { model: 'local-a' });
+		expect(agenticApi.ask).not.toHaveBeenCalled();
+	});
+
+	it('shows a failed send with Retry and keeps the draft', async () => {
+		vi.mocked(agenticApi.ask).mockRejectedValueOnce(new Error('Provider down'));
+		const user = userEvent.setup();
+		renderChat();
+		await screen.findByText('No saved conversations yet.');
+		await user.type(screen.getByRole('textbox', { name: 'Message' }), 'hello');
+		await user.click(screen.getByRole('button', { name: 'Send' }));
+		expect(await screen.findByText('Provider down')).toBeInTheDocument();
+		expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('hello');
+		await user.click(screen.getByRole('button', { name: 'Retry' }));
+		await waitFor(() => expect(agenticApi.ask).toHaveBeenCalledTimes(2));
 	});
 });
