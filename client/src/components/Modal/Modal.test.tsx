@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { EmbeddedContext } from '../ToolPanel/embedded';
 import Modal from './Modal';
 
 describe('Modal', () => {
@@ -54,5 +55,20 @@ describe('Modal', () => {
 		expect(document.body.style.overflow).toBe('');
 		expect(trigger).toHaveFocus();
 		trigger.remove();
+	});
+
+	it('leaves page scrolling alone inside the tool side panel', () => {
+		document.body.style.overflow = 'auto';
+		const { unmount } = render(
+			<EmbeddedContext.Provider value>
+				<Modal title='Preview' onClose={vi.fn()}>
+					body
+				</Modal>
+			</EmbeddedContext.Provider>,
+		);
+		expect(screen.getByRole('dialog')).toBeInTheDocument();
+		expect(document.body.style.overflow).toBe('auto');
+		unmount();
+		expect(document.body.style.overflow).toBe('auto');
 	});
 });

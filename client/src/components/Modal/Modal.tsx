@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { useIsEmbedded } from '../ToolPanel/embedded';
 
 type ModalProps = {
 	title: ReactNode;
@@ -18,6 +19,8 @@ const FOCUSABLE =
 /** Accessible modal: Escape and backdrop close it, focus is trapped and restored. */
 export default function Modal({ title, onClose, children, footer, width, className, bodyClassName }: ModalProps): React.JSX.Element {
 	const panel = useRef<HTMLDivElement>(null);
+	// Inside the tool side panel the dialog covers only the panel, so the page behind it must keep scrolling.
+	const embedded = useIsEmbedded();
 	const titleId = useId();
 	// Parents often pass a new inline `onClose` each render; keep the latest in a ref so the effect below runs
 	// once per open. Re-running it would move focus back to the first control on every parent re-render.
@@ -48,13 +51,13 @@ export default function Modal({ title, onClose, children, footer, width, classNa
 		};
 		document.addEventListener('keydown', key, true);
 		const overflow = document.body.style.overflow;
-		document.body.style.overflow = 'hidden';
+		if (!embedded) document.body.style.overflow = 'hidden';
 		return () => {
 			document.removeEventListener('keydown', key, true);
-			document.body.style.overflow = overflow;
+			if (!embedded) document.body.style.overflow = overflow;
 			previous?.focus?.();
 		};
-	}, []);
+	}, [embedded]);
 	return (
 		<div
 			className='modal-backdrop'
