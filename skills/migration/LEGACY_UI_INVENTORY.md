@@ -339,8 +339,12 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 - `/api/agentic/metrics/memory`
 - `/api/capabilities`
 - `/api/clipboard`
+- `/api/clipboard/folders`
+- `/api/clipboard/folders/${id}`
 - `/api/clipboard/history`
+- `/api/clipboard/history${historyQuery(params)}`
 - `/api/clipboard/history/${id}`
+- `/api/clipboard/history/bulk`
 - `/api/conversations`
 - `/api/conversations/${encodeURIComponent(id)}?${ownerQuery(owner)}`
 - `/api/conversations/delete`
