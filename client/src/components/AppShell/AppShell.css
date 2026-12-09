@@ -101,6 +101,24 @@
 	font-size: 13px;
 	font-weight: 550;
 }
+.app-body {
+	display: flex;
+	flex: 1;
+	align-items: stretch;
+	min-width: 0;
+}
+/* Page + tool panel. The panel and its divider stay in view while the page scrolls the window. */
+.app-split {
+	flex: 1;
+	min-width: 0;
+}
+.app-split > .split-pane,
+.app-split > .split-divider {
+	position: sticky;
+	top: var(--header-h);
+	align-self: flex-start;
+	height: calc(100dvh - var(--header-h));
+}
 .app-main {
 	flex: 1;
 	width: min(var(--content-w), 100% - 32px);
@@ -114,6 +132,14 @@
 }
 
 @media (max-width: 760px) {
+	/* The tool panel becomes a full-screen sheet above the page (AppShell sets data-overlay). */
+	.app-split[data-overlay] > .split-pane {
+		position: fixed;
+		inset: 0;
+		z-index: 90;
+		height: auto;
+		flex-basis: auto;
+	}
 	.app-header-inner {
 		width: calc(100% - 24px);
 		grid-template-columns: 1fr auto;

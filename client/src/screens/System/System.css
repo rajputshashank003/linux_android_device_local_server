@@ -421,7 +421,56 @@
 		grid-template-columns: 1fr;
 	}
 }
+/* Same layout when this screen sits in a narrow tool side panel (AppShell; see FRONTEND_REACT.md). */
+@container tool-panel (max-width: 860px) {
+	.sys-grid-2 {
+		grid-template-columns: 1fr;
+	}
+}
 @media (max-width: 560px) {
+	.sys-tiles {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 10px;
+	}
+	.sys-tile {
+		padding: 12px;
+	}
+	.sys-tile-value {
+		font-size: 21px;
+	}
+	.sys-spark {
+		display: none;
+	}
+	.sys-check {
+		grid-template-columns: 8px minmax(0, 1fr) auto;
+	}
+	.sys-check-detail {
+		grid-column: 2 / -1;
+		grid-row: 2;
+		white-space: normal;
+	}
+	.sys-log-row {
+		grid-template-columns: 44px minmax(0, 1fr);
+		row-gap: 0;
+	}
+	.sys-log-time,
+	.sys-log-source {
+		grid-column: 2;
+		font-size: 11px;
+	}
+	.sys-log-text {
+		grid-column: 2;
+	}
+	.sys-kv > div {
+		grid-template-columns: 1fr;
+		gap: 2px;
+	}
+	.sys-toolbar-actions {
+		margin-left: 0;
+	}
+}
+/* Same layout when this screen sits in a narrow tool side panel (AppShell; see FRONTEND_REACT.md). */
+@container tool-panel (max-width: 560px) {
 	.sys-tiles {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: 10px;

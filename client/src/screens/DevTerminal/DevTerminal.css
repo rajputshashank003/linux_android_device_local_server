@@ -429,7 +429,56 @@
 		grid-template-columns: 1fr;
 	}
 }
+/* Same layout when this screen sits in a narrow tool side panel (AppShell; see FRONTEND_REACT.md). */
+@container tool-panel (max-width: 760px) {
+	.term-root {
+		gap: 0;
+		height: calc(var(--term-vh, 100dvh) - var(--term-top, 104px));
+	}
+	.term-toolbar {
+		gap: 8px;
+		padding: 8px 10px;
+		border-bottom: 1px solid var(--line);
+	}
+	.term-cwd,
+	.term-new span,
+	.term-action:not(.pinned) {
+		display: none;
+	}
+	.term-new {
+		padding: 0 9px;
+	}
+	.term-menu {
+		display: block;
+	}
+	.term-notices,
+	.term-root > .notice {
+		padding: 8px 10px 0;
+	}
+	.term-card {
+		padding: 6px 4px 4px 6px;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
+	}
+	.term-keys {
+		padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+		border-top: 1px solid var(--line);
+		background: var(--surface);
+	}
+	.term-settings-grid {
+		grid-template-columns: 1fr;
+	}
+}
 @media (max-width: 420px) {
+	.term-badge {
+		max-width: 92px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+}
+/* Same layout when this screen sits in a narrow tool side panel (AppShell; see FRONTEND_REACT.md). */
+@container tool-panel (max-width: 420px) {
 	.term-badge {
 		max-width: 92px;
 		overflow: hidden;

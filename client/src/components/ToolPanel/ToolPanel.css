@@ -1,0 +1,123 @@
+/* Tool side panel: quiet chrome around a screen embedded with ToolHost. Tokens only (light + dark). */
+.tool-panel {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-width: 0;
+	background: var(--bg-subtle);
+}
+.tool-panel-header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	height: 40px;
+	padding: 0 8px 0 14px;
+	border-bottom: 1px solid var(--line);
+	flex: none;
+}
+.tool-panel-title {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--ink-soft);
+	font-size: 12px;
+	font-weight: 550;
+	letter-spacing: -0.005em;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.tool-panel-title svg {
+	width: 14px;
+	height: 14px;
+	flex: none;
+	color: var(--muted);
+}
+.tool-panel-actions {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+.tool-panel-action {
+	display: inline-grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-pill);
+	background: transparent;
+	color: var(--muted);
+	cursor: pointer;
+	transition:
+		background var(--dur) var(--ease),
+		color var(--dur) var(--ease);
+}
+.tool-panel-action svg {
+	width: 14px;
+	height: 14px;
+}
+.tool-panel-action:hover {
+	background: var(--surface-hover);
+	color: var(--ink);
+}
+.tool-panel-action:focus-visible {
+	outline: none;
+	box-shadow: var(--ring);
+}
+
+/* The body is the size container for the embedded screen (screens mirror their narrow @media rules as
+   @container tool-panel rules) and, through the layout containment that implies, the containing block for
+   their fixed-position dialogs and drawers, which therefore cover the panel rather than the page. It does not
+   scroll itself, so those stay in view; .tool-host scrolls. Screens that size from the viewport on their own
+   page fill the panel instead (see "Tool side panel" in skills/modules/FRONTEND_REACT.md). */
+.tool-panel-body {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+	container: tool-panel / inline-size;
+}
+.tool-host {
+	height: 100%;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+.tool-host-root {
+	min-height: 100%;
+	padding: 16px;
+}
+.tool-panel-body .term-root {
+	position: absolute;
+	inset: 12px;
+	height: auto;
+	min-height: 0;
+}
+.tool-panel-body .agentic-page {
+	--agentic-h: auto;
+	position: absolute;
+	inset: 16px;
+	height: auto;
+	min-height: 0;
+}
+.tool-panel-body .page-header h1 {
+	font-size: 20px;
+}
+
+/* Narrow screens: the panel is a full-screen sheet above the page. */
+.tool-panel[data-overlay] {
+	background: var(--bg);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.tool-panel[data-overlay] {
+		animation: tool-sheet-in 180ms var(--ease);
+	}
+}
+@keyframes tool-sheet-in {
+	from {
+		transform: translateY(12px);
+		opacity: 0;
+	}
+}

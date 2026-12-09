@@ -3,7 +3,8 @@ import { CAPABILITIES_FALLBACK, getCapabilities, type Capabilities } from '../ut
 
 type CapabilitiesState = { capabilities: Capabilities; loaded: boolean };
 
-const CapabilitiesContext = createContext<CapabilitiesState | null>(null);
+/** Exported only so the tool side panel can bridge the value into its separate React root. */
+export const CapabilitiesContext = createContext<CapabilitiesState | null>(null);
 
 type ProviderProps = {
 	children: ReactNode;

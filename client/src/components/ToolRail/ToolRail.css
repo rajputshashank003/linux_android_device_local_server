@@ -1,0 +1,204 @@
+/* Tool rail: slim icon column that peeks its labels as an overlay (clip-path, so the page never reflows)
+   and pushes the page only when pinned. Colours from tokens.css only. */
+.tool-rail {
+	--rail-w: 52px;
+	--rail-open-w: 216px;
+	position: sticky;
+	top: var(--header-h);
+	z-index: 40;
+	flex: none;
+	align-self: flex-start;
+	width: var(--rail-w);
+	height: calc(100dvh - var(--header-h));
+	border-right: 1px solid var(--line);
+}
+.tool-rail[data-pinned] {
+	width: var(--rail-open-w);
+}
+.tool-rail-surface {
+	position: absolute;
+	inset: 0 auto 0 0;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: var(--rail-open-w);
+	padding: 8px;
+	border-right: 1px solid var(--line);
+	background: var(--bg);
+	/* Collapsed: show only the rail's own width, leaving its 1px border visible. */
+	clip-path: inset(0 calc(100% - var(--rail-w) + 1px) 0 0);
+	transition:
+		clip-path 150ms var(--ease),
+		box-shadow 150ms var(--ease);
+}
+.tool-rail[data-expanded] .tool-rail-surface {
+	clip-path: inset(0 -32px 0 0);
+}
+.tool-rail[data-expanded]:not([data-pinned]) .tool-rail-surface {
+	box-shadow: var(--shadow-lg);
+}
+.tool-rail-list {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 6px 0 0;
+	border-top: 1px solid var(--line);
+	list-style: none;
+}
+.tool-rail-row {
+	position: relative;
+}
+.tool-rail-item {
+	display: flex;
+	align-items: center;
+	gap: 11px;
+	width: 100%;
+	height: 34px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--muted);
+	font: inherit;
+	font-size: 13px;
+	font-weight: 520;
+	text-align: left;
+	white-space: nowrap;
+	cursor: pointer;
+	transition:
+		background 150ms var(--ease),
+		color 150ms var(--ease);
+}
+.tool-rail-item svg {
+	width: 16px;
+	height: 16px;
+	flex: none;
+	stroke-width: 1.9;
+}
+.tool-rail-item:hover {
+	background: var(--surface-hover);
+	color: var(--ink);
+}
+.tool-rail-item:focus-visible {
+	outline: none;
+	box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.tool-rail-item[aria-pressed='true'] {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.tool-rail-pin[aria-pressed='true'] {
+	background: transparent;
+	color: var(--ink-soft);
+}
+.tool-rail-item[aria-disabled='true'] {
+	color: var(--faint);
+	cursor: default;
+}
+.tool-rail-item[aria-disabled='true']:hover {
+	background: transparent;
+	color: var(--faint);
+}
+.tool-rail-label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	opacity: 0;
+	transition: opacity 150ms var(--ease);
+}
+.tool-rail-hint {
+	color: var(--faint);
+	font-size: 11px;
+	font-weight: 500;
+	opacity: 0;
+	transition: opacity 150ms var(--ease);
+}
+.tool-rail[data-expanded] .tool-rail-label,
+.tool-rail[data-expanded] .tool-rail-hint {
+	opacity: 1;
+}
+.tool-rail-row[data-open] .tool-rail-item {
+	padding-right: 34px;
+}
+.tool-rail-close {
+	position: absolute;
+	top: 50%;
+	right: 5px;
+	display: none;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-pill);
+	background: transparent;
+	color: var(--muted);
+	transform: translateY(-50%);
+	cursor: pointer;
+	transition:
+		background 150ms var(--ease),
+		color 150ms var(--ease);
+}
+.tool-rail-close svg {
+	width: 13px;
+	height: 13px;
+}
+.tool-rail[data-expanded] .tool-rail-row:hover .tool-rail-close,
+.tool-rail[data-expanded] .tool-rail-row:focus-within .tool-rail-close,
+.tool-rail[data-variant='drawer'] .tool-rail-close {
+	display: inline-grid;
+}
+.tool-rail-close:hover {
+	background: color-mix(in srgb, var(--accent) 16%, transparent);
+	color: var(--ink);
+}
+.tool-rail-close:focus-visible {
+	outline: none;
+	box-shadow: var(--ring);
+}
+.tool-rail-heading {
+	margin: 4px 10px 2px;
+	color: var(--muted);
+	font-size: 11px;
+	font-weight: 550;
+	letter-spacing: 0.02em;
+	text-transform: uppercase;
+}
+
+/* Narrow screens: a drawer under the header, opened from the header's Tools button. */
+.tool-rail[data-variant='drawer'] {
+	position: fixed;
+	top: 0;
+	bottom: 0;
+	left: 0;
+	z-index: 95;
+	width: min(280px, 82vw);
+	height: auto;
+	border-right: 0;
+}
+.tool-rail[data-variant='drawer'] .tool-rail-surface {
+	inset: 0;
+	width: 100%;
+	padding: 12px 10px;
+	clip-path: none;
+	box-shadow: var(--shadow-lg);
+}
+.tool-rail-scrim {
+	position: fixed;
+	inset: 0;
+	z-index: 94;
+	background: color-mix(in srgb, var(--ink) 28%, transparent);
+}
+@media (prefers-reduced-motion: no-preference) {
+	.tool-rail[data-variant='drawer'] .tool-rail-surface {
+		animation: tool-drawer-in 180ms var(--ease);
+	}
+}
+@keyframes tool-drawer-in {
+	from {
+		transform: translateX(-24px);
+		opacity: 0;
+	}
+}

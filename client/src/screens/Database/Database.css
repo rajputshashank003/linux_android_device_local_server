@@ -237,3 +237,19 @@ th[aria-sort='descending'] .db-sort-icon {
 		gap: 4px;
 	}
 }
+/* Same layout when this screen sits in a narrow tool side panel (AppShell; see FRONTEND_REACT.md). */
+@container tool-panel (max-width: 760px) {
+	.db-layout {
+		grid-template-columns: 1fr;
+	}
+	.db-tables {
+		display: none;
+	}
+	.db-table-select {
+		display: grid;
+	}
+	.db-record > div {
+		grid-template-columns: 1fr;
+		gap: 4px;
+	}
+}

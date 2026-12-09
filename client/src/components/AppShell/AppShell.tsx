@@ -1,9 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { FolderOpen, Server, Sparkles, TerminalSquare } from 'lucide-react';
+import { FolderOpen, PanelsTopLeft, Server, Sparkles, TerminalSquare } from 'lucide-react';
+import { CapabilitiesContext } from '../../context/CapabilitiesContext';
+import { readStorage, writeStorage } from '../../utils/storage';
 import GlobalMenu from '../GlobalMenu/GlobalMenu';
 import ThemeToggle from '../ThemeToggle/ThemeToggle';
 import BrandMark from '../BrandMark/BrandMark';
+import SplitPane, { useSplitDrag } from '../SplitPane';
+import ToolPanel, { TOOLS, TOOL_PANEL_SIZE_KEY, isToolPage, useMediaQuery, useToolPanel, type ToolId } from '../ToolPanel';
+import ToolRail, { RAIL_PIN_KEY, type RailTool } from '../ToolRail';
 import './AppShell.css';
 
 export const PRIMARY_NAV = [
@@ -22,10 +27,45 @@ const TITLES: Array<[(path: string) => boolean, string]> = [
 	[(path) => path === '/dev', 'Terminal'],
 ];
 
-export default function AppShell(): React.JSX.Element {
+/** At or below this width the tool panel is a full-screen sheet and the rail is a drawer. */
+export const NARROW_QUERY = '(max-width: 760px)';
+const PANEL_ID = 'tool-panel';
+
+type AppShellProps = {
+	/** Screen routes the tool side panel can render (App.tsx passes the same routes as the page). */
+	panelRoutes?: ReactNode;
+};
+
+export default function AppShell({ panelRoutes = null }: AppShellProps): React.JSX.Element {
 	const location = useLocation();
 	const [authExpired, setAuthExpired] = useState(false);
+	const [pinned, setPinned] = useState(() => readStorage(RAIL_PIN_KEY) === '1');
+	const [drawerOpen, setDrawerOpen] = useState(false);
+	const narrow = useMediaQuery(NARROW_QUERY);
+	const panel = useToolPanel();
+	const capabilities = useContext(CapabilitiesContext);
+	const split = useSplitDrag({
+		side: panel.side,
+		defaultSize: 480,
+		minSize: 320,
+		maxSize: 1400,
+		minPrimary: 360,
+		collapseBelow: 160,
+		storageKey: TOOL_PANEL_SIZE_KEY,
+	});
+	const drawerButton = useRef<HTMLButtonElement>(null);
 	const isTerminal = location.pathname === '/dev';
+
+	const tools = useMemo<RailTool[]>(() => {
+		const enabled = (feature?: string) => !feature || !capabilities?.loaded || capabilities.capabilities[feature] === true;
+		return TOOLS.filter((tool) => enabled(tool.feature)).map((tool) => ({
+			...tool,
+			current: isToolPage(tool, location.pathname, location.search),
+		}));
+	}, [capabilities, location.pathname, location.search]);
+	// A tool that is the page itself is never opened twice; it comes back when the user leaves that page.
+	const openTool = tools.find((tool) => tool.id === panel.tool && !tool.current) ?? null;
+
 	useEffect(() => {
 		const handler = () => setAuthExpired(true);
 		window.addEventListener('myforever:auth-required', handler);
@@ -36,6 +76,34 @@ export default function AppShell(): React.JSX.Element {
 		const title = TITLES.find(([match]) => match(location.pathname))?.[1];
 		if (title) document.title = `${title} · MyFile`;
 	}, [location.pathname]);
+	useEffect(() => {
+		if (!narrow) setDrawerOpen(false);
+	}, [narrow]);
+
+	const togglePin = useCallback(() => {
+		setPinned((value) => !value);
+	}, []);
+	useEffect(() => writeStorage(RAIL_PIN_KEY, pinned ? '1' : '0'), [pinned]);
+	const { open: openPanel, close: closePanel } = panel;
+	const { restore } = split;
+	const openToolPanel = useCallback(
+		(id: ToolId) => {
+			openPanel(id);
+			restore();
+		},
+		[openPanel, restore],
+	);
+	const toggleDrawer = useCallback(() => setDrawerOpen((value) => !value), []);
+	const dismissDrawer = useCallback(() => {
+		setDrawerOpen(false);
+		drawerButton.current?.focus();
+	}, []);
+	const openAsPage = useCallback(() => {
+		const target = panel.path || openTool?.href;
+		closePanel();
+		if (target) window.location.assign(target);
+	}, [closePanel, openTool, panel.path]);
+
 	return (
 		<div className={isTerminal ? 'app-shell is-terminal' : 'app-shell'}>
 			<a className='skip-link' href='#main'>
@@ -57,6 +125,18 @@ export default function AppShell(): React.JSX.Element {
 						))}
 					</nav>
 					<div className='app-header-actions'>
+						{narrow && (
+							<button
+								ref={drawerButton}
+								className='icon-button ghost'
+								type='button'
+								aria-label='Open a tool beside this page'
+								title='Tools'
+								aria-expanded={drawerOpen}
+								onClick={toggleDrawer}>
+								<PanelsTopLeft aria-hidden='true' />
+							</button>
+						)}
 						<ThemeToggle />
 						<GlobalMenu />
 					</div>
@@ -70,9 +150,56 @@ export default function AppShell(): React.JSX.Element {
 					</button>
 				</div>
 			)}
-			<main id='main' className='app-main' key={location.pathname}>
-				<Outlet />
-			</main>
+			<div className='app-body'>
+				{!narrow && (
+					<ToolRail
+						tools={tools}
+						openId={openTool?.id ?? null}
+						onOpen={openToolPanel}
+						onClose={closePanel}
+						pinned={pinned}
+						onTogglePin={togglePin}
+						panelId={PANEL_ID}
+					/>
+				)}
+				<SplitPane
+					split={split}
+					className='app-split'
+					paneId={PANEL_ID}
+					label='Resize tool panel'
+					overlay={narrow}
+					pane={
+						openTool && (
+							<ToolPanel
+								tool={openTool}
+								side={panel.side}
+								initialPath={panel.path || openTool.href}
+								routes={panelRoutes}
+								onPathChange={panel.setPath}
+								onSwap={panel.swap}
+								onOpenPage={openAsPage}
+								onClose={closePanel}
+								overlay={narrow}
+							/>
+						)
+					}>
+					{/* Keyed by path: each page mounts fresh. The panel lives outside it and survives in-app navigation. */}
+					<main id='main' className='app-main' key={location.pathname}>
+						<Outlet />
+					</main>
+				</SplitPane>
+				{narrow && drawerOpen && (
+					<ToolRail
+						variant='drawer'
+						tools={tools}
+						openId={openTool?.id ?? null}
+						onOpen={openToolPanel}
+						onClose={closePanel}
+						onDismiss={dismissDrawer}
+						panelId={PANEL_ID}
+					/>
+				)}
+			</div>
 		</div>
 	);
 }

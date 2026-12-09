@@ -3,6 +3,7 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { DialogProvider } from '../../components/Dialog/DialogContext';
+import { EmbeddedContext, TOOL_PANEL_ATTR } from '../../components/ToolPanel/embedded';
 import { CapabilitiesProvider } from '../../context/CapabilitiesContext';
 import type { Capabilities } from '../../utils/api_request/capabilities';
 import Workspace from './Workspace';
@@ -155,5 +156,69 @@ describe('Workspace files', () => {
 		renderWorkspace('/admin?section=health');
 		expect(screen.getByRole('heading', { name: 'Health', level: 1 })).toBeInTheDocument();
 		expect(screen.getByText('health section')).toBeInTheDocument();
+	});
+});
+
+describe('Workspace embedded in the tool side panel', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+		files.list.mockResolvedValue({ path: '', items: [note] });
+	});
+
+	function renderPageAndPanel() {
+		const panelProps = { [TOOL_PANEL_ATTR]: 'files' };
+		return render(
+			<CapabilitiesProvider value={ALL}>
+				<DialogProvider>
+					<div data-testid='page'>
+						<MemoryRouter initialEntries={['/admin?section=files']}>
+							<Workspace />
+						</MemoryRouter>
+					</div>
+					<section data-testid='panel' {...panelProps}>
+						<EmbeddedContext.Provider value={true}>
+							<MemoryRouter initialEntries={['/admin']}>
+								<Workspace />
+							</MemoryRouter>
+						</EmbeddedContext.Provider>
+					</section>
+				</DialogProvider>
+			</CapabilitiesProvider>,
+		);
+	}
+
+	it('does not change the tab title', async () => {
+		document.title = 'Terminal · MyFile';
+		render(
+			<CapabilitiesProvider value={ALL}>
+				<EmbeddedContext.Provider value={true}>
+					<MemoryRouter initialEntries={['/admin?section=health']}>
+						<Workspace />
+					</MemoryRouter>
+				</EmbeddedContext.Provider>
+			</CapabilitiesProvider>,
+		);
+		expect(await screen.findByText('health section')).toBeInTheDocument();
+		expect(document.title).toBe('Terminal · MyFile');
+	});
+
+	it('leaves "/" and Ctrl+K to the page unless focus is inside the panel', async () => {
+		renderPageAndPanel();
+		const page = within(screen.getByTestId('page'));
+		const panel = within(screen.getByTestId('panel'));
+		await waitFor(() => expect(panel.getByRole('button', { name: 'note.txt' })).toBeInTheDocument());
+		const pageSearch = page.getByRole('searchbox', { name: 'Search files' });
+		const panelSearch = panel.getByRole('searchbox', { name: 'Search files' });
+
+		await userEvent.keyboard('/');
+		expect(pageSearch).toHaveFocus();
+
+		panel.getByRole('button', { name: 'note.txt' }).focus();
+		await userEvent.keyboard('{Control>}k{/Control}');
+		expect(panelSearch).toHaveFocus();
+
+		page.getByRole('button', { name: 'note.txt' }).focus();
+		await userEvent.keyboard('{Control>}k{/Control}');
+		expect(pageSearch).toHaveFocus();
 	});
 });

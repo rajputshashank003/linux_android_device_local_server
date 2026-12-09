@@ -19,6 +19,10 @@ MyForever (rajputshashank003/linux_android_device_local_server) is a self-hosted
 - lan_host.py, lan_access.py, lan_network.py, mdns_advertise.py: Termux manager, local proxy, network discovery. Scripts include service manager, boot hook and optional JobScheduler fallback. Boot and scheduled recovery set `MYFOREVER_SKIP_CLIENT_BUILD=1` to prioritize backend startup.
 - execution_engine/ is controlled diagnostics, not deployment management. tests/ contains unittest suite. docs/ contains operational/history reports.
 
+## React tool sidebar
+
+Admin pages have a Chrome-style tool rail (hover/keyboard peek, pin) that opens any tool (Files, Clipboard, Agentic, Terminal, Hosting, Health, Database) in a side panel beside the current page, split by a draggable WAI-ARIA divider (no new dependency). The panel renders the screen in its own React root and MemoryRouter (no iframe; CSP forbids framing), persists tool/side/location/width across the full-page navigations, and becomes a full-screen sheet at <= 760px. Embedded screens must not set the title or steal global shortcuts and size from the panel container. Details: skills/modules/FRONTEND_REACT.md "Tool sidebar, side panel and splitter".
+
 ## Route and security model
 
 / is public landing. /admin, /agentic, /host, /dev, APIs and file operations are server-side Basic-auth protected. Browser mutations also check same-origin metadata. /ws/chat is behind HTTP auth. /ws/dev separately requires authenticated one-use origin/session/purpose ticket and controller/auth leases. This is actual shell access as Termux user. /hosted routes have separate publication/origin logic. Never rely on frontend hiding or window.akret for backend authorization.

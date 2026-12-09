@@ -955,3 +955,45 @@
 		height: 92dvh;
 	}
 }
+/* Same layout when this screen sits in a narrow tool side panel (AppShell; see FRONTEND_REACT.md). */
+@container tool-panel (max-width: 760px) {
+	.ws-list-head {
+		display: none;
+	}
+	.ws-row {
+		grid-template-columns: minmax(0, 1fr) auto;
+		padding: 8px 6px 8px 12px;
+	}
+	.ws-cell-meta {
+		display: none;
+	}
+	.ws-row-meta {
+		display: block;
+	}
+	.ws-hide-sm {
+		display: none;
+	}
+	.ws-sort select {
+		min-width: 0;
+	}
+	.ws-toolbar-group {
+		width: 100%;
+	}
+	.ws-sort {
+		flex: 1;
+	}
+	.ws-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 10px;
+	}
+	.ws-chat {
+		height: calc(100dvh - 230px);
+		min-height: 420px;
+	}
+	.ws-msg {
+		max-width: 92%;
+	}
+	.ws-preview-modal {
+		height: 92dvh;
+	}
+}
