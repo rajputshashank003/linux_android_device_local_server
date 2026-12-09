@@ -34,3 +34,17 @@ if (!window.matchMedia) {
 		dispatchEvent: () => false,
 	});
 }
+
+// jsdom has no PointerEvent: without it fireEvent.pointer* drops pointerId, pointerType and button.
+if (!window.PointerEvent) {
+	class PointerEventPolyfill extends MouseEvent {
+		pointerId: number;
+		pointerType: string;
+		constructor(type: string, init: ConstructorParameters<typeof MouseEvent>[1] & { pointerId?: number; pointerType?: string } = {}) {
+			super(type, init);
+			this.pointerId = init.pointerId ?? 1;
+			this.pointerType = init.pointerType ?? 'mouse';
+		}
+	}
+	Object.defineProperty(window, 'PointerEvent', { configurable: true, value: PointerEventPolyfill });
+}
