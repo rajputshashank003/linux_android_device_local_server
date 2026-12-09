@@ -551,6 +551,28 @@
 		grid-template-columns: 1fr;
 	}
 }
+/* Narrow split: the 1/2 switcher shares the row, so keep the session tabs usable and shrink the status badge to its dot. */
+@media (max-width: 760px) {
+	.term-toolbar:has(.term-pane-switch) .term-tabs {
+		min-width: 88px;
+	}
+	.term-toolbar:has(.term-pane-switch) .term-new {
+		flex: none;
+	}
+	/* The 1/2 switcher already reaches the other pane's shell. */
+	.term-toolbar:has(.term-pane-switch) .term-tab[data-other-pane='true'] {
+		display: none;
+	}
+	.term-toolbar:has(.term-pane-switch) .term-toolbar-end {
+		flex: none;
+		gap: 6px;
+	}
+	.term-toolbar:has(.term-pane-switch) .term-badge {
+		gap: 0;
+		padding-inline: 7px;
+		font-size: 0;
+	}
+}
 @media (prefers-reduced-motion: reduce) {
 	.term-latest {
 		animation: none;
