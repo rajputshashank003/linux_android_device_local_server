@@ -49,7 +49,8 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 		defaultSize: 480,
 		minSize: 320,
 		maxSize: 1400,
-		minPrimary: 360,
+		// Below ~600px the page's own desktop layout (e.g. Agentic's two columns) overflows: it follows the window, not its width.
+		minPrimary: 600,
 		collapseBelow: 160,
 		storageKey: TOOL_PANEL_SIZE_KEY,
 	});
