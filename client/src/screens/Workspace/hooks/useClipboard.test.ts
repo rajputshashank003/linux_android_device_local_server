@@ -6,12 +6,22 @@ const api = vi.hoisted(() => ({ get: vi.fn(), set: vi.fn(), history: vi.fn(), en
 vi.mock('../../../utils/api_request/clipboard', () => ({ clipboardApi: api, CLIPBOARD_MAX_BYTES: 10 * 1024 * 1024 }));
 
 const entry = { id: 5, preview: 'big', truncated: true, size: 5_000_000, lines: 1, created: '2026-12-08T10:00:00+0530' };
+/** The history response; `current` (not items[0]) identifies the shared clipboard. */
+const listing = (items: (typeof entry)[], current = items[0]) => ({
+	items,
+	more: false,
+	folders: [],
+	counts: { all: items.length, pinned: 0, unfiled: items.length },
+	current: current ? { id: current.id, created: current.created } : null,
+	maxBytes: 10485760,
+	maxItems: 100,
+});
 
 describe('useClipboard polling', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
 		vi.useFakeTimers({ shouldAdvanceTime: true });
-		api.history.mockResolvedValue({ items: [entry], maxBytes: 10485760, maxItems: 100 });
+		api.history.mockResolvedValue(listing([entry]));
 		api.get.mockResolvedValue({ id: 5, text: 'big text', updated: entry.created });
 	});
 	afterEach(() => vi.useRealTimers());
@@ -25,11 +35,7 @@ describe('useClipboard polling', () => {
 		expect(api.history.mock.calls.length).toBeGreaterThanOrEqual(3);
 		expect(api.get).toHaveBeenCalledTimes(1);
 
-		api.history.mockResolvedValue({
-			items: [{ ...entry, id: 6, created: '2026-12-08T10:05:00+0530' }, entry],
-			maxBytes: 10485760,
-			maxItems: 100,
-		});
+		api.history.mockResolvedValue(listing([{ ...entry, id: 6, created: '2026-12-08T10:05:00+0530' }, entry]));
 		api.get.mockResolvedValue({ id: 6, text: 'newer', updated: '2026-12-08T10:05:00+0530' });
 		await act(async () => {
 			await vi.advanceTimersByTimeAsync(2600);
@@ -42,12 +48,12 @@ describe('useClipboard polling', () => {
 		const { result } = renderHook(() => useClipboard());
 		await waitFor(() => expect(result.current.text).toBe('big text'));
 		act(() => result.current.setText('my draft'));
-		api.history.mockResolvedValue({ items: [{ ...entry, id: 7, created: '2026-12-08T10:06:00+0530' }], maxBytes: 10485760, maxItems: 100 });
+		api.history.mockResolvedValue(listing([{ ...entry, id: 7, created: '2026-12-08T10:06:00+0530' }]));
 		await act(async () => {
 			await vi.advanceTimersByTimeAsync(2600);
 		});
 		expect(result.current.text).toBe('my draft');
-		expect(result.current.history[0].id).toBe(7);
+		expect(result.current.currentId).toBe(7);
 	});
 
 	it('applies a slow response instead of letting later polls supersede it', async () => {
@@ -60,7 +66,7 @@ describe('useClipboard polling', () => {
 		// Polls while the first request is still pending are skipped, not stacked.
 		expect(api.history).toHaveBeenCalledTimes(1);
 		await act(async () => {
-			resolveSlow({ items: [entry], maxBytes: 10485760, maxItems: 100 });
+			resolveSlow(listing([entry]));
 		});
 		await waitFor(() => expect(result.current.text).toBe('big text'));
 		expect(result.current.loading).toBe(false);
@@ -99,5 +105,54 @@ describe('useClipboard polling', () => {
 			await vi.advanceTimersByTimeAsync(2600);
 		});
 		expect(api.history.mock.calls.length).toBeGreaterThan(before);
+	});
+
+	it('uses `current`, not items[0], to detect a new clipboard (regression: pins reorder items)', async () => {
+		const pinnedOld = { ...entry, id: 1, created: '2026-12-01T10:00:00+0530' };
+		api.history.mockResolvedValue(listing([pinnedOld, entry], entry));
+		const { result } = renderHook(() => useClipboard());
+		await waitFor(() => expect(result.current.text).toBe('big text'));
+		expect(result.current.currentId).toBe(5);
+		expect(result.current.updated).toBe(entry.created);
+		expect(api.history).toHaveBeenCalledWith({ limit: 1 });
+		await act(async () => {
+			await vi.advanceTimersByTimeAsync(5200);
+		});
+		expect(api.get).toHaveBeenCalledTimes(1);
+	});
+
+	it('clear empties the text box as an unsaved change and returns the previous text', async () => {
+		const { result } = renderHook(() => useClipboard());
+		await waitFor(() => expect(result.current.text).toBe('big text'));
+		let previous = '';
+		act(() => {
+			previous = result.current.clear();
+		});
+		expect(previous).toBe('big text');
+		expect(result.current.text).toBe('');
+		expect(result.current.dirty).toBe(true);
+		expect(api.set).not.toHaveBeenCalled();
+	});
+
+	it('restoreText puts text in the editor without saving it', async () => {
+		const { result } = renderHook(() => useClipboard());
+		await waitFor(() => expect(result.current.text).toBe('big text'));
+		act(() => result.current.restoreText('older'));
+		expect(result.current.text).toBe('older');
+		expect(result.current.dirty).toBe(true);
+		expect(api.set).not.toHaveBeenCalled();
+	});
+
+	it('calls onSaved after a successful save', async () => {
+		const onSaved = vi.fn();
+		api.set.mockResolvedValue({ id: 6, text: 'x', updated: null });
+		const { result } = renderHook(() => useClipboard({ onSaved }));
+		await waitFor(() => expect(result.current.text).toBe('big text'));
+		act(() => result.current.setText('x'));
+		await act(async () => {
+			await result.current.save();
+		});
+		expect(api.set).toHaveBeenCalledWith('x');
+		expect(onSaved).toHaveBeenCalledTimes(1);
 	});
 });

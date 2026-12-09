@@ -1,0 +1,589 @@
+/* Clipboard library (ws-clip-*). Tokens only, so light and dark both follow tokens.css. */
+
+.ws-clip-body {
+	display: grid;
+	grid-template-columns: 208px minmax(0, 1fr);
+	min-height: 320px;
+}
+
+/* Navigation: rail on wide screens */
+.ws-clip-nav {
+	padding: 12px 10px;
+	border-right: 1px solid var(--line);
+}
+.ws-clip-nav-list {
+	display: grid;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.ws-clip-nav-item {
+	display: flex;
+	width: 100%;
+	min-width: 0;
+	align-items: center;
+	gap: 9px;
+	min-height: 32px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: none;
+	color: var(--ink-soft);
+	font-size: 13px;
+	font-weight: 500;
+	text-align: left;
+	cursor: pointer;
+	transition:
+		background var(--dur) var(--ease),
+		color var(--dur) var(--ease);
+}
+.ws-clip-nav-item svg {
+	width: 15px;
+	height: 15px;
+	flex: none;
+	color: var(--muted);
+}
+.ws-clip-nav-item:hover {
+	background: var(--surface-hover);
+	color: var(--ink);
+}
+.ws-clip-nav-item:focus-visible {
+	outline: none;
+	box-shadow: var(--ring);
+}
+.ws-clip-nav-item[aria-current='true'] {
+	background: var(--surface-muted);
+	color: var(--ink);
+	font-weight: 600;
+}
+.ws-clip-nav-item[aria-current='true'] svg {
+	color: var(--ink);
+}
+.ws-clip-nav-label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.ws-clip-count {
+	margin-left: auto;
+	color: var(--muted);
+	font-size: 12px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+.ws-clip-nav-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	margin-top: 14px;
+	padding: 0 4px 4px 10px;
+}
+.ws-clip-nav-heading {
+	color: var(--muted);
+	font-family: var(--font-mono);
+	font-size: 10.5px;
+	font-weight: 500;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+}
+.ws-clip-new-folder-text {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+}
+.ws-clip-folder {
+	position: relative;
+	display: flex;
+	align-items: center;
+}
+.ws-clip-folder .ws-clip-nav-item {
+	padding-right: 36px;
+}
+.ws-clip-folder .ws-menu {
+	position: absolute;
+	right: 3px;
+}
+.ws-clip-folder .ws-clip-folder-menu {
+	transition:
+		opacity var(--dur) var(--ease),
+		background var(--dur) var(--ease);
+}
+@media (hover: hover) {
+	.ws-clip-folder:not(:hover):not(:focus-within):not(.is-active) .ws-clip-folder-menu {
+		opacity: 0;
+	}
+}
+
+/* Content */
+.ws-clip-content {
+	display: grid;
+	align-content: start;
+	gap: 12px;
+	min-width: 0;
+	padding: 14px 16px 16px;
+}
+.ws-clip-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+.ws-clip-search {
+	position: relative;
+	flex: 1 1 220px;
+	min-width: 0;
+}
+.ws-clip-search .input {
+	width: 100%;
+	min-height: 34px !important;
+	padding-left: 32px !important;
+	padding-right: 34px !important;
+}
+.ws-clip-search .input::-webkit-search-cancel-button {
+	display: none;
+}
+.ws-clip-search-icon {
+	position: absolute;
+	top: 50%;
+	left: 10px;
+	width: 15px;
+	height: 15px;
+	color: var(--muted);
+	transform: translateY(-50%);
+	pointer-events: none;
+}
+.ws-clip-search .ws-clip-search-clear {
+	position: absolute;
+	top: 50%;
+	right: 4px;
+	transform: translateY(-50%);
+}
+.ws-clip-search .ws-clip-search-clear:active {
+	transform: translateY(-50%) scale(0.97);
+}
+.ws-clip-toolbar-end {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.ws-clip-seg {
+	display: inline-flex;
+	padding: 2px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-sm);
+	background: var(--surface-muted);
+}
+.ws-clip-seg button {
+	min-height: 24px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 6px;
+	background: none;
+	color: var(--muted);
+	font-size: 12px;
+	font-weight: 550;
+	cursor: pointer;
+}
+.ws-clip-seg button:hover {
+	color: var(--ink);
+}
+.ws-clip-seg button:focus-visible {
+	outline: none;
+	box-shadow: var(--ring);
+}
+.ws-clip-seg button[aria-pressed='true'] {
+	background: var(--surface);
+	color: var(--ink);
+	box-shadow: var(--shadow-xs);
+}
+.ws-clip-select.is-on {
+	--btn-bg: var(--ink);
+	--btn-fg: var(--bg);
+	--btn-line: var(--ink);
+}
+
+/* Entries */
+.ws-clip-list {
+	display: grid;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	transition: opacity var(--dur) var(--ease);
+}
+.ws-clip-list[aria-busy='true'] {
+	opacity: 0.7;
+}
+.ws-clip-item {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 12px 12px 12px 14px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--surface);
+	transition:
+		border-color var(--dur) var(--ease),
+		background var(--dur) var(--ease),
+		opacity var(--dur) var(--ease);
+}
+.ws-clip-item:hover {
+	border-color: var(--line-strong);
+}
+.ws-clip-item[aria-busy='true'] {
+	opacity: 0.6;
+}
+.ws-clip-item.is-selecting {
+	cursor: pointer;
+}
+.ws-clip-item.is-selected {
+	border-color: var(--accent-line);
+	background: var(--accent-soft);
+}
+.ws-clip-check {
+	flex: none;
+	width: 16px;
+	height: 16px;
+	margin: 2px 0 0;
+	accent-color: var(--accent);
+	cursor: pointer;
+}
+.ws-clip-main {
+	display: grid;
+	flex: 1;
+	gap: 6px;
+	min-width: 0;
+}
+.ws-clip-head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+.ws-clip-title {
+	min-width: 0;
+	overflow: hidden;
+	color: var(--ink);
+	font-size: 13.5px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.ws-clip-title.is-auto {
+	color: var(--muted);
+	font-weight: 500;
+}
+.ws-clip-title-input {
+	flex: 1;
+	min-width: 0;
+	min-height: 30px !important;
+	padding: 4px 8px !important;
+	font-size: 13.5px !important;
+	font-weight: 600;
+}
+.ws-clip-preview {
+	display: -webkit-box;
+	margin: 0;
+	overflow: hidden;
+	color: var(--ink-soft);
+	font-family: var(--font-mono);
+	font-size: 12px;
+	line-height: 1.6;
+	white-space: pre-wrap;
+	word-break: break-word;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 4;
+	line-clamp: 4;
+}
+.ws-clip-ellipsis {
+	color: var(--faint);
+}
+.ws-clip-mark {
+	padding: 0 1px;
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--warning) 24%, transparent);
+	color: inherit;
+}
+.ws-clip-meta {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 10px;
+	color: var(--muted);
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+}
+.ws-clip-pinned {
+	display: inline-flex;
+	color: var(--accent);
+}
+.ws-clip-pinned svg {
+	width: 13px;
+	height: 13px;
+	fill: currentColor;
+}
+.ws-clip-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 180px;
+	min-height: 20px;
+	padding: 0 7px;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-pill);
+	background: var(--surface-muted);
+	color: var(--ink-soft);
+	font-size: 11.5px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.ws-clip-chip svg {
+	width: 12px;
+	height: 12px;
+	flex: none;
+	color: var(--muted);
+}
+.ws-clip-actions {
+	display: flex;
+	flex: none;
+	gap: 2px;
+	margin: -3px -2px 0 0;
+}
+.ws-clip-pin.is-on {
+	color: var(--accent);
+}
+.ws-clip-pin.is-on svg {
+	fill: currentColor;
+}
+.ws-clip-more {
+	justify-self: center;
+}
+
+/* Loading skeleton */
+.ws-clip-skeleton {
+	display: grid;
+	gap: 8px;
+	padding: 14px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+}
+.ws-clip-skeleton .skeleton {
+	height: 10px;
+}
+.ws-clip-skeleton .skeleton:first-child {
+	width: 40%;
+	height: 13px;
+}
+.ws-clip-skeleton .skeleton:nth-child(2) {
+	height: 32px;
+}
+.ws-clip-skeleton .skeleton:last-child {
+	width: 30%;
+}
+
+/* Menus */
+.ws-clip-menu {
+	max-height: min(340px, 60vh);
+	overflow-y: auto;
+}
+.ws-clip-menu.is-up {
+	top: auto;
+	bottom: calc(100% + 4px);
+}
+.ws-clip-menu .ws-menu-item:disabled {
+	opacity: 0.55;
+	cursor: default;
+}
+.ws-clip-menu .ws-menu-item:disabled:hover {
+	background: none;
+}
+.ws-clip-menu-text {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.ws-clip-menu .ws-clip-menu-back {
+	margin-bottom: 4px;
+	border-bottom: 1px solid var(--line);
+	border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+	color: var(--muted);
+	font-weight: 550;
+}
+.ws-clip-invisible {
+	visibility: hidden;
+}
+
+/* Selection bar */
+.ws-clip-bulk {
+	position: sticky;
+	bottom: 12px;
+	z-index: 20;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 12px;
+	padding: 8px 10px 8px 14px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--surface-raised);
+	box-shadow: var(--shadow-lg);
+	animation: pop-in 120ms var(--ease);
+}
+.ws-clip-bulk-all {
+	display: inline-flex;
+	align-items: center;
+	cursor: pointer;
+}
+.ws-clip-bulk-all input {
+	width: 16px;
+	height: 16px;
+	margin: 0;
+	accent-color: var(--accent);
+}
+.ws-clip-bulk-count {
+	font-size: 13px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+.ws-clip-bulk-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin-left: auto;
+}
+.ws-clip-bulk .ws-menu-list {
+	right: auto;
+	left: 0;
+}
+
+.ws-clip-toast {
+	display: inline-flex;
+	align-items: center;
+	gap: 12px;
+}
+
+/* Phones: navigation becomes a row of thumb-sized chips. */
+@media (max-width: 720px) {
+	.ws-clip-body {
+		grid-template-columns: minmax(0, 1fr);
+		min-height: 0;
+	}
+	.ws-clip-nav {
+		padding: 10px 12px;
+		border-right: 0;
+		border-bottom: 1px solid var(--line);
+	}
+	.ws-clip-nav-list {
+		display: flex;
+		gap: 6px;
+		overflow-x: auto;
+		scrollbar-width: none;
+		margin: -2px;
+		padding: 2px;
+	}
+	.ws-clip-nav-list::-webkit-scrollbar {
+		display: none;
+	}
+	.ws-clip-nav-list > li {
+		flex: none;
+	}
+	.ws-clip-nav-item {
+		min-height: 36px;
+		padding: 0 13px;
+		border-radius: var(--radius-pill);
+		background: var(--surface-muted);
+		white-space: nowrap;
+	}
+	.ws-clip-nav-item[aria-current='true'] {
+		background: var(--ink);
+		color: var(--bg);
+	}
+	.ws-clip-nav-item[aria-current='true'] svg,
+	.ws-clip-nav-item[aria-current='true'] .ws-clip-count {
+		color: var(--bg);
+	}
+	.ws-clip-count {
+		margin-left: 2px;
+	}
+	.ws-clip-nav-label {
+		max-width: 160px;
+	}
+	.ws-clip-nav-head {
+		order: 99;
+		margin: 0;
+		padding: 0;
+	}
+	.ws-clip-nav-heading {
+		display: none;
+	}
+	.ws-clip-new-folder {
+		width: auto !important;
+		min-height: 36px !important;
+		padding: 0 13px !important;
+		border: 1px dashed var(--line-strong) !important;
+		border-radius: var(--radius-pill) !important;
+	}
+	.ws-clip-new-folder-text {
+		position: static;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		clip: auto;
+	}
+	.ws-clip-folder .ws-clip-nav-item {
+		padding-right: 13px;
+	}
+	.ws-clip-folder .ws-menu {
+		position: relative;
+		right: auto;
+		display: none;
+	}
+	.ws-clip-folder.is-active .ws-clip-nav-item {
+		padding-right: 38px;
+	}
+	.ws-clip-folder.is-active .ws-menu {
+		position: absolute;
+		right: 4px;
+		display: block;
+	}
+	.ws-clip-folder.is-active .ws-clip-folder-menu {
+		--btn-fg: var(--bg);
+	}
+	.ws-clip-folder.is-active .ws-clip-folder-menu:hover {
+		--btn-bg: color-mix(in srgb, var(--bg) 16%, transparent);
+	}
+	.ws-clip-content {
+		padding: 12px;
+	}
+	.ws-clip-toolbar-end {
+		width: 100%;
+		justify-content: space-between;
+	}
+	.ws-clip-item {
+		gap: 10px;
+		padding: 12px 10px 12px 12px;
+	}
+	.ws-clip-bulk {
+		bottom: 8px;
+		padding: 8px 10px;
+	}
+	.ws-clip-bulk-actions .button.sm {
+		min-height: 34px;
+		padding: 0 11px;
+	}
+}
+
+/* Touch: larger hit areas for the per-entry quick actions. */
+@media (pointer: coarse) {
+	.ws-clip-actions .icon-button.sm {
+		width: 36px;
+		min-height: 36px;
+	}
+}
