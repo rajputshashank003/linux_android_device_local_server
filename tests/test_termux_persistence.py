@@ -84,8 +84,8 @@ class TermuxPersistenceTests(unittest.TestCase):
         self.assertIn("flock -n 9", manager)
         self.assertIn("--period-ms 900000", manager)
         self.assertIn("--persisted true", manager)
-        self.assertIn('"$PREFIX/bin/bash" "$MANAGER" start', watchdog)
-        self.assertIn('"$PREFIX/bin/bash" "$MANAGER" start', boot)
+        self.assertIn('MYFOREVER_SKIP_CLIENT_BUILD=1 "$PREFIX/bin/bash" "$MANAGER" start', watchdog)
+        self.assertIn('MYFOREVER_SKIP_CLIENT_BUILD=1 "$PREFIX/bin/bash" "$MANAGER" start', boot)
 
     def test_health_monitor_restarts_only_after_consecutive_failures(self):
         state, failures = lan_host.health_recovery_decision("unhealthy", 0, threshold=3)

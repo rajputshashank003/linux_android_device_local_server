@@ -20,7 +20,8 @@ chmod 600 "$LOG" 2>/dev/null || true
 # Allow Android's credential-encrypted Termux storage to become available; no network wait.
 sleep 20
 if [ -x "$MANAGER" ]; then
-    "$PREFIX/bin/bash" "$MANAGER" start >> "$LOG" 2>&1
+    # Boot recovery prioritizes the backend; build the React client separately after startup.
+    MYFOREVER_SKIP_CLIENT_BUILD=1 "$PREFIX/bin/bash" "$MANAGER" start >> "$LOG" 2>&1
 else
     printf '[%s] MyForever manager missing at configured path; no server started.\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" >> "$LOG"
 fi

@@ -40,4 +40,4 @@ React serves every page by default. The legacy HTML pages (`landing.html`, `ui.h
 
 Precedence: browser cookie, then `MYFOREVER_REACT_PAGES` (when set), then `MYFOREVER_FRONTEND`. If the local `client/dist` build is missing, the server falls back to the legacy pages instead of failing.
 
-`MYFOREVER_SKIP_CLIENT_BUILD=1` stops `run_myforever.sh`, `start_myserver.sh` and `myforever_service.sh` from running `scripts/build_client.sh --auto` before start (useful on devices without Node.js or when a prebuilt `client/dist` from a release is in place).
+`MYFOREVER_SKIP_CLIENT_BUILD=1` stops startup scripts from running `scripts/build_client.sh --auto` before start. The Termux boot hook and Android JobScheduler recovery script set it automatically so a Node/Vite build cannot delay recovery of the core server. React assets are built separately during deployment; if the bundle is missing, the backend can serve the classic UI fallback.
