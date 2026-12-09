@@ -22,4 +22,5 @@ if [ ! -x "$MANAGER" ]; then
     printf '[%s] Manager missing or not executable; no process action taken.\n' "$(date '+%Y-%m-%d %H:%M:%S %z')"
     exit 1
 fi
-"$PREFIX/bin/bash" "$MANAGER" start
+# Recovery must restore core hosting immediately; never run a memory-heavy frontend build here.
+MYFOREVER_SKIP_CLIENT_BUILD=1 "$PREFIX/bin/bash" "$MANAGER" start

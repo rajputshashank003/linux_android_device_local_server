@@ -16,7 +16,7 @@ MyForever (rajputshashank003/linux_android_device_local_server) is a self-hosted
 - chat.py: in-memory authenticated WebSocket. dev_terminal.py: real PTY and one-use ticket WebSocket. dev.html uses vendored xterm 6 with 12k default configurable scrollback, touch-buffer scrolling, scroll-to-latest, viewport-aware resize, local terminal settings, extra keys, and clipboard controls. assets/xterm is vendored renderer.
 - hosting.py/hosting_registry.py/hosting_runtimes.py: local app controller, manifest preflight, constrained PRoot OCI and separate Node source deployment. PRoot is not kernel-isolated Docker.
 - health.py, db_explorer.py, server_logs.py, reliability_state.py: metrics, redacted read-only DB inspection, logs, persistent reliability journal.
-- lan_host.py, lan_access.py, lan_network.py, mdns_advertise.py: Termux manager, local proxy, network discovery. Scripts include service manager, boot hook and optional JobScheduler fallback.
+- lan_host.py, lan_access.py, lan_network.py, mdns_advertise.py: Termux manager, local proxy, network discovery. Scripts include service manager, boot hook and optional JobScheduler fallback. Boot and scheduled recovery set `MYFOREVER_SKIP_CLIENT_BUILD=1` to prioritize backend startup.
 - execution_engine/ is controlled diagnostics, not deployment management. tests/ contains unittest suite. docs/ contains operational/history reports.
 
 ## Route and security model
