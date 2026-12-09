@@ -29,6 +29,8 @@ function PathReporter({ onChange }: { onChange: (path: string) => void }): null 
 export default function ToolHost({ initialPath, fallbackPath, routes, onPathChange }: ToolHostProps): React.JSX.Element {
 	const containerRef = useRef<HTMLDivElement>(null);
 	const rootRef = useRef<Root | null>(null);
+	const hostRef = useRef<{ host: HTMLDivElement; root: Root } | null>(null);
+	const unmountTimer = useRef(0);
 	const theme = useContext(ThemeContext);
 	const capabilities = useContext(CapabilitiesContext);
 	const initial = useRef(initialPath);
@@ -40,17 +42,27 @@ export default function ToolHost({ initialPath, fallbackPath, routes, onPathChan
 	useLayoutEffect(() => {
 		const container = containerRef.current;
 		if (!container) return;
-		// A fresh element per mount: StrictMode re-runs this effect, and a container may only hold one root.
-		const host = document.createElement('div');
-		host.className = 'tool-host-root';
-		container.appendChild(host);
-		const root = createRoot(host);
-		rootRef.current = root;
+		// One root for the life of this host. StrictMode (dev) runs cleanup + setup again right away: cancel the
+		// pending unmount and reuse the root, so the screen never mounts twice (two terminals would both init).
+		window.clearTimeout(unmountTimer.current);
+		let entry = hostRef.current;
+		if (!entry) {
+			const host = document.createElement('div');
+			host.className = 'tool-host-root';
+			entry = { host, root: createRoot(host) };
+			hostRef.current = entry;
+		}
+		container.appendChild(entry.host);
+		rootRef.current = entry.root;
+		const current = entry;
 		return () => {
 			rootRef.current = null;
-			host.remove();
 			// Unmounting a root synchronously while React is rendering the parent is not allowed.
-			window.setTimeout(() => root.unmount(), 0);
+			unmountTimer.current = window.setTimeout(() => {
+				if (hostRef.current === current) hostRef.current = null;
+				current.host.remove();
+				current.root.unmount();
+			}, 0);
 		};
 	}, []);
 
