@@ -43,6 +43,8 @@ class FakeSession:
         self.closed = False
         self.controller = None
         self.inputs = []
+        self.modes = {}
+        self.wake_r = -1  # no wake pipe: the loop falls back to its one-second select timeout
 
     def emit(self, data, close=False):
         with self.lock:
@@ -68,6 +70,13 @@ class FakeSession:
         with self.lock:
             cursor = max(0, min(int(cursor), self.sequence))
             return bytes(self.buffer[cursor:]), self.sequence, 0
+
+    def replay(self, cursor):
+        data, end, base = self.snapshot(cursor)
+        return data, end, end - len(data), False
+
+    def drain_wake(self):
+        pass
 
     def state(self):
         return {'id': self.id, 'state': 'exited' if self.closed else 'running', 'sequence': self.sequence}
@@ -239,6 +248,10 @@ def bare_session(fd, pid=-1):
     session.pending_bytes = 0
     session.input_ready = threading.Condition(threading.Lock())
     session.writer = None
+    session.modes = {}
+    session.base_modes = {}
+    session._mode_tail = b''
+    session.wake_r = session.wake_w = -1
     return session
 
 

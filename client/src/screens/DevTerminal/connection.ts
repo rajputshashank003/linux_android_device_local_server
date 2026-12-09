@@ -295,8 +295,11 @@ export class TerminalConnection {
 			socket.send(JSON.stringify({ type: 'attach', cursor }));
 		} else if (message.type === 'attached') this.onAttached(socket, message, session);
 		else if (message.type === 'state' && session) this.events.onSession(session);
-		else if (message.type === 'notice' || message.type === 'error') this.events.onNotice(String(message.message || 'Terminal notice.'));
-		else if (message.type === 'authorized') this.keepalive?.authorized();
+		else if (message.type === 'notice' || message.type === 'error') {
+			// `reset`: the server skipped output this screen never received; it replays the newest part next.
+			if (message.type === 'notice' && message.reset === true) this.events.onReset();
+			this.events.onNotice(String(message.message || 'Terminal notice.'));
+		} else if (message.type === 'authorized') this.keepalive?.authorized();
 	}
 
 	private onAttached(socket: WebSocket, message: Record<string, unknown>, session: SessionSnapshot | null): void {

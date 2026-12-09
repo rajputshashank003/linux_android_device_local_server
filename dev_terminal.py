@@ -41,6 +41,58 @@ def termux_shell():
 # Server secrets that must not leak into the interactive shell or anything it starts.
 SECRET_ENV_KEYS=("TERMUX_SERVER_PASSWORD","TERMUX_SERVER_PASSWORD_FILE","OPENROUTER_API_KEY")
 FRAME_DEADLINE=8
+# Replay is sent in frames of this size; the socket allows SEND_TIMEOUT for each frame, so a slow mobile
+# link no longer drops the connection in the middle of a large replay (it used to allow one second).
+REPLAY_CHUNK=32*1024
+SEND_TIMEOUT=10
+# How far past the trim point to look for a clean place (line start or escape) to begin the buffer.
+SAFE_CUT_WINDOW=64*1024
+# DEC private modes that change how the browser terminal behaves (cursor keys, cursor visibility,
+# alternate screen, mouse reporting, focus events, bracketed paste). They are tracked so a replay that
+# starts after the original switch can restore them first.
+MODE_RE=re.compile(rb"\x1b\[\?([0-9;]{1,40})([hl])")
+TRACKED_MODES=frozenset((1,7,25,47,1000,1002,1003,1004,1005,1006,1015,1047,1049,2004))
+MODE_DEFAULTS={7:True,25:True}
+ALT_SCREEN_MODES=(1049,1047,47)
+FULL_RESET=b"\x1bc"
+
+def apply_modes(modes,data):
+    """Updates modes (number -> on/off) from output bytes, in order. A full reset (RIS) clears them."""
+    if FULL_RESET in data:
+        modes.clear();data=data.rsplit(FULL_RESET,1)[1]
+    for match in MODE_RE.finditer(data):
+        on=match.group(2)==b"h"
+        for part in match.group(1).split(b";"):
+            if part.isdigit() and int(part) in TRACKED_MODES:modes[int(part)]=on
+    return modes
+
+def mode_prefix(modes):
+    """Escape sequences that put a fresh terminal into these modes; the alternate screen goes first."""
+    order=[m for m in ALT_SCREEN_MODES if m in modes]+sorted(m for m in modes if m not in ALT_SCREEN_MODES)
+    return "".join(f"\x1b[?{m}{'h' if modes[m] else 'l'}" for m in order if modes[m]!=MODE_DEFAULTS.get(m,False)).encode("ascii")
+
+def in_alt_screen(modes):
+    return any(modes.get(m) for m in ALT_SCREEN_MODES)
+
+def safe_cut(buf,at):
+    """First index >= at where output can start cleanly: after a nearby newline, else at an escape
+    sequence, else at a UTF-8 character boundary. Never splits a character or an escape sequence in
+    the common cases, so a trimmed replay does not begin with garbage."""
+    at=max(0,min(at,len(buf)));end=min(len(buf),at+SAFE_CUT_WINDOW)
+    newline=buf.find(b"\n",at,end)
+    if newline>=0:return newline+1
+    escape=buf.find(b"\x1b",at,end)
+    if escape>=0:return escape
+    while at<len(buf) and (buf[at]&0xC0)==0x80:at+=1
+    return at
+
+def unmask(data,mask):
+    """XOR a client frame with its 4-byte mask in one big-integer operation (a per-byte Python loop
+    took tens of milliseconds for a 256 KiB paste on a phone)."""
+    n=len(data)
+    if not n:return b""
+    key=(mask*((n+3)//4))[:n]
+    return (int.from_bytes(data,"big")^int.from_bytes(key,"big")).to_bytes(n,"big")
 
 def shell_environment(cwd,base=None):
     env={k:v for k,v in (os.environ if base is None else base).items() if k not in SECRET_ENV_KEYS}
@@ -109,6 +161,13 @@ class Session:
         self.base=0;self.sequence=0;self.attached=False;self.controller=None;self.controller_activity=0.0;self.closed=False;self.cleaned=False
         self.exit_code=None;self.reaped=False;self.fd=-1;self.pid=-1
         self.pending=deque();self.pending_bytes=0;self.input_ready=threading.Condition(threading.Lock());self.writer=None
+        # base_modes: terminal modes in effect where the buffer starts; modes: in effect now.
+        self.base_modes={};self.modes={};self._mode_tail=b"";self.rows=24;self.cols=80
+        # The reader thread writes a byte here whenever output arrives, so the WebSocket loop can wait on
+        # it with select() and forward keystroke echoes immediately instead of polling.
+        self.wake_r,self.wake_w=os.pipe()
+        for wake_fd in (self.wake_r,self.wake_w):
+            fcntl.fcntl(wake_fd,fcntl.F_SETFL,fcntl.fcntl(wake_fd,fcntl.F_GETFL)|os.O_NONBLOCK)
         env=shell_environment(cwd)
         pid,fd=pty.fork()
         if pid==0:
@@ -134,9 +193,14 @@ class Session:
                 if not data:break
                 with self.lock:
                     self.buffer.extend(data);self.sequence+=len(data)
+                    # The previous tail is rescanned so a mode switch split across two reads is seen.
+                    apply_modes(self.modes,self._mode_tail+data);self._mode_tail=data[-31:]
                     if len(self.buffer)>MAX_BUFFER:
-                        trim=len(self.buffer)-MAX_BUFFER;del self.buffer[:trim];self.base+=trim
+                        cut=safe_cut(self.buffer,len(self.buffer)-MAX_BUFFER)
+                        apply_modes(self.base_modes,bytes(self.buffer[:cut]))
+                        del self.buffer[:cut];self.base+=cut
                     self.activity=time.monotonic()
+                self._wake()
             except (OSError, ValueError):
                 break
         try:
@@ -146,11 +210,40 @@ class Session:
         with self.lock:
             if self.exit_code is None:self.exit_code=code
             self.closed=True
+        self._wake()
+    def _wake(self):
+        try:os.write(self.wake_w,b"\0")
+        except OSError:pass  # pipe full (a wake is already pending) or closed
+    def drain_wake(self):
+        try:
+            while os.read(self.wake_r,4096):pass
+        except OSError:pass
     def resize(self,rows,cols):
         rows=max(5,min(500,int(rows)));cols=max(20,min(1000,int(cols)))
         if self.fd<0 or self.closed:return False
-        try:fcntl.ioctl(self.fd,termios.TIOCSWINSZ,struct.pack("HHHH",rows,cols,0,0));return True
+        try:fcntl.ioctl(self.fd,termios.TIOCSWINSZ,struct.pack("HHHH",rows,cols,0,0))
         except OSError:return False
+        self.rows,self.cols=rows,cols;return True
+    def redraw(self):
+        """Ask a full-screen program (vim, htop, an AI CLI) to repaint: briefly change the size, which
+        sends SIGWINCH, then restore it. A replay alone cannot rebuild a screen drawn long ago."""
+        rows,cols=self.rows,self.cols
+        if self.fd<0 or self.closed:return False
+        try:fcntl.ioctl(self.fd,termios.TIOCSWINSZ,struct.pack("HHHH",rows,max(20,cols-1),0,0))
+        except OSError:return False
+        def restore():
+            if self.fd>=0 and not self.closed and (self.rows,self.cols)==(rows,cols):self.resize(rows,cols)
+        timer=threading.Timer(0.12,restore);timer.daemon=True;timer.start();return True
+    def replay(self,cursor):
+        """Output for a client that has rendered up to cursor: (data, end sequence, start sequence, gap).
+        When the requested start was trimmed, data starts at the buffer base with the terminal modes
+        that were active there, and gap is True if the client had output that is now incomplete."""
+        with self.lock:
+            gap=0<cursor<self.base
+            start=max(self.base,min(int(cursor),self.sequence))
+            data=bytes(self.buffer[start-self.base:])
+            if cursor<self.base:data=mode_prefix(self.base_modes)+data
+            return data,self.sequence,start,gap
     def write(self,data):
         """Queues input for the shell in order. Only refuses when the session is gone or the queue is full."""
         if self.fd<0 or self.closed:return False
@@ -229,6 +322,12 @@ class Session:
             try:os.close(self.fd)
             except OSError:pass
             self.fd=-1
+        for name in ("wake_r","wake_w"):
+            wake_fd=getattr(self,name,-1)
+            if wake_fd>=0:
+                try:os.close(wake_fd)
+                except OSError:pass
+                setattr(self,name,-1)
     def _reap(self,timeout=2.0):
         deadline=time.monotonic()+timeout
         while True:
@@ -342,11 +441,15 @@ def _send(sock,opcode,payload=b""):
     else:h=bytes((0x80|opcode,127))+struct.pack("!Q",n)
     sock.sendall(h+payload)
 def _exact(sock,n,deadline):
+    """Read exactly n bytes by `deadline`. Waits with select(), so the (longer) socket send timeout
+    never stretches how long a stalled client frame can hold up the connection."""
     out=bytearray()
     while len(out)<n:
-        if time.monotonic()>deadline:raise TimeoutError
+        remaining=deadline-time.monotonic()
+        if remaining<=0:raise TimeoutError
+        if not select.select([sock],[],[],min(remaining,1.0))[0]:continue
         try:part=sock.recv(n-len(out))
-        except socket.timeout:
+        except (socket.timeout,BlockingIOError,InterruptedError):
             continue
         if not part:raise EOFError
         out.extend(part)
@@ -358,9 +461,18 @@ def _read(sock):
     if n==126:n=struct.unpack("!H",_exact(sock,2,deadline))[0]
     elif n==127:n=struct.unpack("!Q",_exact(sock,8,deadline))[0]
     if n>MAX_FRAME or (op>=8 and n>125):raise ValueError("Frame too large")
-    mask=_exact(sock,4,deadline);data=bytearray(_exact(sock,n,deadline))
-    for i in range(n):data[i]^=mask[i%4]
-    return op,bytes(data)
+    mask=_exact(sock,4,deadline)
+    return op,unmask(_exact(sock,n,deadline),mask)
+
+def _send_output(sock,data,end):
+    """Binary frames of at most REPLAY_CHUNK bytes, each prefixed with the sequence at its end. The first
+    frame may carry a mode prefix that is not part of the output stream; sequences still end at `end`."""
+    start=end-len(data)
+    for offset in range(0,len(data),REPLAY_CHUNK):
+        chunk=data[offset:offset+REPLAY_CHUNK]
+        _send(sock,2,struct.pack("!Q",max(0,start+offset+len(chunk)))+chunk)
+
+GAP_NOTICE=json.dumps({"type":"notice","reset":True,"message":"Reconnected. Output written while you were away was longer than the 1 MiB replay buffer, so the terminal shows its most recent part."},separators=(",",":")).encode()
 
 def websocket(handler):
     origin=same_origin(handler)
@@ -390,31 +502,27 @@ def websocket(handler):
     try:
         handler.send_response(101,"Switching Protocols")
         for name,value in (("Upgrade","websocket"),("Connection","Upgrade"),("Sec-WebSocket-Accept",accept),("Sec-WebSocket-Protocol","myforever-dev-v1"),("Cache-Control","no-store")):handler.send_header(name,value)
-        handler.end_headers();handler.wfile.flush();handler.connection.settimeout(1)
+        handler.end_headers();handler.wfile.flush();handler.connection.settimeout(SEND_TIMEOUT)
+        try:handler.connection.setsockopt(socket.IPPROTO_TCP,socket.TCP_NODELAY,1)  # no Nagle delay on keystroke echoes
+        except OSError:pass
         _send(handler.connection,1,json.dumps({"type":"ready","session":session.state()},separators=(",",":")).encode())
         opcode,payload=_read(handler.connection);initial=json.loads(payload.decode("utf-8"))
         if opcode!=1 or not isinstance(initial,dict) or initial.get("type")!="attach":raise ValueError("Attach required")
         cursor=initial.get("cursor",0)
         if not isinstance(cursor,int) or cursor<0 or cursor>session.sequence:raise ValueError("Invalid cursor")
-        requested_cursor=cursor
-        replay,sequence,base=session.snapshot(cursor)
-        replay_start=sequence-len(replay);cursor=sequence
-        if requested_cursor<base:_send(handler.connection,1,b'{"type":"notice","message":"Earlier output was discarded from the reconnect buffer."}')
-        for offset in range(0,len(replay),8192):
-            chunk=replay[offset:offset+8192]
-            _send(handler.connection,2,struct.pack("!Q",replay_start+offset+len(chunk))+chunk)
+        # A fresh page (cursor 0) simply gets the newest output; only a client that already showed output
+        # and missed some is told, and asked to clear first so old and new output do not run together.
+        replay,sequence,_,gap=session.replay(cursor);cursor=sequence
+        if gap:_send(handler.connection,1,GAP_NOTICE)
+        _send_output(handler.connection,replay,sequence)
+        if in_alt_screen(session.modes):session.redraw()
         auth_until=time.monotonic()+AUTH_LEASE;ping_at=time.monotonic()+25;last_pong=time.monotonic();last_state=0
         _send(handler.connection,1,json.dumps({"type":"attached","session":session.state(),"sequence":cursor},separators=(",",":")).encode())
         while not session.closed:
             if not session.is_controller(control):reason="controller_lease_reclaimed";close_code=4001;break
-            now=time.monotonic();data,end,base=session.snapshot(cursor)
-            live_start=max(cursor,base)
-            if cursor<base:cursor=base;_send(handler.connection,1,b'{"type":"notice","message":"Older output exceeded the reconnect buffer."}')
-            if data:
-                for offset in range(0,len(data),8192):
-                    chunk=data[offset:offset+8192]
-                    _send(handler.connection,2,struct.pack("!Q",live_start+offset+len(chunk))+chunk)
-                cursor=end
+            now=time.monotonic();data,end,_,gap=session.replay(cursor)
+            if gap:_send(handler.connection,1,GAP_NOTICE)
+            if data:_send_output(handler.connection,data,end);cursor=end
             if now>=auth_until:
                 reason="auth_lease_expired";close_code=1008;_send(handler.connection,8,struct.pack("!H",close_code));break
             if now>=ping_at:
@@ -422,10 +530,12 @@ def websocket(handler):
                 if now-last_pong>75:reason="heartbeat_timeout";close_code=4002;break
             if now-last_state>=2:
                 _send(handler.connection,1,json.dumps({"type":"state","session":session.state(),"sequence":cursor},separators=(",",":")).encode());last_state=now
+            wake=session.wake_r
             try:
-                readable,_,_=select.select([handler.connection],[],[],0.1)
+                readable,_,_=select.select([handler.connection]+([wake] if wake>=0 else []),[],[],1.0)
             except (OSError,ValueError):reason="transport_error";break
-            if not readable:continue
+            if wake>=0 and wake in readable:session.drain_wake()
+            if handler.connection not in readable:continue
             try:opcode,payload=_read(handler.connection)
             except TimeoutError:
                 # select() saw data, so part of a frame was consumed; the stream cannot be resynchronised.
@@ -468,10 +578,9 @@ def websocket(handler):
             else:raise ValueError("Unsupported terminal message")
         else:
             # The shell exited: send output it wrote just before exiting, the final state, then a normal close.
-            data,end,base=session.snapshot(cursor);live_start=max(cursor,base)
-            for offset in range(0,len(data),8192):
-                chunk=data[offset:offset+8192]
-                _send(handler.connection,2,struct.pack("!Q",live_start+offset+len(chunk))+chunk)
+            data,end,_,gap=session.replay(cursor)
+            if gap:_send(handler.connection,1,GAP_NOTICE)
+            _send_output(handler.connection,data,end)
             _send(handler.connection,1,json.dumps({"type":"state","session":session.state(),"sequence":end},separators=(",",":")).encode())
             reason="session_exited";close_code=1000;_send(handler.connection,8,struct.pack("!H",close_code))
     except (OSError,EOFError,TimeoutError):reason="transport_error"
