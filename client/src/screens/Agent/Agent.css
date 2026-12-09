@@ -669,7 +669,40 @@ button.agent-chip:hover {
 		max-height: 420px;
 	}
 }
+/* Same layout when this screen sits in a narrow tool side panel (AppShell; see FRONTEND_REACT.md). */
+@container tool-panel (max-width: 960px) {
+	.agent-layout {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.agent-files {
+		position: static;
+		max-height: none;
+	}
+	.agent-file-list {
+		max-height: 420px;
+	}
+}
 @media (max-width: 640px) {
+	.agent-model-body {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.agent-facts {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.agent-card-head,
+	.agent-card-body {
+		padding-right: 14px;
+		padding-left: 14px;
+	}
+	.agent-log {
+		padding: 14px;
+	}
+	.agent-hint {
+		display: none;
+	}
+}
+/* Same layout when this screen sits in a narrow tool side panel (AppShell; see FRONTEND_REACT.md). */
+@container tool-panel (max-width: 640px) {
 	.agent-model-body {
 		grid-template-columns: minmax(0, 1fr);
 	}

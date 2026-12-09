@@ -31,11 +31,13 @@ export type ToolbarAction = {
 /** Pane header: session tabs, cwd, connection badge and this pane's actions (including split / close pane). */
 export default function Toolbar(): React.JSX.Element {
 	const { pane, sessions, socket, xterm, clipboard, fullscreen, setSettingsOpen } = useDevTerminalContext();
-	const { split, narrow, toggleSplit, closeSplit } = useTerminalPageContext();
-	const paneAction: ToolbarAction =
+	const { split, canSplit, narrow, toggleSplit, closeSplit } = useTerminalPageContext();
+	const paneAction: ToolbarAction | null =
 		pane === 'secondary'
 			? { id: 'close-pane', label: 'Close this pane', icon: X, onClick: closeSplit, pinned: true }
-			: { id: 'split', label: split ? 'Close split view' : 'Split terminal', icon: Columns2, onClick: toggleSplit, pinned: true };
+			: canSplit
+				? { id: 'split', label: split ? 'Close split view' : 'Split terminal', icon: Columns2, onClick: toggleSplit, pinned: true }
+				: null;
 	const active = sessions.sessions.find((item) => item.id === sessions.activeId);
 	const cwd = shortenCwd(socket.live?.cwd ?? active?.cwd);
 	const badge = CONNECTION_BADGES[socket.status] ?? CONNECTION_BADGES.idle;
@@ -57,7 +59,7 @@ export default function Toolbar(): React.JSX.Element {
 			: []),
 		{ id: 'restart', label: 'Restart shell', icon: RotateCcw, onClick: () => void sessions.restart(), disabled: noSession },
 		{ id: 'terminate', label: 'End session', icon: Power, onClick: () => void sessions.terminate(), disabled: noSession, danger: true },
-		paneAction,
+		...(paneAction ? [paneAction] : []),
 	];
 	return (
 		<div className='term-toolbar'>

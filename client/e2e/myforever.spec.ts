@@ -104,3 +104,49 @@ test('dev terminal starts and attaches a real PTY when available', async ({ page
 });
 
 // The /ui classic-interface switch is served by the Python server, not Vite; tests/test_frontend_serving.py covers it.
+
+test('tool sidebar opens a tool beside another page, resizes, and survives a reload', async ({ page, isMobile }) => {
+	await page.goto('/agentic');
+	if (isMobile) {
+		// Narrow screens: the rail is a header drawer and the panel a full-screen sheet without a divider.
+		await page.getByRole('button', { name: 'Open a tool beside this page' }).click();
+		await page.getByRole('navigation', { name: 'Tools' }).getByRole('button', { name: 'Open Files beside this page' }).click();
+		const sheet = page.getByRole('region', { name: 'Files panel' });
+		await expect(sheet.getByRole('heading', { name: 'Your files', level: 1 })).toBeVisible();
+		await expect(page.getByRole('separator', { name: 'Resize tool panel' })).toHaveCount(0);
+		await sheet.getByRole('button', { name: 'Close Files panel' }).click();
+		await expect(sheet).toHaveCount(0);
+		return;
+	}
+	// Collapsed, only the icon column is hit-testable; hovering peeks the labels as an overlay.
+	const rail = page.getByRole('navigation', { name: 'Tools' });
+	await rail.hover();
+	await expect(rail).toHaveAttribute('data-expanded');
+	await rail.getByRole('button', { name: 'Open Files beside this page' }).click();
+	const panel = page.getByRole('region', { name: 'Files panel' });
+	await expect(panel.getByRole('button', { name: 'fixture.txt', exact: true })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Your files', level: 1 })).toHaveCount(1); // only inside the panel
+	expect(await page.title()).toMatch(/Agentic Chat/);
+
+	const divider = page.getByRole('separator', { name: 'Resize tool panel' });
+	const before = Number(await divider.getAttribute('aria-valuenow'));
+	const box = (await divider.boundingBox())!;
+	const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+	await page.mouse.move(x, y);
+	await page.mouse.down();
+	await page.mouse.move(x - 60, y, { steps: 4 });
+	await page.mouse.move(x - 120, y, { steps: 4 });
+	await page.mouse.up();
+	await expect.poll(async () => Number(await divider.getAttribute('aria-valuenow'))).toBeGreaterThanOrEqual(before + 118);
+	const after = Number(await divider.getAttribute('aria-valuenow'));
+	expect(after).toBeLessThanOrEqual(before + 122);
+	const panelWidth = (await page.locator('#tool-panel').boundingBox())!.width;
+
+	await page.reload();
+	await expect(panel.getByRole('button', { name: 'fixture.txt', exact: true })).toBeVisible();
+	await expect(divider).toHaveAttribute('aria-valuenow', String(after));
+	expect(Math.abs((await page.locator('#tool-panel').boundingBox())!.width - panelWidth)).toBeLessThanOrEqual(1);
+
+	await panel.getByRole('button', { name: 'Close Files panel' }).click();
+	await expect(panel).toHaveCount(0);
+});

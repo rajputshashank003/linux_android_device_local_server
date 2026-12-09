@@ -35,7 +35,7 @@ if (!window.matchMedia) {
 	});
 }
 
-// jsdom has no PointerEvent; without it fireEvent.pointer* drops pointerId, button and coordinates.
+// jsdom has no PointerEvent; without it fireEvent.pointer* drops pointerId, pointerType, button and coordinates.
 if (typeof window.PointerEvent === 'undefined') {
 	class PointerEventPolyfill extends MouseEvent {
 		pointerId: number;

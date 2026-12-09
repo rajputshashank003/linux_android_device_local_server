@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { useDialog } from '../../components/Dialog/DialogContext';
+import { useIsEmbedded } from '../../components/ToolPanel/embedded';
 import { readStorage, writeStorage } from '../../utils/storage';
 import { extraKeySequences, extraShortcutSequences, showExtraKeys, type ExtraKey } from './helpers';
 import useSessions, { type PaneId } from './useSessions';
@@ -72,7 +73,10 @@ const useTerminalViewport = (pageRef: RefObject<HTMLElement | null>): void => {
 /** Page-wide terminal state: split layout, the active pane, shared settings and sessions, sticky modifiers. */
 const useTerminalPage = () => {
 	const { confirm } = useDialog();
-	const [split, setSplit] = useState(() => readStorage(SPLIT_STORAGE_KEY, '') === '1');
+	const [splitWanted, setSplit] = useState(() => readStorage(SPLIT_STORAGE_KEY, '') === '1');
+	// Inside the tool side panel there is no room for two panes: always one, and the saved choice is left alone.
+	const canSplit = !useIsEmbedded();
+	const split = splitWanted && canSplit;
 	const [activePane, setActivePane] = useState<PaneId>('primary');
 	const [settingsOpen, setSettingsOpen] = useState(false);
 	const [modifiers, setModifiers] = useState<Modifiers>(NO_MODIFIERS);
@@ -137,6 +141,7 @@ const useTerminalPage = () => {
 	return {
 		pageRef,
 		split,
+		canSplit,
 		narrow,
 		openPanes,
 		activePane,

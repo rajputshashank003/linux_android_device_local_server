@@ -982,7 +982,65 @@
 		opacity: 1;
 	}
 }
+/* Same layout when this screen sits in a narrow tool side panel (AppShell; see FRONTEND_REACT.md). */
+@container tool-panel (max-width: 900px) {
+	.agentic-page {
+		grid-template-columns: minmax(0, 1fr);
+		--agentic-h: calc(100dvh - var(--header-h, 56px) - 40px);
+	}
+	.agentic-sidebar {
+		position: fixed;
+		top: 0;
+		bottom: 0;
+		left: 0;
+		z-index: 60;
+		width: min(320px, 86vw);
+		border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
+		box-shadow: var(--shadow-lg);
+		transform: translateX(-104%);
+		transition: transform 200ms var(--ease);
+	}
+	.agentic-sidebar[data-open] {
+		transform: none;
+	}
+	.agentic-scrim {
+		position: fixed;
+		inset: 0;
+		z-index: 59;
+		display: block;
+		background: color-mix(in srgb, var(--ink) 30%, transparent);
+	}
+	.agentic-drawer-close,
+	.agentic-history-toggle {
+		display: inline-flex;
+	}
+	.agentic-history-more {
+		opacity: 1;
+	}
+}
 @media (max-width: 560px) {
+	.agentic-hint,
+	.agentic-header-actions .agentic-pill > svg:not(:only-child) {
+		display: none;
+	}
+	.agentic-title {
+		display: none;
+	}
+	.agentic-header {
+		justify-content: space-between;
+	}
+	.agentic-memory-grid {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+	.agentic-model-pill {
+		max-width: 160px;
+	}
+	.agentic-composer {
+		border-radius: 18px;
+	}
+}
+/* Same layout when this screen sits in a narrow tool side panel (AppShell; see FRONTEND_REACT.md). */
+@container tool-panel (max-width: 560px) {
 	.agentic-hint,
 	.agentic-header-actions .agentic-pill > svg:not(:only-child) {
 		display: none;

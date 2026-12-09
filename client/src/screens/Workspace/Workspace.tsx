@@ -12,6 +12,7 @@ import {
 	type LucideIcon,
 } from 'lucide-react';
 import { useFeatures } from '../../context/CapabilitiesContext';
+import { useIsEmbedded } from '../../components/ToolPanel/embedded';
 import Agent from '../Agent/Agent';
 import Database from '../Database/Database';
 import DirectHosting from '../System/DirectHosting';
@@ -115,14 +116,16 @@ export default function Workspace(): React.JSX.Element {
 	const [params] = useSearchParams();
 	const requested = params.get('section') || 'files';
 	const features = useFeatures(FEATURE_KEYS);
+	const embedded = useIsEmbedded();
 	const visible = SECTIONS.filter((section) => !section.feature || features[section.feature]);
 	const section = visible.find((entry) => entry.key === requested) ?? visible[0];
 	useEffect(() => {
 		if (MOVED[requested]) window.location.replace(MOVED[requested]);
 	}, [requested]);
 	useEffect(() => {
-		document.title = `${section.label} · MyFile`;
-	}, [section.label]);
+		// In the tool side panel the page behind owns the tab title.
+		if (!embedded) document.title = `${section.label} · MyFile`;
+	}, [embedded, section.label]);
 	return (
 		<div className='ws-screen'>
 			<header className='page-header ws-header'>

@@ -579,6 +579,116 @@
 		padding: 0 11px;
 	}
 }
+/* Same layout when this screen sits in a narrow tool side panel (AppShell; see FRONTEND_REACT.md). */
+@container tool-panel (max-width: 720px) {
+	.ws-clip-body {
+		grid-template-columns: minmax(0, 1fr);
+		min-height: 0;
+	}
+	.ws-clip-nav {
+		padding: 10px 12px;
+		border-right: 0;
+		border-bottom: 1px solid var(--line);
+	}
+	.ws-clip-nav-list {
+		display: flex;
+		gap: 6px;
+		overflow-x: auto;
+		scrollbar-width: none;
+		margin: -2px;
+		padding: 2px;
+	}
+	.ws-clip-nav-list::-webkit-scrollbar {
+		display: none;
+	}
+	.ws-clip-nav-list > li {
+		flex: none;
+	}
+	.ws-clip-nav-item {
+		min-height: 36px;
+		padding: 0 13px;
+		border-radius: var(--radius-pill);
+		background: var(--surface-muted);
+		white-space: nowrap;
+	}
+	.ws-clip-nav-item[aria-current='true'] {
+		background: var(--ink);
+		color: var(--bg);
+	}
+	.ws-clip-nav-item[aria-current='true'] svg,
+	.ws-clip-nav-item[aria-current='true'] .ws-clip-count {
+		color: var(--bg);
+	}
+	.ws-clip-count {
+		margin-left: 2px;
+	}
+	.ws-clip-nav-label {
+		max-width: 160px;
+	}
+	.ws-clip-nav-head {
+		order: 99;
+		margin: 0;
+		padding: 0;
+	}
+	.ws-clip-nav-heading {
+		display: none;
+	}
+	.ws-clip-new-folder {
+		width: auto !important;
+		min-height: 36px !important;
+		padding: 0 13px !important;
+		border: 1px dashed var(--line-strong) !important;
+		border-radius: var(--radius-pill) !important;
+	}
+	.ws-clip-new-folder-text {
+		position: static;
+		width: auto;
+		height: auto;
+		overflow: visible;
+		clip: auto;
+	}
+	.ws-clip-folder .ws-clip-nav-item {
+		padding-right: 13px;
+	}
+	.ws-clip-folder .ws-menu {
+		position: relative;
+		right: auto;
+		display: none;
+	}
+	.ws-clip-folder.is-active .ws-clip-nav-item {
+		padding-right: 38px;
+	}
+	.ws-clip-folder.is-active .ws-menu {
+		position: absolute;
+		right: 4px;
+		display: block;
+	}
+	.ws-clip-folder.is-active .ws-clip-folder-menu {
+		--btn-fg: var(--bg);
+	}
+	.ws-clip-folder.is-active .ws-clip-folder-menu:hover {
+		--btn-bg: color-mix(in srgb, var(--bg) 16%, transparent);
+	}
+	.ws-clip-content {
+		padding: 12px;
+	}
+	.ws-clip-toolbar-end {
+		width: 100%;
+		justify-content: space-between;
+	}
+	.ws-clip-item {
+		gap: 10px;
+		padding: 12px 10px 12px 12px;
+	}
+	.ws-clip-bulk {
+		bottom: 8px;
+		padding: 8px 10px;
+	}
+	.ws-clip-bulk-actions .button.sm {
+		min-height: 34px;
+		padding: 0 11px;
+	}
+}
 
 /* Touch: larger hit areas for the per-entry quick actions. */
 @media (pointer: coarse) {

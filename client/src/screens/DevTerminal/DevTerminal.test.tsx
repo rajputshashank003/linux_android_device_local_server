@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import toast from 'react-hot-toast';
 import { DialogProvider } from '../../components/Dialog/DialogContext';
+import { EmbeddedContext } from '../../components/ToolPanel/embedded';
 import { terminalApi } from '../../utils/api_request/terminal';
 import DevTerminal from './DevTerminal';
 import { SETTINGS_STORAGE_KEY } from './helpers';
@@ -333,6 +334,23 @@ describe('DevTerminal split view', () => {
 		expect(within(pane('Terminal 2')).getByRole('tab', { name: 'Shell 1' })).toHaveAttribute('aria-selected', 'true');
 		expect(terminalApi.status).toHaveBeenCalledTimes(1); // one shared list and status for both panes
 		expect(terminalApi.sessions).toHaveBeenCalledTimes(1);
+	});
+
+	it('stays a single pane inside the tool side panel and keeps the saved split for the page', async () => {
+		window.localStorage.setItem(SPLIT_STORAGE_KEY, '1');
+		vi.mocked(terminalApi.sessions).mockResolvedValue({ sessions: [shells[0], { ...shells[1], connected: false }] });
+		render(
+			<EmbeddedContext.Provider value>
+				<DialogProvider>
+					<DevTerminal />
+				</DialogProvider>
+			</EmbeddedContext.Provider>,
+		);
+		await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+		expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Split terminal' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Close split view' })).not.toBeInTheDocument();
+		expect(window.localStorage.getItem(SPLIT_STORAGE_KEY)).toBe('1');
 	});
 
 	it('does not switch a pane to the session shown in the other pane', async () => {
