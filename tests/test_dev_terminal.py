@@ -518,6 +518,20 @@ console.log(JSON.stringify([...Object.values(extraKeySequences),...Object.values
         self.assertIn("Math.min(30000", page)
         self.assertNotIn("setInterval(async()=>", page)
 
+    def test_classic_page_stops_on_a_takeover_close_and_takes_back_only_on_request(self):
+        from pathlib import Path
+        page = Path(__file__).resolve().parents[1].joinpath('dev.html').read_text()
+        code = str(dev_terminal.TAKEN_OVER_CODE)
+        # The takeover close is handled before any reconnect path, and blocks automatic reconnects.
+        close_handler = page.split('socket.onclose=', 1)[1]
+        self.assertLess(close_handler.index(f'e.code==={code}'), close_handler.index('scheduleReconnect('))
+        self.assertIn(f'if(e.code==={code}){{takenOver=true;', page)
+        self.assertIn('if(closing||fatalAuth||takenOver||', page)
+        self.assertIn("if(!sessionId||closing||fatalAuth||takenOver)return", page)
+        # Only the Reconnect button asks for a takeover ticket.
+        self.assertIn("purpose:takeover?'takeover':'connect'", page)
+        self.assertIn("connect('manual_retry',takeover)", page)
+
     @unittest.skipUnless(dev_terminal.MANAGER.shell, 'Termux Bash/Zsh is unavailable')
     def test_pty_captures_more_than_five_thousand_output_lines(self):
         sid = self.create()

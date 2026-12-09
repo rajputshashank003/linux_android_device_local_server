@@ -90,14 +90,16 @@ test('hosting pages render runtime and empty deployment states', async ({ page }
 test('dev terminal starts and attaches a real PTY when available', async ({ page }) => {
 	await page.goto('/dev');
 	await expect(page.getByRole('heading', { name: 'Terminal', level: 1 })).toBeAttached();
-	const status = page.getByRole('toolbar', { name: 'Terminal actions' }).locator('..').getByRole('status').first();
-	await expect(status).toHaveText(/Connected|Disconnected|No session|Offline/, { timeout: 30000 });
+	// Scope to the first pane: with split view open there are two panes, each with its own toolbar and xterm.
+	const pane = page.getByRole('region', { name: /^Terminal( 1)?$/ });
+	const status = pane.getByRole('toolbar', { name: 'Terminal actions' }).locator('..').getByRole('status').first();
+	await expect(status).toHaveText(/Connected|Disconnected|No session|Offline|In use elsewhere/, { timeout: 30000 });
 	if ((await status.innerText()).includes('Connected')) {
-		const input = page.locator('.xterm-helper-textarea');
+		const input = pane.locator('.xterm-helper-textarea');
 		await input.focus();
 		await page.keyboard.type('echo E2E_PTY_OK');
 		await page.keyboard.press('Enter');
-		await expect(page.locator('.term-host')).toContainText('E2E_PTY_OK', { timeout: 10000 });
+		await expect(pane.locator('.term-host')).toContainText('E2E_PTY_OK', { timeout: 10000 });
 	}
 });
 

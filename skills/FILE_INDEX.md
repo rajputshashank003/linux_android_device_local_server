@@ -33,6 +33,8 @@
 | client/src/App.tsx | React admin route tree (default interface; legacy pages switchable). |
 | client/src/screens/ | React landing, workspace, Agent, database, Agentic Chat, hosting and Dev terminal screens (the default UI). |
 | client/src/screens/Agent/ | Agent screen, hook, typed context, file/model/RAG workflows, and focused behavior tests. |
+| client/src/screens/DevTerminal/ | `/dev` terminal: `DevTerminal.tsx` page (split layout, `useTerminalPage.ts` shared state, `useSessions.ts` shared list + per-pane selection), `components/TerminalPane.tsx` (one pane = `useDevTerminal.ts`: xterm, socket, clipboard, fullscreen), `connection.ts`/`keepalive.ts`/`protocol.ts` (PTY WebSocket, take-over), `resizeScheduler.ts` (per-frame fit, settled PTY resize). See skills/modules/TERMINAL_AND_RELIABILITY.md. |
+| client/src/components/SplitPane/ | Generic two-pane resizable splitter: `SplitPane.tsx`, `useSplitDrag.ts` (pointer capture, one rAF write per frame, commit + localStorage on pointerup, WAI-ARIA window-splitter keys), `splitMath.ts`, `SplitPane.css` (hairline, wide hit area, drag overlay, global resize cursor). Used by the `/dev` split terminal. |
 | client/src/utils/api_request/ | Same-origin typed client API modules and upload request boundary. |
 | client/dist/ | Local Vite build output (git-ignored). Served when a React page is selected; missing → classic pages. |
 | frontend_serving.py | Opt-in Vite manifest asset allowlist and public/admin entry closure. |
