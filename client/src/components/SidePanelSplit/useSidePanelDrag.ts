@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { readStorage, writeStorage } from '../../utils/storage';
 
 /** Which side of the divider the sized pane sits on. */
-export type SplitSide = 'start' | 'end';
+export type PanelSide = 'start' | 'end';
 
-export type SplitOptions = {
-	side: SplitSide;
+export type SidePanelOptions = {
+	side: PanelSide;
 	defaultSize: number;
 	minSize: number;
 	maxSize: number;
@@ -20,12 +20,12 @@ export type SplitOptions = {
 	storageKey?: string;
 };
 
-export type SplitState = { size: number; collapsed: boolean };
+export type SidePanelState = { size: number; collapsed: boolean };
 
-export type SplitController = {
+export type SidePanelController = {
 	size: number;
 	collapsed: boolean;
-	side: SplitSide;
+	side: PanelSide;
 	minSize: number;
 	maxSize: number;
 	minPrimary: number;
@@ -46,15 +46,15 @@ export type SplitController = {
 	reset: () => void;
 };
 
-export const RESIZING_CLASS = 'is-resizing-x';
+export const RESIZING_CLASS = 'side-split-resizing';
 
 export const clampSize = (value: number, min: number, max: number): number => Math.round(Math.min(max, Math.max(min, value)));
 
 /** Reads a persisted split; anything malformed falls back to the default, and sizes are clamped to the hard bounds. */
-export const readSplit = (key: string | undefined, fallback: SplitState, min: number, max: number): SplitState => {
+export const readSplit = (key: string | undefined, fallback: SidePanelState, min: number, max: number): SidePanelState => {
 	if (!key) return fallback;
 	try {
-		const parsed = JSON.parse(readStorage(key)) as Partial<SplitState> | null;
+		const parsed = JSON.parse(readStorage(key)) as Partial<SidePanelState> | null;
 		if (!parsed || typeof parsed.size !== 'number' || !Number.isFinite(parsed.size)) return fallback;
 		return { size: clampSize(parsed.size, min, max), collapsed: parsed.collapsed === true };
 	} catch {
@@ -63,28 +63,28 @@ export const readSplit = (key: string | undefined, fallback: SplitState, min: nu
 };
 
 /** Pane size for a pointer position: distance from the container edge on the pane's side. */
-export const sizeFromPointer = (clientX: number, rect: { left: number; right: number }, side: SplitSide): number =>
+export const sizeFromPointer = (clientX: number, rect: { left: number; right: number }, side: PanelSide): number =>
 	side === 'end' ? rect.right - clientX : clientX - rect.left;
 
 /**
  * Pointer + keyboard logic for a WAI-ARIA window splitter. Dragging never sets React state per move:
- * pointermove only records the position, one animation frame writes `--split-size` on the root, and the
+ * pointermove only records the position, one animation frame writes `--side-split-size` on the root, and the
  * size is committed (and persisted) on pointerup. The persisted value is the requested size clamped only
  * to the hard min/max; the container-relative limit is applied in CSS so the px size survives window resizes.
  */
-const useSplitDrag = (options: SplitOptions): SplitController => {
+const useSidePanelDrag = (options: SidePanelOptions): SidePanelController => {
 	const { side, defaultSize, minSize, maxSize, collapseBelow = 0, step = 16, minPrimary = 0, storageKey } = options;
-	const [state, setState] = useState<SplitState>(() =>
+	const [state, setState] = useState<SidePanelState>(() =>
 		readSplit(storageKey, { size: clampSize(defaultSize, minSize, maxSize), collapsed: false }, minSize, maxSize),
 	);
 	const rootRef = useRef<HTMLDivElement>(null);
 	const dividerRef = useRef<HTMLDivElement>(null);
-	const drag = useRef<{ pointerId: number; clientX: number; frame: number; next: SplitState } | null>(null);
+	const drag = useRef<{ pointerId: number; clientX: number; frame: number; next: SidePanelState } | null>(null);
 	const stateRef = useRef(state);
 	stateRef.current = state;
 
 	const commit = useCallback(
-		(next: SplitState) => {
+		(next: SidePanelState) => {
 			setState(next);
 			if (storageKey) writeStorage(storageKey, JSON.stringify(next));
 		},
@@ -92,7 +92,7 @@ const useSplitDrag = (options: SplitOptions): SplitController => {
 	);
 
 	const fromPointer = useCallback(
-		(clientX: number): SplitState => {
+		(clientX: number): SidePanelState => {
 			const root = rootRef.current;
 			if (!root) return stateRef.current;
 			const raw = sizeFromPointer(clientX, root.getBoundingClientRect(), side);
@@ -103,10 +103,10 @@ const useSplitDrag = (options: SplitOptions): SplitController => {
 	);
 
 	/** Writes a size straight to the DOM (no React render) while dragging. */
-	const paint = useCallback((next: SplitState) => {
+	const paint = useCallback((next: SidePanelState) => {
 		const root = rootRef.current;
 		if (root) {
-			root.style.setProperty('--split-size', `${next.size}px`);
+			root.style.setProperty('--side-split-size', `${next.size}px`);
 			root.toggleAttribute('data-collapsed', next.collapsed);
 		}
 		const divider = dividerRef.current;
@@ -136,7 +136,7 @@ const useSplitDrag = (options: SplitOptions): SplitController => {
 		[commit, fromPointer, paint],
 	);
 
-	const dividerProps = useMemo<SplitController['dividerProps']>(
+	const dividerProps = useMemo<SidePanelController['dividerProps']>(
 		() => ({
 			ref: dividerRef,
 			onPointerDown: (event) => {
@@ -174,7 +174,7 @@ const useSplitDrag = (options: SplitOptions): SplitController => {
 				const root = rootRef.current;
 				const available = root ? root.clientWidth - minPrimary : 0;
 				const upper = available > minSize ? Math.min(maxSize, available) : maxSize;
-				let next: SplitState | null = null;
+				let next: SidePanelState | null = null;
 				if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
 					// The divider moves with the arrow; the pane grows when the divider moves away from it.
 					const towardPane = (event.key === 'ArrowLeft') === (side === 'start');
@@ -223,4 +223,4 @@ const useSplitDrag = (options: SplitOptions): SplitController => {
 	};
 };
 
-export default useSplitDrag;
+export default useSidePanelDrag;

@@ -116,7 +116,7 @@ describe('AppShell tool side panel', () => {
 		await userEvent.click(railButton('Open Terminal beside this page'));
 		const region = await panel('Terminal');
 		await within(region).findByText('terminal screen (embedded)');
-		const split = region.closest('.split') as HTMLElement;
+		const split = region.closest('.side-split') as HTMLElement;
 		expect(split).toHaveAttribute('data-side', 'end');
 		await userEvent.click(within(region).getByRole('button', { name: 'Move panel to the left' }));
 		expect(split).toHaveAttribute('data-side', 'start');
@@ -155,7 +155,7 @@ describe('AppShell tool side panel', () => {
 		renderAt('/agentic');
 		const region = await panel('Files');
 		expect(await within(region).findByText('/admin?section=health')).toBeInTheDocument();
-		expect(region.closest('.split')).toHaveAttribute('data-side', 'start');
+		expect(region.closest('.side-split')).toHaveAttribute('data-side', 'start');
 		expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '612');
 	});
 
@@ -208,7 +208,7 @@ describe('AppShell on narrow screens', () => {
 		expect(toggle).toHaveFocus();
 		const region = await panel('Terminal');
 		expect(region).toHaveAttribute('data-overlay');
-		expect(region.closest('.split')).toHaveAttribute('data-overlay');
+		expect(region.closest('.side-split')).toHaveAttribute('data-overlay');
 		expect(screen.queryByRole('separator')).not.toBeInTheDocument();
 		expect(within(region).queryByRole('button', { name: /Move panel/ })).not.toBeInTheDocument();
 		await userEvent.click(within(region).getByRole('button', { name: 'Close Terminal panel' }));

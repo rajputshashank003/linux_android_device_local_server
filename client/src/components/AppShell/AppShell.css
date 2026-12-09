@@ -112,8 +112,8 @@
 	flex: 1;
 	min-width: 0;
 }
-.app-split > .split-pane,
-.app-split > .split-divider {
+.app-split > .side-split-pane,
+.app-split > .side-split-divider {
 	position: sticky;
 	top: var(--header-h);
 	align-self: flex-start;
@@ -133,7 +133,7 @@
 
 @media (max-width: 760px) {
 	/* The tool panel becomes a full-screen sheet above the page (AppShell sets data-overlay). */
-	.app-split[data-overlay] > .split-pane {
+	.app-split[data-overlay] > .side-split-pane {
 		position: fixed;
 		inset: 0;
 		z-index: 90;

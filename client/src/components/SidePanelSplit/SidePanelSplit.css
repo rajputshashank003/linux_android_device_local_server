@@ -1,39 +1,39 @@
-/* Generic two-pane split with a draggable window splitter. Size comes from --split-size (px), written by
-   useSplitDrag directly while dragging; the primary side never shrinks below --split-primary-min. */
-.split {
-	--split-hit: 10px;
+/* Generic two-pane split with a draggable window splitter. Size comes from --side-split-size (px), written by
+   useSidePanelDrag directly while dragging; the primary side never shrinks below --side-split-primary-min. */
+.side-split {
+	--side-split-hit: 10px;
 	position: relative;
 	display: flex;
 	flex-direction: row;
 	min-width: 0;
 }
-.split[data-side='start'] {
+.side-split[data-side='start'] {
 	flex-direction: row-reverse;
 }
-.split-primary {
+.side-split-primary {
 	flex: 1 1 0;
 	min-width: 0;
 }
-.split-pane {
-	flex: 0 0 min(var(--split-size, 420px), calc(100% - var(--split-primary-min, 0px)));
+.side-split-pane {
+	flex: 0 0 min(var(--side-split-size, 420px), calc(100% - var(--side-split-primary-min, 0px)));
 	min-width: 0;
 	overflow: hidden;
 }
-.split-pane-inner {
+.side-split-pane-inner {
 	width: 100%;
 	height: 100%;
 }
 /* Collapsed: zero width, but the content keeps its last width so terminals and canvases are never refit to 0. */
-.split[data-collapsed] > .split-pane {
+.side-split[data-collapsed] > .side-split-pane {
 	flex-basis: 0;
 	visibility: hidden;
 }
-.split[data-collapsed] > .split-pane > .split-pane-inner {
-	width: var(--split-size, 420px);
+.side-split[data-collapsed] > .side-split-pane > .side-split-pane-inner {
+	width: var(--side-split-size, 420px);
 }
 
 /* Divider: a 1px hairline inside a wider invisible hit area. */
-.split-divider {
+.side-split-divider {
 	position: relative;
 	z-index: 2;
 	flex: none;
@@ -44,17 +44,17 @@
 	outline: none;
 	transition: background var(--dur) var(--ease);
 }
-.split-divider::before {
+.side-split-divider::before {
 	content: '';
 	position: absolute;
-	inset: 0 calc(var(--split-hit) / -2);
+	inset: 0 calc(var(--side-split-hit) / -2);
 }
 @media (pointer: coarse) {
-	.split {
-		--split-hit: 20px;
+	.side-split {
+		--side-split-hit: 20px;
 	}
 }
-.split-grip {
+.side-split-grip {
 	position: absolute;
 	top: 50%;
 	left: 50%;
@@ -70,40 +70,40 @@
 		background var(--dur) var(--ease);
 	pointer-events: none;
 }
-.split-divider:hover,
-.split-divider:focus-visible,
-.split[data-resizing] > .split-divider {
+.side-split-divider:hover,
+.side-split-divider:focus-visible,
+.side-split[data-resizing] > .side-split-divider {
 	background: var(--accent);
 }
-.split-divider:hover .split-grip,
-.split-divider:focus-visible .split-grip,
-.split[data-resizing] > .split-divider .split-grip,
-.split[data-collapsed] > .split-divider .split-grip {
+.side-split-divider:hover .side-split-grip,
+.side-split-divider:focus-visible .side-split-grip,
+.side-split[data-resizing] > .side-split-divider .side-split-grip,
+.side-split[data-collapsed] > .side-split-divider .side-split-grip {
 	opacity: 1;
 	transform: translate(-50%, -50%);
 	background: var(--accent);
 }
-.split-divider:focus-visible {
+.side-split-divider:focus-visible {
 	box-shadow: var(--ring);
 }
 
 /* While dragging: nothing animates, nothing selects, and an overlay keeps canvases/iframes from stealing the pointer. */
-.split-overlay {
+.side-split-overlay {
 	display: none;
 }
-.split[data-resizing] > .split-overlay {
+.side-split[data-resizing] > .side-split-overlay {
 	position: fixed;
 	inset: 0;
 	z-index: 1;
 	display: block;
 	cursor: col-resize;
 }
-.split[data-resizing],
-.split[data-resizing] * {
+.side-split[data-resizing],
+.side-split[data-resizing] * {
 	transition: none !important;
 }
-html.is-resizing-x,
-html.is-resizing-x * {
+html.side-split-resizing,
+html.side-split-resizing * {
 	cursor: col-resize !important;
 	user-select: none !important;
 	-webkit-user-select: none !important;

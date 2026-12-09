@@ -1,12 +1,12 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import SplitPane from './SplitPane';
-import useSplitDrag, { RESIZING_CLASS, clampSize, readSplit, sizeFromPointer, type SplitOptions } from './useSplitDrag';
+import SidePanelSplit from './SidePanelSplit';
+import useSidePanelDrag, { RESIZING_CLASS, clampSize, readSplit, sizeFromPointer, type SidePanelOptions } from './useSidePanelDrag';
 
 const KEY = 'test-split';
 
-function Harness({ options, open = true, overlay = false }: { options?: Partial<SplitOptions>; open?: boolean; overlay?: boolean }) {
-	const split = useSplitDrag({
+function Harness({ options, open = true, overlay = false }: { options?: Partial<SidePanelOptions>; open?: boolean; overlay?: boolean }) {
+	const split = useSidePanelDrag({
 		side: 'end',
 		defaultSize: 400,
 		minSize: 200,
@@ -16,15 +16,15 @@ function Harness({ options, open = true, overlay = false }: { options?: Partial<
 		...options,
 	});
 	return (
-		<SplitPane split={split} paneId='side' label='Resize side panel' overlay={overlay} pane={open ? <p>pane content</p> : null}>
+		<SidePanelSplit split={split} paneId='side' label='Resize side panel' overlay={overlay} pane={open ? <p>pane content</p> : null}>
 			<p>primary content</p>
-		</SplitPane>
+		</SidePanelSplit>
 	);
 }
 
 /** jsdom has no layout: give the split root a 1000px-wide box starting at x=0. */
 function layout() {
-	const root = screen.getByText('primary content').closest('.split') as HTMLDivElement;
+	const root = screen.getByText('primary content').closest('.side-split') as HTMLDivElement;
 	vi.spyOn(root, 'getBoundingClientRect').mockReturnValue({
 		left: 0,
 		right: 1000,
@@ -43,7 +43,7 @@ function drag(divider: HTMLElement, to: number) {
 	fireEvent.pointerUp(divider, { pointerId: 1, clientX: to });
 }
 
-describe('split helpers', () => {
+describe('side-split helpers', () => {
 	it('clamps and rounds sizes', () => {
 		expect(clampSize(50, 100, 500)).toBe(100);
 		expect(clampSize(900, 100, 500)).toBe(500);
@@ -66,7 +66,7 @@ describe('split helpers', () => {
 	});
 });
 
-describe('SplitPane', () => {
+describe('SidePanelSplit', () => {
 	beforeEach(() => window.localStorage.clear());
 
 	it('renders a WAI-ARIA window splitter between the two sides', () => {
@@ -110,7 +110,7 @@ describe('SplitPane', () => {
 		expect(root).not.toHaveAttribute('data-resizing');
 		expect(document.documentElement).not.toHaveClass(RESIZING_CLASS);
 		expect(divider).toHaveAttribute('aria-valuenow', '550');
-		expect(root.style.getPropertyValue('--split-size')).toBe('550px');
+		expect(root.style.getPropertyValue('--side-split-size')).toBe('550px');
 		expect(JSON.parse(window.localStorage.getItem(KEY) ?? '{}')).toEqual({ size: 550, collapsed: false });
 	});
 
@@ -128,7 +128,7 @@ describe('SplitPane', () => {
 		fireEvent.pointerMove(divider, { pointerId: 1, clientX: 300 });
 		expect(frames).toHaveLength(1); // one frame per burst of moves
 		act(() => frames[0](0));
-		expect(root.style.getPropertyValue('--split-size')).toBe('700px');
+		expect(root.style.getPropertyValue('--side-split-size')).toBe('700px');
 		expect(window.localStorage.getItem(KEY)).toBeNull(); // persisted only on release
 		fireEvent.pointerUp(divider, { pointerId: 1, clientX: 300 });
 		expect(JSON.parse(window.localStorage.getItem(KEY) ?? '{}')).toEqual({ size: 700, collapsed: false });
@@ -193,7 +193,7 @@ describe('SplitPane', () => {
 		render(<Harness options={{ side: 'start' }} />);
 		layout();
 		const divider = screen.getByRole('separator');
-		expect(screen.getByText('primary content').closest('.split')).toHaveAttribute('data-side', 'start');
+		expect(screen.getByText('primary content').closest('.side-split')).toHaveAttribute('data-side', 'start');
 		fireEvent.keyDown(divider, { key: 'ArrowRight' });
 		expect(divider).toHaveAttribute('aria-valuenow', '416');
 	});

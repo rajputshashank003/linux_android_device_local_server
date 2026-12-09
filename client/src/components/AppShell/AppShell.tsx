@@ -6,7 +6,7 @@ import { readStorage, writeStorage } from '../../utils/storage';
 import GlobalMenu from '../GlobalMenu/GlobalMenu';
 import ThemeToggle from '../ThemeToggle/ThemeToggle';
 import BrandMark from '../BrandMark/BrandMark';
-import SplitPane, { useSplitDrag } from '../SplitPane';
+import SidePanelSplit, { useSidePanelDrag } from '../SidePanelSplit';
 import ToolPanel, { TOOLS, TOOL_PANEL_SIZE_KEY, isToolPage, useMediaQuery, useToolPanel, type ToolId } from '../ToolPanel';
 import ToolRail, { RAIL_PIN_KEY, type RailTool } from '../ToolRail';
 import './AppShell.css';
@@ -44,7 +44,7 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 	const narrow = useMediaQuery(NARROW_QUERY);
 	const panel = useToolPanel();
 	const capabilities = useContext(CapabilitiesContext);
-	const split = useSplitDrag({
+	const split = useSidePanelDrag({
 		side: panel.side,
 		defaultSize: 480,
 		minSize: 320,
@@ -163,7 +163,7 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 						panelId={PANEL_ID}
 					/>
 				)}
-				<SplitPane
+				<SidePanelSplit
 					split={split}
 					className='app-split'
 					paneId={PANEL_ID}
@@ -188,7 +188,7 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 					<main id='main' className='app-main' key={location.pathname}>
 						<Outlet />
 					</main>
-				</SplitPane>
+				</SidePanelSplit>
 				{narrow && drawerOpen && (
 					<ToolRail
 						variant='drawer'
