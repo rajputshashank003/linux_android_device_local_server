@@ -3,9 +3,12 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import toast from 'react-hot-toast';
 import { DialogProvider } from '../../components/Dialog/DialogContext';
+import { EmbeddedContext } from '../../components/ToolPanel/embedded';
 import { terminalApi } from '../../utils/api_request/terminal';
 import DevTerminal from './DevTerminal';
 import { SETTINGS_STORAGE_KEY } from './helpers';
+import { SESSION_STORAGE_KEYS } from './useSessions';
+import { SPLIT_STORAGE_KEY } from './useTerminalPage';
 
 vi.mock('../../utils/api_request/terminal', () => ({
 	terminalApi: { status: vi.fn(), sessions: vi.fn(), create: vi.fn(), ticket: vi.fn(), terminate: vi.fn() },
@@ -17,6 +20,7 @@ vi.mock('react-hot-toast', () => {
 
 class FakeTerminal {
 	static last: FakeTerminal;
+	static instances: FakeTerminal[] = [];
 	cols = 80;
 	rows = 24;
 	selection = '';
@@ -24,8 +28,10 @@ class FakeTerminal {
 	buffer = { active: { baseY: 0, viewportY: 0, type: 'normal' } };
 	dataHandler: (data: string) => void = () => undefined;
 	keyHandler: (event: KeyboardEvent) => boolean = () => true;
+	focused = 0;
 	constructor() {
 		FakeTerminal.last = this;
+		FakeTerminal.instances.push(this);
 	}
 	loadAddon() {}
 	open() {}
@@ -42,7 +48,9 @@ class FakeTerminal {
 	paste(text: string) {
 		this.dataHandler(text);
 	}
-	focus() {}
+	focus() {
+		this.focused++;
+	}
 	clear() {}
 	reset() {}
 	scrollToBottom() {}
@@ -57,12 +65,14 @@ class FakeWebSocket {
 	static instances: FakeWebSocket[] = [];
 	readyState = 0;
 	binaryType = '';
+	protocols: string[];
 	sent: Array<Record<string, unknown>> = [];
 	onmessage: ((event: MessageEvent) => void) | null = null;
 	onclose: (() => void) | null = null;
 	onerror: (() => void) | null = null;
 	onopen: (() => void) | null = null;
-	constructor() {
+	constructor(_url: string, protocols: string[]) {
+		this.protocols = protocols;
 		FakeWebSocket.instances.push(this);
 	}
 	send(value: string) {
@@ -73,6 +83,11 @@ class FakeWebSocket {
 	}
 	receive(value: unknown) {
 		act(() => this.onmessage?.({ data: JSON.stringify(value) } as MessageEvent));
+	}
+	attach(cwd = shells[0].cwd) {
+		this.readyState = 1;
+		this.receive({ type: 'ready', session: { sequence: 0 } });
+		this.receive({ type: 'attached', sequence: 0, session: { cwd } });
 	}
 	inputs() {
 		return this.sent.filter((frame) => frame.type === 'input').map((frame) => frame.data);
@@ -118,6 +133,7 @@ const keydown = (key: string, extra: Partial<KeyboardEvent> = {}) =>
 
 beforeEach(() => {
 	FakeWebSocket.instances = [];
+	FakeTerminal.instances = [];
 	window.localStorage.clear();
 	window.sessionStorage.clear();
 	Object.defineProperty(window, 'Terminal', { configurable: true, value: FakeTerminal });
@@ -233,7 +249,7 @@ describe('DevTerminal', () => {
 		const writeText = vi.fn().mockResolvedValue(undefined);
 		Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
 		act(() => void FakeTerminal.last.keyHandler(keydown('C')));
-		await waitFor(() => expect(toast).toHaveBeenCalledWith('Select text first', { id: 'term-copy' }));
+		await waitFor(() => expect(toast).toHaveBeenCalledWith('Select text first', { id: 'term-copy-primary' }));
 		FakeTerminal.last.selection = 'hello';
 		act(() => void FakeTerminal.last.keyHandler(keydown('C')));
 		await waitFor(() => expect(writeText).toHaveBeenCalledWith('hello'));
@@ -270,5 +286,151 @@ describe('DevTerminal', () => {
 		Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
 		act(() => void document.dispatchEvent(new Event('fullscreenchange')));
 		expect(screen.getByRole('button', { name: 'Fullscreen' })).toBeInTheDocument();
+	});
+});
+
+const pane = (name: string) => screen.getByRole('region', { name });
+const ticketsFor = (purpose = 'connect') =>
+	vi
+		.mocked(terminalApi.ticket)
+		.mock.calls.filter((call) => (call[1] ?? 'connect') === purpose)
+		.map((call) => call[0]);
+
+describe('DevTerminal split view', () => {
+	it('opens a second pane with its own xterm, socket and a new shell, and closes back to one pane', async () => {
+		vi.mocked(terminalApi.create).mockResolvedValue({ id: 'session-new', state: 'running', createdAt: 5 });
+		await connected();
+		await userEvent.click(screen.getByRole('button', { name: 'Split terminal' }));
+		expect(window.localStorage.getItem(SPLIT_STORAGE_KEY)).toBe('1');
+		await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+		expect(FakeTerminal.instances).toHaveLength(2);
+		// Only one shell existed and the first pane holds it, so exactly one new shell is started for the second pane.
+		expect(terminalApi.create).toHaveBeenCalledTimes(1);
+		expect(ticketsFor()).toEqual(['session-one', 'session-new']);
+		expect(window.sessionStorage.getItem(SESSION_STORAGE_KEYS.secondary)).toBe('session-new');
+		expect(pane('Terminal 1')).toBeInTheDocument();
+		expect(within(pane('Terminal 2')).getByRole('tab', { name: 'Shell 2' })).toHaveAttribute('aria-selected', 'true');
+		expect(screen.getByRole('separator', { name: 'Resize terminals' })).toBeInTheDocument();
+
+		await userEvent.click(within(pane('Terminal 2')).getByRole('button', { name: 'Close this pane' }));
+		expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+		expect(pane('Terminal')).toBeInTheDocument();
+		expect(FakeWebSocket.instances[1].readyState).toBe(3); // the second pane's socket is released; its shell keeps running
+		expect(FakeWebSocket.instances[0].readyState).toBe(1);
+		expect(window.localStorage.getItem(SPLIT_STORAGE_KEY)).toBe('0');
+	});
+
+	it('restores the split and gives each pane a different session (never the one the other pane holds)', async () => {
+		window.localStorage.setItem(SPLIT_STORAGE_KEY, '1');
+		// Both panes remember the same session (e.g. copied storage): the second pane must pick another one.
+		window.sessionStorage.setItem(SESSION_STORAGE_KEYS.primary, 'session-two');
+		window.sessionStorage.setItem(SESSION_STORAGE_KEYS.secondary, 'session-two');
+		vi.mocked(terminalApi.sessions).mockResolvedValue({ sessions: [shells[0], { ...shells[1], connected: false }] });
+		renderTerminal();
+		await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+		expect(terminalApi.create).not.toHaveBeenCalled();
+		expect(new Set(ticketsFor())).toEqual(new Set(['session-one', 'session-two']));
+		expect(within(pane('Terminal 1')).getByRole('tab', { name: 'Shell 2 · site' })).toHaveAttribute('aria-selected', 'true');
+		expect(within(pane('Terminal 2')).getByRole('tab', { name: 'Shell 1' })).toHaveAttribute('aria-selected', 'true');
+		expect(terminalApi.status).toHaveBeenCalledTimes(1); // one shared list and status for both panes
+		expect(terminalApi.sessions).toHaveBeenCalledTimes(1);
+	});
+
+	it('stays a single pane inside the tool side panel and keeps the saved split for the page', async () => {
+		window.localStorage.setItem(SPLIT_STORAGE_KEY, '1');
+		vi.mocked(terminalApi.sessions).mockResolvedValue({ sessions: [shells[0], { ...shells[1], connected: false }] });
+		render(
+			<EmbeddedContext.Provider value>
+				<DialogProvider>
+					<DevTerminal />
+				</DialogProvider>
+			</EmbeddedContext.Provider>,
+		);
+		await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+		expect(screen.queryByRole('separator')).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Split terminal' })).not.toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Close split view' })).not.toBeInTheDocument();
+		expect(window.localStorage.getItem(SPLIT_STORAGE_KEY)).toBe('1');
+	});
+
+	it('does not switch a pane to the session shown in the other pane', async () => {
+		window.localStorage.setItem(SPLIT_STORAGE_KEY, '1');
+		vi.mocked(terminalApi.sessions).mockResolvedValue({ sessions: [shells[0], { ...shells[1], connected: false }] });
+		renderTerminal();
+		await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+		const other = within(pane('Terminal 1')).getByRole('tab', { name: 'Shell 2 · site' });
+		expect(other).toHaveAttribute('data-other-pane', 'true');
+		await userEvent.click(other);
+		expect(other).toHaveAttribute('aria-selected', 'false');
+		expect(FakeWebSocket.instances).toHaveLength(2);
+		expect(pane('Terminal 2')).toHaveAttribute('data-active', 'true');
+	});
+
+	it('sends extra keys to the active pane and keeps toasts per pane', async () => {
+		window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ extraKeysMode: 'on' }));
+		window.localStorage.setItem(SPLIT_STORAGE_KEY, '1');
+		vi.mocked(terminalApi.sessions).mockResolvedValue({ sessions: [shells[0], { ...shells[1], connected: false }] });
+		renderTerminal();
+		await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+		const [first, second] = FakeWebSocket.instances;
+		first.attach();
+		second.attach();
+		fireEvent.pointerDown(pane('Terminal 2'));
+		await userEvent.click(screen.getByRole('button', { name: 'Up arrow' }));
+		expect(second.inputs()).toEqual(['\x1b[A']);
+		expect(first.inputs()).toEqual([]);
+		fireEvent.pointerDown(pane('Terminal 1'));
+		await userEvent.click(screen.getByRole('button', { name: 'Down arrow' }));
+		expect(first.inputs()).toEqual(['\x1b[B']);
+
+		second.readyState = 3;
+		act(() => (second.onclose as unknown as (event: { code: number }) => void)?.({ code: 4004 })); // taken over: input cannot be queued
+		act(() => FakeTerminal.instances[1].dataHandler('x'));
+		await waitFor(() =>
+			expect(toast.error).toHaveBeenCalledWith('Terminal is not connected; input was not sent.', { id: 'term-offline-secondary' }),
+		);
+	});
+
+	it('fullscreen in one pane is never ended by the other pane', async () => {
+		Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: true });
+		window.localStorage.setItem(SPLIT_STORAGE_KEY, '1');
+		vi.mocked(terminalApi.sessions).mockResolvedValue({ sessions: [shells[0], { ...shells[1], connected: false }] });
+		renderTerminal();
+		await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(2));
+		const exit = vi.fn().mockResolvedValue(undefined);
+		Object.defineProperty(document, 'exitFullscreen', { configurable: true, value: exit });
+		const right = pane('Terminal 2');
+		const left = pane('Terminal 1');
+		const request = vi.fn().mockResolvedValue(undefined);
+		left.requestFullscreen = request;
+		Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: right });
+		act(() => void document.dispatchEvent(new Event('fullscreenchange')));
+		expect(within(right).getByRole('button', { name: 'Exit fullscreen' })).toBeInTheDocument();
+		await userEvent.click(within(left).getByRole('button', { name: 'Fullscreen' }));
+		expect(exit).not.toHaveBeenCalled();
+		expect(request).toHaveBeenCalledTimes(1);
+		Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null });
+	});
+
+	it('offers to take over a shell that another tab holds, using a takeover ticket', async () => {
+		vi.mocked(terminalApi.ticket).mockRejectedValueOnce(Object.assign(new Error('busy'), { status: 409 }));
+		renderTerminal();
+		const takeOver = await screen.findByRole('button', { name: 'Take over' });
+		expect(screen.getByText(/open in another tab/)).toBeInTheDocument();
+		await userEvent.click(takeOver);
+		await waitFor(() => expect(terminalApi.ticket).toHaveBeenLastCalledWith('session-one', 'takeover'));
+		await waitFor(() => expect(FakeWebSocket.instances).toHaveLength(1));
+		FakeWebSocket.instances[0].attach();
+		expect(await screen.findByText('Connected')).toBeInTheDocument();
+		expect(screen.queryByRole('button', { name: 'Take over' })).not.toBeInTheDocument();
+	});
+
+	it('stops and offers "Take back" when another tab takes the shell over (close 4004)', async () => {
+		const socket = await connected();
+		act(() => (socket.onclose as unknown as (event: { code: number }) => void)?.({ code: 4004 }));
+		expect(await screen.findByText('This shell was opened in another tab.')).toBeInTheDocument();
+		expect(screen.getByText('Opened elsewhere')).toBeInTheDocument();
+		await userEvent.click(screen.getByRole('button', { name: 'Take back' }));
+		await waitFor(() => expect(terminalApi.ticket).toHaveBeenLastCalledWith('session-one', 'takeover'));
 	});
 });

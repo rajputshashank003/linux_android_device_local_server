@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import { touchScrollStep, type TerminalSettings } from './helpers';
+import { createResizeScheduler, type ResizeScheduler } from './resizeScheduler';
 import { TERMINAL_THEMES } from './themes';
 import { loadXterm, type XTerm } from './xtermAssets';
 
@@ -29,7 +30,8 @@ export type XtermApi = {
 };
 
 const LONG_PRESS_MS = 480;
-const FIT_DEBOUNCE_MS = 60;
+/** Upper bound for waiting on web fonts before the first fit (a wrong cell width would mis-size the PTY). */
+const FONTS_TIMEOUT_MS = 1500;
 
 const terminalOptions = (settings: TerminalSettings): Record<string, unknown> => ({
 	fontSize: settings.fontSize,
@@ -40,30 +42,28 @@ const terminalOptions = (settings: TerminalSettings): Record<string, unknown> =>
 	theme: TERMINAL_THEMES[settings.theme].palette,
 });
 
-/** Publishes the visual viewport height so the soft keyboard never covers the prompt (`--term-vh`, `--term-top`). */
-const publishViewport = (root: HTMLElement | null): void => {
-	if (!root) return;
-	const height = window.visualViewport?.height ?? window.innerHeight;
-	if (Number.isFinite(height) && height > 0) root.style.setProperty('--term-vh', `${Math.floor(height)}px`);
-	const top = root.getBoundingClientRect().top + window.scrollY;
-	if (Number.isFinite(top)) root.style.setProperty('--term-top', `${Math.max(0, Math.round(top))}px`);
+const fontsReady = (): Promise<unknown> => {
+	const ready = typeof document !== 'undefined' ? document.fonts?.ready : undefined;
+	if (!ready) return Promise.resolve();
+	return Promise.race([ready, new Promise((resolve) => window.setTimeout(resolve, FONTS_TIMEOUT_MS))]);
 };
 
-const useXterm = (
-	hostRef: RefObject<HTMLDivElement | null>,
-	rootRef: RefObject<HTMLElement | null>,
-	settings: TerminalSettings,
-	handlers: XtermHandlers,
-): XtermApi => {
+/** A host inside a hidden pane, collapsed panel or display:none subtree has no box; never fit it. */
+const hasSize = (host: HTMLElement | null): boolean => Boolean(host?.isConnected && host.clientWidth > 0 && host.clientHeight > 0);
+
+/**
+ * One xterm instance in `hostRef`. Sizing comes from the host's container (see resizeScheduler): fits are
+ * coalesced per frame and skipped while hidden; the PTY hears about a new size only after it settles.
+ */
+const useXterm = (hostRef: RefObject<HTMLDivElement | null>, settings: TerminalSettings, handlers: XtermHandlers): XtermApi => {
 	const [ready, setReady] = useState(false);
 	const [error, setError] = useState('');
 	const [scrolledUp, setScrolledUp] = useState(false);
 	const [hasSelection, setHasSelection] = useState(false);
 	const termRef = useRef<XTerm | null>(null);
-	const fitRef = useRef<XTermFitAddon | null>(null);
 	const handlersRef = useRef(handlers);
 	const settingsRef = useRef(settings);
-	const fitTimer = useRef(0);
+	const schedulerRef = useRef<ResizeScheduler | null>(null);
 	handlersRef.current = handlers;
 	settingsRef.current = settings;
 
@@ -73,24 +73,8 @@ const useXterm = (
 		setScrolledUp(buffer.type !== 'alternate' && (buffer.viewportY ?? buffer.baseY) < buffer.baseY - 1);
 	}, []);
 
-	const fit = useCallback(() => {
-		const term = termRef.current;
-		publishViewport(rootRef.current);
-		if (!term || !fitRef.current) return;
-		try {
-			fitRef.current.fit();
-		} catch {
-			return; // host not laid out yet
-		}
-		handlersRef.current.onResize(term.cols, term.rows);
-		updateScroll();
-	}, [rootRef, updateScroll]);
-
-	const scheduleFit = useCallback(() => {
-		publishViewport(rootRef.current);
-		window.clearTimeout(fitTimer.current);
-		fitTimer.current = window.setTimeout(fit, FIT_DEBOUNCE_MS);
-	}, [fit, rootRef]);
+	const fit = useCallback(() => schedulerRef.current?.fitNow(), []);
+	const scheduleFit = useCallback(() => schedulerRef.current?.schedule(), []);
 
 	useEffect(() => {
 		let active = true;
@@ -121,9 +105,22 @@ const useXterm = (
 			}) as XTerm;
 			const fitAddon = new window.FitAddon.FitAddon();
 			termRef.current = term;
-			fitRef.current = fitAddon;
 			term.loadAddon(fitAddon);
 			term.open(host);
+			schedulerRef.current = createResizeScheduler({
+				canFit: () => hasSize(hostRef.current),
+				fit: () => {
+					try {
+						fitAddon.fit();
+					} catch {
+						return null; // host not laid out yet
+					}
+					updateScroll();
+					return { cols: term.cols, rows: term.rows };
+				},
+				report: ({ cols, rows }) => handlersRef.current.onResize(cols, rows),
+			});
+			disposers.push(() => schedulerRef.current?.dispose());
 			const subscriptions = [
 				term.onData((data) => handlersRef.current.onData(data)),
 				term.onScroll(() => updateScroll()),
@@ -187,17 +184,19 @@ const useXterm = (
 			listen(document, 'visibilitychange', () => {
 				if (document.visibilityState !== 'hidden') scheduleFit();
 			});
-			fit();
+			// Measure cells with the real font: fitting with a fallback font mis-sizes the grid for the PTY.
+			await fontsReady();
+			if (!active) return;
+			schedulerRef.current?.fitNow(true);
 			setReady(true);
 			term.focus();
 		})();
 		return () => {
 			active = false;
-			window.clearTimeout(fitTimer.current);
 			disposers.forEach((dispose) => dispose());
 			termRef.current?.dispose();
 			termRef.current = null;
-			fitRef.current = null;
+			schedulerRef.current = null;
 			setReady(false);
 		};
 		// Mount once: settings changes are applied by the effect below.

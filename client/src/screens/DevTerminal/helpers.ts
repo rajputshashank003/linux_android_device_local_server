@@ -180,11 +180,25 @@ export const cwdName = (cwd: string | null | undefined): string => {
 export const runningSessions = (sessions: TerminalSession[]): TerminalSession[] =>
 	sessions.filter((item) => item.state === 'running').sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
 
-/** Picks the session to open on load: saved one, else the first one no other tab controls. */
-export const pickInitialSession = (sessions: TerminalSession[], saved: string): string => {
-	if (saved && sessions.some((item) => item.id === saved)) return saved;
-	return sessions.find((item) => !item.connected)?.id ?? sessions[0]?.id ?? '';
+/**
+ * Picks the session to open on load: saved one, else the first one no other tab controls, else the first.
+ * `exclude` holds sessions another pane of this page already uses (never pick those: one controller per session).
+ */
+export const pickInitialSession = (sessions: TerminalSession[], saved: string, exclude: readonly string[] = []): string => {
+	const candidates = sessions.filter((item) => !exclude.includes(item.id));
+	return pickFreeSession(candidates, saved) || (candidates[0]?.id ?? '');
 };
+
+/** Like `pickInitialSession`, but only a saved or uncontrolled session: '' means "start a new shell instead". */
+export const pickFreeSession = (sessions: TerminalSession[], saved: string, exclude: readonly string[] = []): string => {
+	const candidates = sessions.filter((item) => !exclude.includes(item.id));
+	if (saved && candidates.some((item) => item.id === saved)) return saved;
+	return candidates.find((item) => !item.connected)?.id ?? '';
+};
+
+/** After a pane's session ends: a free session, else any one the other pane does not hold, else none. */
+export const nextSessionAfterRemoval = (remaining: TerminalSession[], heldByOther: string): string =>
+	pickInitialSession(remaining, '', heldByOther ? [heldByOther] : []);
 
 /* ---------- Settings ---------- */
 
@@ -282,6 +296,7 @@ export const CONNECTION_BADGES: Record<string, { label: string; tone: BadgeTone 
 	reconnecting: { label: 'Reconnecting…', tone: 'warning' },
 	offline: { label: 'Offline', tone: 'danger' },
 	busy: { label: 'In use elsewhere', tone: 'warning' },
+	taken: { label: 'Opened elsewhere', tone: 'warning' },
 	ended: { label: 'Session ended', tone: 'plain' },
 	auth: { label: 'Sign-in needed', tone: 'danger' },
 	error: { label: 'Disconnected', tone: 'danger' },

@@ -1,7 +1,20 @@
-import { ClipboardPaste, Copy, Eraser, Maximize2, Minimize2, Power, RotateCcw, Settings2, type LucideIcon } from 'lucide-react';
-import { useDevTerminalContext } from '../context';
+import {
+	ClipboardPaste,
+	Columns2,
+	Copy,
+	Eraser,
+	Maximize2,
+	Minimize2,
+	Power,
+	RotateCcw,
+	Settings2,
+	X,
+	type LucideIcon,
+} from 'lucide-react';
+import { useDevTerminalContext, useTerminalPageContext } from '../context';
 import { CONNECTION_BADGES, shortenCwd } from '../helpers';
 import OverflowMenu from './OverflowMenu';
+import PaneSwitch from './PaneSwitch';
 import SessionTabs from './SessionTabs';
 
 export type ToolbarAction = {
@@ -15,9 +28,16 @@ export type ToolbarAction = {
 	pinned?: boolean;
 };
 
-/** Session tabs, cwd, connection badge and the terminal actions. */
+/** Pane header: session tabs, cwd, connection badge and this pane's actions (including split / close pane). */
 export default function Toolbar(): React.JSX.Element {
-	const { sessions, socket, xterm, clipboard, fullscreen, setSettingsOpen } = useDevTerminalContext();
+	const { pane, sessions, socket, xterm, clipboard, fullscreen, setSettingsOpen } = useDevTerminalContext();
+	const { split, canSplit, narrow, toggleSplit, closeSplit } = useTerminalPageContext();
+	const paneAction: ToolbarAction | null =
+		pane === 'secondary'
+			? { id: 'close-pane', label: 'Close this pane', icon: X, onClick: closeSplit, pinned: true }
+			: canSplit
+				? { id: 'split', label: split ? 'Close split view' : 'Split terminal', icon: Columns2, onClick: toggleSplit, pinned: true }
+				: null;
 	const active = sessions.sessions.find((item) => item.id === sessions.activeId);
 	const cwd = shortenCwd(socket.live?.cwd ?? active?.cwd);
 	const badge = CONNECTION_BADGES[socket.status] ?? CONNECTION_BADGES.idle;
@@ -39,9 +59,11 @@ export default function Toolbar(): React.JSX.Element {
 			: []),
 		{ id: 'restart', label: 'Restart shell', icon: RotateCcw, onClick: () => void sessions.restart(), disabled: noSession },
 		{ id: 'terminate', label: 'End session', icon: Power, onClick: () => void sessions.terminate(), disabled: noSession, danger: true },
+		...(paneAction ? [paneAction] : []),
 	];
 	return (
 		<div className='term-toolbar'>
+			{split && narrow && <PaneSwitch />}
 			<SessionTabs />
 			<div className='term-toolbar-end'>
 				{cwd && (

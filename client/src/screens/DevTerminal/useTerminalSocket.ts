@@ -15,6 +15,8 @@ export type SocketApi = {
 	open: (id: string) => void;
 	close: () => void;
 	retry: () => void;
+	/** Moves the session here from another tab (that tab is told it was taken over and stops reconnecting). */
+	takeOver: () => void;
 	send: (data: string) => boolean;
 	resize: (cols: number, rows: number) => void;
 };
@@ -52,6 +54,7 @@ const useTerminalSocket = (handlers: SocketHandlers): SocketApi => {
 				ticket: (id, purpose) => terminalApi.ticket(id, purpose),
 				createSocket: (protocols) => new WebSocket(socketUrl(), protocols),
 				isOnline: () => navigator.onLine !== false,
+				isHidden: () => document.visibilityState === 'hidden',
 			},
 		);
 		connectionRef.current = connection;
@@ -88,10 +91,11 @@ const useTerminalSocket = (handlers: SocketHandlers): SocketApi => {
 	const open = useCallback((id: string) => connectionRef.current?.open(id), []);
 	const close = useCallback(() => connectionRef.current?.close(), []);
 	const retry = useCallback(() => connectionRef.current?.retry(), []);
+	const takeOver = useCallback(() => connectionRef.current?.takeOver(), []);
 	const send = useCallback((data: string) => connectionRef.current?.send(data) ?? false, []);
 	const resize = useCallback((cols: number, rows: number) => connectionRef.current?.resize(cols, rows), []);
 
-	return { status: shown, message, live, open, close, retry, send, resize };
+	return { status: shown, message, live, open, close, retry, takeOver, send, resize };
 };
 
 export default useTerminalSocket;

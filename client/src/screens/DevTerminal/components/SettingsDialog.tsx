@@ -1,14 +1,14 @@
 import Modal from '../../../components/Modal/Modal';
-import { useDevTerminalContext } from '../context';
+import { useTerminalPageContext } from '../context';
 import { FONT_SIZE_MAX, FONT_SIZE_MIN, type CursorStyle, type ExtraKeysMode } from '../helpers';
 import { CURSOR_STYLES, EXTRA_KEYS_MODES, FONT_FAMILIES, SCROLLBACK_OPTIONS, TERMINAL_THEMES, type TerminalThemeId } from '../themes';
 
 const EXTRA_KEYS_LABELS: Record<ExtraKeysMode, string> = { auto: 'Touch devices', on: 'Always', off: 'Never' };
 const CURSOR_LABELS: Record<CursorStyle, string> = { block: 'Block', bar: 'Bar', underline: 'Underline' };
 
-/** Terminal preferences; every change applies immediately and is saved. */
+/** Terminal preferences (shared by both panes); every change applies immediately and is saved. */
 export default function SettingsDialog(): React.JSX.Element {
-	const { settingsApi, setSettingsOpen } = useDevTerminalContext();
+	const { settingsApi, setSettingsOpen } = useTerminalPageContext();
 	const { settings, update, reset } = settingsApi;
 	const close = () => setSettingsOpen(false);
 	return (

@@ -11,6 +11,19 @@ import HostingDetails from './screens/HostingDetails/HostingDetails';
 import Workspace from './screens/Workspace/Workspace';
 import DevTerminal from './screens/DevTerminal/DevTerminal';
 import AgenticChat from './screens/AgenticChat/AgenticChat';
+/** Screen routes, shared by the page and by the tool side panel (which renders them in its own MemoryRouter). */
+const SCREEN_ROUTES = (
+	<>
+		<Route path='/admin' element={<Workspace />} />
+		<Route path='/admin/login' element={<Workspace />} />
+		<Route path='/agentic' element={<AgenticChat />} />
+		<Route path='/host' element={<HostingOverview />} />
+		<Route path='/host/new' element={<HostingNew />} />
+		<Route path='/host/existing' element={<HostingExisting />} />
+		<Route path='/deployed/:id' element={<HostingDetails />} />
+		<Route path='/dev' element={<DevTerminal />} />
+	</>
+);
 function RootRoute(): React.JSX.Element {
 	const location = useLocation();
 	return <Navigate to={new URLSearchParams(location.search).get('view') === 'agentic' ? '/agentic' : '/admin'} replace />;
@@ -22,16 +35,9 @@ export default function App(): React.JSX.Element {
 				<DialogProvider>
 					<BrowserRouter>
 						<Routes>
-							<Route element={<AppShell />}>
+							<Route element={<AppShell panelRoutes={SCREEN_ROUTES} />}>
 								<Route path='/' element={<RootRoute />} />
-								<Route path='/admin' element={<Workspace />} />
-								<Route path='/admin/login' element={<Workspace />} />
-								<Route path='/agentic' element={<AgenticChat />} />
-								<Route path='/host' element={<HostingOverview />} />
-								<Route path='/host/new' element={<HostingNew />} />
-								<Route path='/host/existing' element={<HostingExisting />} />
-								<Route path='/deployed/:id' element={<HostingDetails />} />
-								<Route path='/dev' element={<DevTerminal />} />
+								{SCREEN_ROUTES}
 								<Route path='*' element={<Navigate to='/admin' replace />} />
 							</Route>
 						</Routes>

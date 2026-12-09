@@ -1,13 +1,13 @@
 import { Fragment } from 'react';
-import { useDevTerminalContext } from '../context';
+import { useTerminalPageContext } from '../context';
 import { EXTRA_KEY_GROUPS } from '../helpers';
 
 /** Keeps the soft keyboard open: a tap on a key must not move focus out of the terminal. */
 const keepFocus = (event: React.PointerEvent) => event.preventDefault();
 
-/** Termux-style extra-keys row; CTRL/ALT are sticky and apply to the next key. */
+/** Termux-style extra-keys row for the active pane; CTRL/ALT are sticky and apply to the next key. */
 export default function ExtraKeys(): React.JSX.Element {
-	const { pressKey, modifiers } = useDevTerminalContext();
+	const { pressKey, modifiers } = useTerminalPageContext();
 	return (
 		<div className='term-keys' role='toolbar' aria-label='Extra keys'>
 			{EXTRA_KEY_GROUPS.map((group, index) => (

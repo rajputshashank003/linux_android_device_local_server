@@ -53,9 +53,12 @@ class FakeSession:
             if close:
                 self.closed = True
 
-    def attach(self):
+    def attach(self, takeover=False):
         self.controller = 'token'
         return self.controller
+
+    def was_replaced(self, token):
+        return False
 
     def is_controller(self, token):
         return self.controller == token

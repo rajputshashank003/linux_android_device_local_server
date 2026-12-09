@@ -33,6 +33,12 @@
 | client/src/App.tsx | React admin route tree (default interface; legacy pages switchable). |
 | client/src/screens/ | React landing, workspace, Agent, database, Agentic Chat, hosting and Dev terminal screens (the default UI). |
 | client/src/screens/Agent/ | Agent screen, hook, typed context, file/model/RAG workflows, and focused behavior tests. |
+| client/src/screens/DevTerminal/ | `/dev` terminal: `DevTerminal.tsx` page (split layout, `useTerminalPage.ts` shared state, `useSessions.ts` shared list + per-pane selection), `components/TerminalPane.tsx` (one pane = `useDevTerminal.ts`: xterm, socket, clipboard, fullscreen), `connection.ts`/`keepalive.ts`/`protocol.ts` (PTY WebSocket, take-over), `resizeScheduler.ts` (per-frame fit, settled PTY resize). See skills/modules/TERMINAL_AND_RELIABILITY.md. |
+| client/src/components/SplitPane/ | Generic two-pane resizable splitter: `SplitPane.tsx`, `useSplitDrag.ts` (pointer capture, one rAF write per frame, commit + localStorage on pointerup, WAI-ARIA window-splitter keys), `splitMath.ts`, `SplitPane.css` (hairline, wide hit area, drag overlay, global resize cursor). Used by the `/dev` split terminal. |
+| client/src/components/AppShell/ | Admin layout: header + primary nav, tool rail, and the page/tool split (`<main key={pathname}>` is the split's primary side; the tool panel lives outside it). |
+| client/src/components/SidePanelSplit/ | Side panel split (px-sized pane beside the page, collapse, swap side) + `useSidePanelDrag` WAI-ARIA window splitter (pointer capture, rAF CSS-variable writes, keyboard, snap-collapse, persisted size). No dependency. |
+| client/src/components/ToolPanel/ | Tool side panel: `tools.ts` registry, `useToolPanel` (persisted tool/side/path), `ToolHost` (separate React root + MemoryRouter, bridged Theme/Capabilities), `embedded.ts` (`useIsEmbedded`, `ownsShortcut`). |
+| client/src/components/ToolRail/ | Chrome-style vertical tool rail: collapsed icons, hover/keyboard peek overlay, pin (persisted), drawer variant for narrow screens. |
 | client/src/utils/api_request/ | Same-origin typed client API modules and upload request boundary. |
 | client/dist/ | Local Vite build output (git-ignored). Served when a React page is selected; missing → classic pages. |
 | frontend_serving.py | Opt-in Vite manifest asset allowlist and public/admin entry closure. |

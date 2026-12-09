@@ -250,7 +250,7 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 #### Timers
 
 - `setInterval(()=>refreshSessions(sessionId).catch(e=>{if(!handleAuthFailure(e))diag('session_list_refresh_failed',{status`
-- `setTimeout(()=>controller.abort(),15000);let grant;try{grant=await post('/api/dev/tickets',{sessionId,purpose:'connect'}`
+- `setTimeout(()=>controller.abort(),15000);let grant;try{grant=await post('/api/dev/tickets',{sessionId,purpose:takeover?'`
 - `setTimeout(()=>controller.abort(),15000);reauthPromise=post('/api/dev/tickets',{sessionId,purpose:'reauth'},controller.s`
 - `setTimeout(()=>fitTerminal(),60)});resizeObserver.observe(termHost);window.addEventListener('resize',()=>{viewportHeight`
 - `setTimeout(()=>fitTerminal(),80)});initTouchScrolling();syncSettingsControls();viewportHeight();$('#focusTerminal').oncl`

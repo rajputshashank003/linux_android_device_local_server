@@ -14,6 +14,10 @@ MAX_PENDING_INPUT=64*1024*1024
 TICKET_TTL=45
 AUTH_LEASE=360
 CONTROLLER_LEASE=45
+# Close code sent to a socket whose session was taken over by another tab of the same owner ("takeover" ticket).
+# Clients must not reconnect on it automatically, or two tabs would fight over the shell.
+TAKEN_OVER_CODE=4004
+TICKET_PURPOSES=("connect","reauth","takeover")
 DETACHED_IDLE=3600
 ID_RE=re.compile(r"^[A-Za-z0-9_-]{32,64}$")
 GUID="258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
@@ -133,7 +137,7 @@ class TicketStore:
     """Short-lived, single-use WebSocket tickets; retain only token hashes."""
     def __init__(self):self.lock=threading.RLock();self.items={};self.issued=deque()
     def issue(self,owner,sid,purpose,origin):
-        if purpose not in ("connect","reauth") or not ID_RE.fullmatch(sid or ""):raise ValueError
+        if purpose not in TICKET_PURPOSES or not ID_RE.fullmatch(sid or ""):raise ValueError
         now=time.monotonic()
         with self.lock:
             while self.issued and now-self.issued[0]>60:self.issued.popleft()
@@ -158,7 +162,7 @@ class Session:
     def __init__(self,owner,shell,cwd):
         self.id=secrets.token_urlsafe(24);self.owner=owner;self.created=time.time();self.born=time.monotonic()
         self.activity=self.born;self.detached=self.born;self.lock=threading.RLock();self.buffer=bytearray()
-        self.base=0;self.sequence=0;self.attached=False;self.controller=None;self.controller_activity=0.0;self.closed=False;self.cleaned=False
+        self.base=0;self.sequence=0;self.attached=False;self.controller=None;self.replaced=deque(maxlen=8);self.controller_activity=0.0;self.closed=False;self.cleaned=False
         self.exit_code=None;self.reaped=False;self.fd=-1;self.pid=-1
         self.pending=deque();self.pending_bytes=0;self.input_ready=threading.Condition(threading.Lock());self.writer=None
         # base_modes: terminal modes in effect where the buffer starts; modes: in effect now.
@@ -284,13 +288,20 @@ class Session:
         except OSError:fg=-1
         return {"id":self.id,"state":"exited" if self.closed else "running","connected":self.attached,
             "cwd":proc_cwd(self.pid),"createdAt":self.created,"sequence":self.sequence}
-    def attach(self):
+    def attach(self,takeover=False):
+        """Returns a new controller token, or None while another live controller holds the lease.
+        With `takeover`, a live controller is replaced; its loop sees `was_replaced` and closes with TAKEN_OVER_CODE."""
         with self.lock:
             now=time.monotonic()
-            if self.closed or (self.attached and now-self.controller_activity<=CONTROLLER_LEASE):return None
+            if self.closed:return None
+            if self.attached and now-self.controller_activity<=CONTROLLER_LEASE:
+                if not takeover:return None
+                self.replaced.append(self.controller)
             self.attached=True;self.controller=secrets.token_hex(12);self.controller_activity=now
             self.activity=now
             return self.controller
+    def was_replaced(self,token):
+        with self.lock:return token in self.replaced
     def is_controller(self,token):
         with self.lock:return self.attached and self.controller==token
     def touch_controller(self,token):
@@ -401,6 +412,7 @@ class TerminalManager:
         with self.lock:self.sessions.pop(sid,None)
         server_logs.record("terminal.session_terminated",action="terminate",outcome="success");return True
     def issue(self,owner,sid,purpose,origin):
+        """`takeover` skips the busy check: the owner explicitly moves control from another tab to this one."""
         s=self.get(owner,sid)
         if not s or s.closed:raise ValueError
         if purpose=="connect" and s.attached and time.monotonic()-s.controller_activity<=CONTROLLER_LEASE:
@@ -474,6 +486,14 @@ def _send_output(sock,data,end):
 
 GAP_NOTICE=json.dumps({"type":"notice","reset":True,"message":"Reconnected. Output written while you were away was longer than the 1 MiB replay buffer, so the terminal shows its most recent part."},separators=(",",":")).encode()
 
+def _lost_control(sock,session,control):
+    """Another connection holds the session now. A takeover is announced with TAKEN_OVER_CODE so the client
+    stops reconnecting; a reclaimed stale lease keeps the historical 4001 (logged only, transport just closes)."""
+    if not session.was_replaced(control):return "controller_lease_reclaimed",4001
+    try:_send(sock,8,struct.pack("!H",TAKEN_OVER_CODE)+b"taken over")
+    except OSError:pass
+    return "controller_taken_over",TAKEN_OVER_CODE
+
 def websocket(handler):
     origin=same_origin(handler)
     offered=[x.strip() for x in handler.headers.get("Sec-WebSocket-Protocol","").split(",")]
@@ -485,12 +505,16 @@ def websocket(handler):
     claim=MANAGER.tickets.consume(ticket,origin) if origin else None
     if (handler.command!="GET" or handler.headers.get("Upgrade","").lower()!="websocket" or "upgrade" not in connection
         or handler.headers.get("Sec-WebSocket-Version")!="13" or not good_key or not claim
-        or "myforever-dev-v1" not in offered or claim[2]!="connect"):
+        or "myforever-dev-v1" not in offered or claim[2] not in ("connect","takeover")):
         server_logs.record("terminal.websocket_rejected",handler.client_address[0],outcome="rejected",auth_result="rejected",connection_state="AUTHENTICATING",disconnect_reason="invalid_ticket_or_origin")
         handler.reply(403,b"Terminal connection was not authorized");return
     session=MANAGER.get(claim[0],claim[1])
     if not session:handler.reply(410,b"Terminal session is no longer available");return
-    control=session.attach()
+    takeover=claim[2]=="takeover"
+    control=session.attach(takeover=takeover)
+    if control and takeover:
+        session._wake()  # let the replaced connection's loop notice at once instead of after its select timeout
+        server_logs.record("terminal.controller_takeover",handler.client_address[0],action="takeover",outcome="success",auth_result="authorized",session_ref=session.id[:8],connection_state="CONNECTING")
     if not control:
         server_logs.record("terminal.websocket_rejected",handler.client_address[0],outcome="controller_busy",auth_result="authorized",session_ref=session.id[:8],connection_state="CONNECTING",disconnect_reason="controller_lease_active")
         handler.reply(409,b"This terminal session is already controlled in another tab");return
@@ -519,7 +543,8 @@ def websocket(handler):
         auth_until=time.monotonic()+AUTH_LEASE;ping_at=time.monotonic()+25;last_pong=time.monotonic();last_state=0
         _send(handler.connection,1,json.dumps({"type":"attached","session":session.state(),"sequence":cursor},separators=(",",":")).encode())
         while not session.closed:
-            if not session.is_controller(control):reason="controller_lease_reclaimed";close_code=4001;break
+            if not session.is_controller(control):
+                reason,close_code=_lost_control(handler.connection,session,control);break
             now=time.monotonic();data,end,_,gap=session.replay(cursor)
             if gap:_send(handler.connection,1,GAP_NOTICE)
             if data:_send_output(handler.connection,data,end);cursor=end
@@ -543,7 +568,8 @@ def websocket(handler):
                 try:_send(handler.connection,8,struct.pack("!H",close_code))
                 except OSError:pass
                 break
-            if not session.touch_controller(control):reason="controller_lease_reclaimed";close_code=4001;break
+            if not session.touch_controller(control):
+                reason,close_code=_lost_control(handler.connection,session,control);break
             if opcode==8:
                 reason="client_close";close_code=1000
                 try:_send(handler.connection,8,payload[:125])

@@ -14,7 +14,9 @@ import threading
 import time
 import unittest
 from http.server import ThreadingHTTPServer
+from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.error import HTTPError
 from urllib.request import urlopen
 
 import dev_terminal
@@ -147,8 +149,8 @@ class WebSocketReplayTests(unittest.TestCase):
         with urlopen(self.request(path, "POST", body), timeout=5) as response:
             return json.loads(response.read())
 
-    def attach(self, sid, cursor):
-        sock, response = self.ws_connect(self.api("/api/dev/tickets", {"sessionId": sid})["ticket"])
+    def attach(self, sid, cursor, purpose="connect"):
+        sock, response = self.ws_connect(self.api("/api/dev/tickets", {"sessionId": sid, "purpose": purpose})["ticket"])
         self.addCleanup(sock.close)
         self.assertIn(b"101 Switching Protocols", response)
         self.assertEqual(json.loads(self.recv_frame(sock)[1])["type"], "ready")
@@ -194,6 +196,94 @@ class WebSocketReplayTests(unittest.TestCase):
         self.assertTrue(notices[0]["reset"])
         self.assertTrue(replay.startswith(b"\x1b[?2004h"))
         self.detach(sid, stale)
+
+    def wait_for_close(self, sock):
+        """Reads frames until the server's close frame; returns its status code (or None if the transport just ended)."""
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            try:
+                opcode, payload = self.recv_frame(sock)
+            except (EOFError, OSError):
+                return None
+            if opcode == 8:
+                return struct.unpack("!H", payload[:2])[0] if len(payload) >= 2 else None
+        self.fail("the replaced connection was not closed")
+
+    def test_takeover_moves_control_and_closes_the_old_socket_with_a_distinct_code(self):
+        sid = self.api("/api/dev/sessions", {})["id"]
+        self.addCleanup(dev_terminal.MANAGER.close, "admin", sid)
+        old, _, _, _ = self.attach(sid, 0)
+        # An ordinary connect ticket is still refused while the old tab holds the lease.
+        with self.assertRaises(HTTPError) as busy:
+            self.api("/api/dev/tickets", {"sessionId": sid})
+        self.assertEqual(busy.exception.code, 409)
+        busy.exception.close()
+
+        started = time.monotonic()
+        new, _, _, _ = self.attach(sid, 0, purpose="takeover")
+        self.assertEqual(self.wait_for_close(old), dev_terminal.TAKEN_OVER_CODE)
+        self.assertLess(time.monotonic() - started, 1.5)  # woken at once, not after the next idle poll
+
+        session = dev_terminal.MANAGER.get("admin", sid)
+        self.assertTrue(session.attached)
+        marker = b"TAKEN_OK"
+        new.sendall(self.client_frame(1, json.dumps({"type": "input", "data": "echo TAKEN''_OK\n"}).encode()))
+        seen = bytearray()
+        while marker not in seen:
+            opcode, payload = self.recv_frame(new)
+            if opcode == 2:
+                seen.extend(payload[8:])
+        self.assertTrue(session.attached)  # the old socket's cleanup did not detach the new controller
+
+    def test_takeover_ticket_is_bound_to_owner_origin_and_session(self):
+        store = dev_terminal.TicketStore()
+        sid = "A" * 32
+        ticket = store.issue("admin", sid, "takeover", "https://files.example")
+        self.assertIsNone(store.consume(ticket, "https://attacker.example"))
+        self.assertIsNone(store.consume(ticket, "https://files.example", sid, "connect"))
+        self.assertEqual(store.consume(ticket, "https://files.example", sid, "takeover")[:3], ("admin", sid, "takeover"))
+        with self.assertRaises(ValueError):
+            store.issue("admin", sid, "steal", "https://files.example")
+
+    def test_takeover_ticket_needs_the_session_owner(self):
+        manager = dev_terminal.TerminalManager()
+        sid = "B" * 32
+        session = SimpleNamespace(owner="admin", closed=False, attached=True, controller_activity=time.monotonic())
+        manager.sessions[sid] = session
+        # A real, live session that another owner names: refused exactly like an unknown one.
+        with self.assertRaises(ValueError):
+            manager.issue("someone-else", sid, "takeover", "https://files.example")
+        # The owner may take over a busy shell; a plain connect is still refused while the lease is live.
+        self.assertTrue(manager.issue("admin", sid, "takeover", "https://files.example"))
+        with self.assertRaises(dev_terminal.ControllerBusy):
+            manager.issue("admin", sid, "connect", "https://files.example")
+        session.closed = True
+        with self.assertRaises(ValueError):
+            manager.issue("admin", sid, "takeover", "https://files.example")
+
+    def test_takeover_ticket_is_single_use(self):
+        store = dev_terminal.TicketStore()
+        sid = "C" * 32
+        ticket = store.issue("admin", sid, "takeover", "https://files.example")
+        self.assertIsNotNone(store.consume(ticket, "https://files.example", sid, "takeover"))
+        self.assertIsNone(store.consume(ticket, "https://files.example", sid, "takeover"))
+
+    def test_session_attach_refuses_a_live_controller_unless_taking_over(self):
+        session = dev_terminal.Session.__new__(dev_terminal.Session)
+        session.lock = threading.RLock()
+        session.closed = False
+        session.attached = False
+        session.controller = None
+        session.controller_activity = 0.0
+        session.replaced = dev_terminal.deque(maxlen=8)
+        first = session.attach()
+        self.assertIsNone(session.attach())
+        second = session.attach(takeover=True)
+        self.assertNotEqual(first, second)
+        self.assertTrue(session.was_replaced(first))
+        self.assertFalse(session.was_replaced(second))
+        session.detach(first)  # the replaced loop's cleanup must not drop the new controller
+        self.assertTrue(session.is_controller(second))
 
     def test_echo_is_streamed_without_polling_delay(self):
         sid = self.api("/api/dev/sessions", {})["id"]

@@ -1,16 +1,50 @@
-/* Terminal workspace (/dev). Sized from the visual viewport so the soft keyboard never covers the prompt:
-   useXterm publishes --term-vh (visualViewport height) and --term-top (this element's page offset). */
-.term-root {
+/* Terminal workspace (/dev). The page is sized from the visual viewport so the soft keyboard never covers the
+   prompt: useTerminalPage publishes --term-vh (visualViewport height) and --term-top (the page's offset).
+   Panes (.term-root) only fill their container, so they work side by side and inside other layouts. */
+.term-page {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
 	height: calc(var(--term-vh, 100dvh) - var(--term-top, 76px) - 16px);
 	min-height: 300px;
 }
+.term-page[data-phase='unavailable'] > .term-split,
+.term-page[data-phase='error'] > .term-split {
+	display: none;
+}
+.term-page-notice {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+}
+.split.term-split {
+	--split-gap: 12px;
+	flex: 1 1 auto;
+	height: auto;
+	min-height: 0;
+}
+.term-root {
+	container: term-pane / inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	height: 100%;
+	min-width: 0;
+	min-height: 0;
+}
 .term-root:fullscreen {
 	height: 100%;
 	padding: 12px;
 	background: var(--bg);
+}
+/* The pane that receives keys (and the extra-keys row) when two are open. */
+.term-root[data-active='true'] .term-card {
+	border-color: var(--accent-line);
+	box-shadow:
+		0 0 0 1px var(--accent-line),
+		var(--shadow-sm);
 }
 .term-sr-only,
 .term-offscreen {
@@ -114,6 +148,47 @@
 .term-dot.elsewhere {
 	background: var(--warning);
 }
+.term-dot.other {
+	background: transparent;
+	box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.term-tab[data-other-pane='true'] .term-tab-label {
+	opacity: 0.75;
+}
+
+/* Pane switcher (narrow screens with two panes) */
+.term-pane-switch {
+	display: inline-flex;
+	flex: none;
+	gap: 2px;
+	padding: 3px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-pill);
+	background: var(--surface);
+}
+.term-pane-switch-item {
+	min-width: 30px;
+	min-height: 28px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: var(--radius-pill);
+	background: transparent;
+	color: var(--muted);
+	font: 600 12px/1 var(--font-sans);
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+	transition:
+		background var(--dur) var(--ease),
+		color var(--dur) var(--ease);
+}
+.term-pane-switch-item[aria-pressed='true'] {
+	background: var(--accent);
+	color: var(--accent-ink);
+}
+.term-pane-switch-item:focus-visible {
+	outline: none;
+	box-shadow: var(--ring);
+}
 .term-toolbar-end {
 	display: flex;
 	align-items: center;
@@ -191,7 +266,8 @@
 	gap: 8px;
 }
 .term-notices .notice,
-.term-root > .notice {
+.term-root > .notice,
+.term-page > .notice {
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
@@ -389,10 +465,55 @@
 	font-size: 13px;
 }
 
+/* Pane-width (not viewport) breakpoints, so a half-width split pane or a side panel compacts its own header. */
+@container term-pane (max-width: 900px) {
+	.term-cwd {
+		display: none;
+	}
+}
+@container term-pane (max-width: 640px) {
+	.term-cwd,
+	.term-new span,
+	.term-action:not(.pinned) {
+		display: none;
+	}
+	.term-new {
+		padding: 0 9px;
+	}
+	.term-menu {
+		display: block;
+	}
+	.term-toolbar {
+		gap: 8px;
+	}
+}
+@container term-pane (max-width: 420px) {
+	.term-badge {
+		max-width: 92px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+}
+
 @media (max-width: 760px) {
-	.term-root {
+	.term-page {
 		gap: 0;
 		height: calc(var(--term-vh, 100dvh) - var(--term-top, 104px));
+	}
+	/* One pane at a time: both stay mounted and connected; the hidden one is never fitted (zero size). */
+	.term-split[data-show] > .split-separator,
+	.term-split[data-show='primary'] > .split-pane[data-pane='second'],
+	.term-split[data-show='secondary'] > .split-pane[data-pane='first'] {
+		display: none;
+	}
+	.term-split[data-show] > .split-pane {
+		flex: 1 1 auto;
+	}
+	.term-root {
+		gap: 0;
+	}
+	.term-root[data-active='true'] .term-card {
+		box-shadow: none;
 	}
 	.term-toolbar {
 		gap: 8px;
@@ -411,7 +532,8 @@
 		display: block;
 	}
 	.term-notices,
-	.term-root > .notice {
+	.term-root > .notice,
+	.term-page > .notice {
 		padding: 8px 10px 0;
 	}
 	.term-card {
@@ -429,11 +551,68 @@
 		grid-template-columns: 1fr;
 	}
 }
-@media (max-width: 420px) {
-	.term-badge {
-		max-width: 92px;
-		overflow: hidden;
-		text-overflow: ellipsis;
+/* Narrow split: the 1/2 switcher shares the row, so keep the session tabs usable and shrink the status badge to its dot. */
+@media (max-width: 760px) {
+	.term-toolbar:has(.term-pane-switch) .term-tabs {
+		min-width: 88px;
+	}
+	.term-toolbar:has(.term-pane-switch) .term-new {
+		flex: none;
+	}
+	/* The 1/2 switcher already reaches the other pane's shell. */
+	.term-toolbar:has(.term-pane-switch) .term-tab[data-other-pane='true'] {
+		display: none;
+	}
+	.term-toolbar:has(.term-pane-switch) .term-toolbar-end {
+		flex: none;
+		gap: 6px;
+	}
+	.term-toolbar:has(.term-pane-switch) .term-badge {
+		gap: 0;
+		padding-inline: 7px;
+		font-size: 0;
+	}
+}
+/* Same layout when this screen sits in a narrow tool side panel (AppShell; see FRONTEND_REACT.md). */
+@container tool-panel (max-width: 760px) {
+	.term-page,
+	.term-root {
+		gap: 0;
+	}
+	.term-toolbar {
+		gap: 8px;
+		padding: 8px 10px;
+		border-bottom: 1px solid var(--line);
+	}
+	.term-cwd,
+	.term-new span,
+	.term-action:not(.pinned) {
+		display: none;
+	}
+	.term-new {
+		padding: 0 9px;
+	}
+	.term-menu {
+		display: block;
+	}
+	.term-notices,
+	.term-root > .notice,
+	.term-page > .notice {
+		padding: 8px 10px 0;
+	}
+	.term-card {
+		padding: 6px 4px 4px 6px;
+		border: 0;
+		border-radius: 0;
+		box-shadow: none;
+	}
+	.term-keys {
+		padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+		border-top: 1px solid var(--line);
+		background: var(--surface);
+	}
+	.term-settings-grid {
+		grid-template-columns: 1fr;
 	}
 }
 @media (prefers-reduced-motion: reduce) {
@@ -441,7 +620,8 @@
 		animation: none;
 	}
 	.term-tab,
-	.term-new {
+	.term-new,
+	.term-pane-switch-item {
 		transition: none;
 	}
 }

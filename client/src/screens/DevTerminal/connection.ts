@@ -8,8 +8,11 @@ import {
 	MAX_QUEUED_INPUT_BYTES,
 	PROTOCOL,
 	AUTH_MESSAGE,
+	BUSY_MESSAGE,
 	OFFLINE_MESSAGE,
 	SOCKET_OPEN,
+	TAKEN_OVER_CODE,
+	TAKEN_OVER_MESSAGE,
 	messageOf,
 	silenceSocket,
 	type ConnectionDeps,
@@ -23,6 +26,10 @@ import {
  * ticket → socket (subprotocols myforever-dev-v1 + ticket.<t>) → server `ready` → exactly one `attach {cursor}`
  * → binary replay frames (8-byte big-endian end sequence + bytes) → `attached`. While attached, `Keepalive`
  * sends heartbeats and renews the auth lease (server AUTH_LEASE = 360 s).
+ *
+ * Busy (409) shows `busy` at once (with a take-over offer) while retrying quietly. A `takeover` ticket moves the
+ * session here; the tab that lost it is closed with TAKEN_OVER_CODE and stays `taken` (no reconnect fight) until
+ * the user takes it back. Scheduled retries wait while the page is hidden or offline; `resume()` runs them at once.
  *
  * Invariants: at most one live socket; a replaced socket is neutralised (handlers removed) before it is closed,
  * so its late `onclose` can never change state; every async step checks a generation counter.
@@ -47,6 +54,10 @@ export class TerminalConnection {
 	private attachCursor = -1;
 	private forceFullReplay = false;
 	private fatal = false;
+	/** The next ticket asks the server to take the session over from another tab. */
+	private takeoverNext = false;
+	/** A retry came due while hidden/offline; `resume()` runs it. */
+	private parked = false;
 	private disposed = false;
 	private rendered = { id: '', sequence: 0 };
 	private size: { cols: number; rows: number } | null = null;
@@ -105,6 +116,16 @@ export class TerminalConnection {
 		void this.connect();
 	}
 
+	/** Takes the session over from another tab of the same owner; the server closes that tab's socket (4004). */
+	takeOver(): void {
+		if (this.disposed || !this.sessionId) return;
+		this.invalidate();
+		this.resetLimits();
+		this.takeoverNext = true;
+		this.setStatus('connecting');
+		void this.connect();
+	}
+
 	/** Tab became visible / network came back: verify the socket or reconnect immediately. */
 	resume(): void {
 		if (this.disposed || !this.sessionId || this.fatal) return;
@@ -112,7 +133,7 @@ export class TerminalConnection {
 			this.keepalive?.probe();
 			return;
 		}
-		if (this.status === 'reconnecting' || this.status === 'offline') {
+		if (this.parked || this.status === 'reconnecting' || this.status === 'offline') {
 			this.clearRetry();
 			void this.connect();
 		}
@@ -173,6 +194,7 @@ export class TerminalConnection {
 		this.busyAttempts = 0;
 		this.handshakeFailures = 0;
 		this.forceFullReplay = false;
+		this.takeoverNext = false;
 	}
 
 	private clearQueue(): void {
@@ -203,14 +225,29 @@ export class TerminalConnection {
 		this.attachCursor = -1;
 	}
 
+	private isOnline(): boolean {
+		return this.deps.isOnline ? this.deps.isOnline() : true;
+	}
+
 	private schedule(delay?: number, message = ''): void {
 		if (this.disposed || !this.sessionId || this.retryTimer) return;
 		const wait = delay ?? backoffDelay(this.attempt, this.deps.random);
 		this.attempt++;
-		const online = this.deps.isOnline ? this.deps.isOnline() : true;
+		const online = this.isOnline();
 		this.setStatus(online ? 'reconnecting' : 'offline', online ? message : OFFLINE_MESSAGE);
+		this.retryLater(wait);
+	}
+
+	/** Runs `connect` after `wait` without touching the status; a retry that comes due while hidden/offline parks. */
+	private retryLater(wait: number): void {
+		if (this.disposed || !this.sessionId || this.retryTimer) return;
 		this.retryTimer = window.setTimeout(() => {
 			this.retryTimer = 0;
+			if (this.deps.isHidden?.() || !this.isOnline()) {
+				this.parked = true;
+				if (this.status === 'reconnecting' && !this.isOnline()) this.setStatus('offline', OFFLINE_MESSAGE);
+				return;
+			}
 			void this.connect();
 		}, wait);
 	}
@@ -218,13 +255,15 @@ export class TerminalConnection {
 	private async connect(): Promise<void> {
 		if (this.disposed || !this.sessionId || this.pending || this.socket || this.fatal) return;
 		this.clearRetry();
+		this.parked = false;
 		const generation = ++this.generation;
 		const id = this.sessionId;
 		this.pending = true;
-		if (this.status !== 'reconnecting' && this.status !== 'offline') this.setStatus('connecting');
+		// A quiet busy retry keeps the busy notice (and its take-over button) instead of flickering to "Connecting".
+		if (this.status !== 'reconnecting' && this.status !== 'offline' && this.status !== 'busy') this.setStatus('connecting');
 		let ticket = '';
 		try {
-			ticket = (await this.deps.ticket(id, 'connect')).ticket;
+			ticket = (await this.deps.ticket(id, this.takeoverNext ? 'takeover' : 'connect')).ticket;
 		} catch (error) {
 			if (generation !== this.generation) return;
 			this.pending = false;
@@ -262,9 +301,10 @@ export class TerminalConnection {
 		} else if (status === 404) {
 			this.setStatus('ended', 'This terminal session has ended.');
 		} else if (status === 409) {
+			// Offer the take-over at once, and keep retrying quietly in case the other tab lets go (or its lease expires).
 			this.busyAttempts++;
-			if (this.busyAttempts >= MAX_BUSY_ATTEMPTS) this.setStatus('busy', 'Another browser tab still controls this shell.');
-			else this.schedule(BUSY_RETRY_MS, 'Waiting for another connection to release this shell…');
+			this.setStatus('busy', BUSY_MESSAGE);
+			if (this.busyAttempts < MAX_BUSY_ATTEMPTS) this.retryLater(BUSY_RETRY_MS);
 		} else this.schedule(undefined, messageOf(error, 'Terminal authorization failed.'));
 	}
 
@@ -309,6 +349,7 @@ export class TerminalConnection {
 		this.busyAttempts = 0;
 		this.handshakeFailures = 0;
 		this.forceFullReplay = false;
+		this.takeoverNext = false;
 		if (typeof message.sequence === 'number' && Number.isSafeInteger(message.sequence)) this.rendered.sequence = message.sequence;
 		this.keepalive = new Keepalive(socket, {
 			sessionId: this.sessionId,
@@ -330,6 +371,15 @@ export class TerminalConnection {
 
 	private drop(socket: WebSocket, message: string, code?: number): void {
 		if (socket !== this.socket) return;
+		if (code === TAKEN_OVER_CODE) {
+			// Another tab took this shell over. Reconnecting would take it back and start a fight; wait for the user.
+			this.neutralize(socket);
+			this.attachCursor = -1;
+			this.fatal = true;
+			this.clearQueue();
+			this.setStatus('taken', TAKEN_OVER_MESSAGE);
+			return;
+		}
 		if (!this.attached) {
 			// Closed after an attach with a cursor but before `attached`: the server rejected the cursor
 			// ("Invalid cursor", 1002). Fall back to a full replay; cursor 0 is always valid, so this happens once.

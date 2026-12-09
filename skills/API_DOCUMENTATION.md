@@ -48,7 +48,7 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 - PUT /api/mkdir and /api/upload: Shared paths; upload is bounded to 512 MiB and streamed.
 - POST /api/rename, /api/move, /api/delete: structured Shared operations.
 - POST /api/dev/sessions: empty object; creates actual shell, accepts no command or path.
-- POST /api/dev/tickets: sessionId and connect/reauth purpose; short-lived one-use ticket.
+- POST /api/dev/tickets: sessionId and purpose `connect` (default), `reauth` or `takeover`; short-lived one-use ticket. `connect` answers 409 while another live connection holds the session's controller lease; `takeover` skips that check (same owner only: the session lookup is owner-scoped) so the user can move a shell from another tab. Unknown purposes → 404.
 - DELETE /api/dev/sessions/<id>: closes only selected session.
 - POST /api/hosting/apps or /api/hosting/source: OCI image or separate Node source config, returns queued deployment.
 - POST /api/hosting/apps/<id>: start/stop/restart/redeploy/publish/delete; delete requires confirmation ID.
@@ -62,6 +62,6 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 
 /ws/chat is reached after the HTTP auth gate and carries in-memory chat. Display names are not verified identities.
 
-/ws/dev performs its own security check: authenticated ticket issuance, one-use ticket in Sec-WebSocket-Protocol, same-origin match, correct protocol, live owner/session match, a single-controller lease and renewable auth lease. PTY output replay is bounded (1 MiB per session): a fresh attach (`cursor` 0) gets the newest output, prefixed with the terminal modes active where it starts; a client whose cursor fell out of the buffer first receives `{"type":"notice","reset":true,"message":…}` and must clear its screen before the replay frames. Terminal access equals Termux-user shell access.
+/ws/dev performs its own security check: authenticated ticket issuance, one-use ticket in Sec-WebSocket-Protocol, same-origin match, correct protocol, live owner/session match, a single-controller lease and renewable auth lease. PTY output replay is bounded (1 MiB per session): a fresh attach (`cursor` 0) gets the newest output, prefixed with the terminal modes active where it starts; a client whose cursor fell out of the buffer first receives `{"type":"notice","reset":true,"message":…}` and must clear its screen before the replay frames. A socket opened with a `takeover` ticket replaces a live controller; the replaced connection is sent a close frame with code **4004** (`TAKEN_OVER_CODE`, reason `taken over`) within about a second, and clients must not reconnect automatically on 4004 (they offer "Take back" instead). Other server close codes: 1000 shell exited / client close, 1002 protocol or frame timeout, 1008 auth lease expired, 4001 (log only) stale lease reclaimed, 4002 (log only) heartbeat timeout. Terminal access equals Termux-user shell access.
 
 Errors generally use a JSON error field and 400/401/403/404/409/429/500/503 responses as appropriate. Preserve server-side authorization.

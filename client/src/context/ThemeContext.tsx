@@ -6,7 +6,8 @@ type ThemeContextValue = {
 	toggleTheme: () => void;
 	setThemePreference: (preference: ThemePreference) => void;
 };
-const ThemeContext = createContext<ThemeContextValue | null>(null);
+/** Exported only so the tool side panel can bridge the value into its separate React root. */
+export const ThemeContext = createContext<ThemeContextValue | null>(null);
 export const THEME_STORAGE_KEY = 'myforever-theme';
 function readPreference(): ThemePreference {
 	try {
