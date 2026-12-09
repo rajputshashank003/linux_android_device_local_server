@@ -36,6 +36,7 @@ MAX_UPLOAD = 512 * 1024 * 1024
 CHUNK_SIZE = 128 * 1024
 MUTATION_LOCK = threading.RLock()
 CLIPBOARD_ROUTE = re.compile(r"/api/clipboard/history/([0-9]{1,18})")
+CLIPBOARD_FOLDER_ROUTE = re.compile(r"/api/clipboard/folders/([0-9]{1,18})")
 
 
 def optional_job_block_reason(available_mb, minimum_mb=None):
@@ -354,7 +355,7 @@ class FileHandler(BaseHTTPRequestHandler):
             page_file = HOSTING_UI_FILE if is_host_route else DEV_UI_FILE if route.path == "/dev" else UI_FILE
             self.serve_html_page(page_file, inject_navigation=True, admin=True)
         elif route.path == "/api/capabilities":
-            self.json_reply(200, {"devTerminal": True, "management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "clipboardHistory": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True})
+            self.json_reply(200, {"devTerminal": True, "management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "clipboardHistory": True, "clipboardOrganize": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True})
         elif route.path == "/api/dev/status":
             import dev_terminal
             dev_terminal.api_status(self)
@@ -474,7 +475,7 @@ class FileHandler(BaseHTTPRequestHandler):
         elif route.path == "/ws/chat":
             from chat import handle_websocket
             handle_websocket(self)
-        elif route.path == "/api/clipboard" or route.path == "/api/clipboard/history" or CLIPBOARD_ROUTE.fullmatch(route.path):
+        elif route.path in ("/api/clipboard", "/api/clipboard/history", "/api/clipboard/folders") or CLIPBOARD_ROUTE.fullmatch(route.path):
             self.clipboard_get(route)
         elif route.path == "/api/list":
             self.list_directory(query_value(q, "path"))
@@ -766,6 +767,8 @@ class FileHandler(BaseHTTPRequestHandler):
         route = urlsplit(self.path)
         if route.path == "/api/clipboard":
             self.clipboard_put()
+        elif CLIPBOARD_ROUTE.fullmatch(route.path) or CLIPBOARD_FOLDER_ROUTE.fullmatch(route.path):
+            self.clipboard_organize("PUT", route)
         elif route.path == "/api/agent/tags":
             data = self.read_json()
             if data is None or not isinstance(data.get("path"), str) or not isinstance(data.get("tags"), list):
@@ -791,13 +794,28 @@ class FileHandler(BaseHTTPRequestHandler):
             if route.path == "/api/clipboard":
                 self.json_reply(200, app_db.clipboard_current())
             elif route.path == "/api/clipboard/history":
-                self.json_reply(200, {"items": app_db.clipboard_history(), "maxBytes": app_db.MAX_CLIPBOARD_BYTES, "maxItems": app_db.MAX_CLIPBOARD_HISTORY})
+                q = route.query
+                try:
+                    listing = app_db.clipboard_list(query=query_value(q, "q"), view=query_value(q, "view", "all") or "all",
+                                                    folder_id=query_value(q, "folder") or None, sort=query_value(q, "sort", "newest") or "newest",
+                                                    limit=int(query_value(q, "limit", str(app_db.MAX_CLIPBOARD_LIST)) or app_db.MAX_CLIPBOARD_LIST))
+                except app_db.ClipboardNotFound as exc:
+                    self.json_reply(404, {"error": str(exc)})
+                    return
+                except ValueError as exc:
+                    self.json_reply(400, {"error": str(exc)})
+                    return
+                self.json_reply(200, {**listing, "maxBytes": app_db.MAX_CLIPBOARD_BYTES, "maxItems": app_db.MAX_CLIPBOARD_HISTORY})
+            elif route.path == "/api/clipboard/folders":
+                self.json_reply(200, {"folders": app_db.clipboard_folders(), "maxFolders": app_db.MAX_CLIPBOARD_FOLDERS})
             else:
                 item = app_db.clipboard_item(CLIPBOARD_ROUTE.fullmatch(route.path).group(1))
                 if item is None:
                     self.json_reply(404, {"error": "Clipboard entry not found"})
                 else:
                     self.json_reply(200, item)
+        except ValueError:
+            self.json_reply(404, {"error": "Clipboard entry not found"})
         except (sqlite3.Error, RuntimeError, OSError):
             self.json_reply(503, {"error": "Clipboard storage is unavailable"})
 
@@ -829,14 +847,55 @@ class FileHandler(BaseHTTPRequestHandler):
         import app_db
         try:
             if route.path == "/api/clipboard/history":
-                self.json_reply(200, {"deleted": app_db.clipboard_clear()})
+                scope = query_value(route.query, "scope", "unsorted") or "unsorted"
+                if scope not in ("unsorted", "all"):
+                    self.json_reply(400, {"error": "Unknown clear scope"})
+                    return
+                self.json_reply(200, {"deleted": app_db.clipboard_clear(scope), "scope": scope})
                 return
             if not app_db.clipboard_delete(CLIPBOARD_ROUTE.fullmatch(route.path).group(1)):
                 self.json_reply(404, {"error": "Clipboard entry not found"})
                 return
             self.json_reply(200, {"deleted": 1})
+        except ValueError:
+            self.json_reply(404, {"error": "Clipboard entry not found"})
         except (sqlite3.Error, RuntimeError, OSError):
             self.json_reply(503, {"error": "Clipboard storage is unavailable"})
+
+    def clipboard_organize(self, method, route, data=None):
+        """Titles, pins, folders and bulk actions. Organization never changes the clipboard text itself."""
+        import app_db
+        item = CLIPBOARD_ROUTE.fullmatch(route.path)
+        folder = CLIPBOARD_FOLDER_ROUTE.fullmatch(route.path)
+        if method == "PUT":
+            data = self.read_json()
+            if data is None:
+                self.json_reply(400, {"error": "Invalid JSON request"})
+                return
+        try:
+            if method == "PUT" and item:
+                result = app_db.clipboard_update(item.group(1), data)
+            elif method == "PUT" and folder:
+                result = app_db.clipboard_folder_rename(folder.group(1), data.get("name"))
+            elif method == "DELETE" and folder:
+                result = app_db.clipboard_folder_delete(folder.group(1))
+            elif route.path == "/api/clipboard/folders":
+                result = app_db.clipboard_folder_create(data.get("name"))
+            else:
+                result = app_db.clipboard_bulk(data.get("ids"), data.get("action"), data.get("folderId"))
+        except app_db.ClipboardNotFound as exc:
+            self.json_reply(404, {"error": str(exc)})
+            return
+        except app_db.ClipboardConflict as exc:
+            self.json_reply(409, {"error": str(exc)})
+            return
+        except ValueError as exc:
+            self.json_reply(400, {"error": str(exc)})
+            return
+        except (sqlite3.Error, RuntimeError, OSError):
+            self.json_reply(503, {"error": "Clipboard storage is unavailable"})
+            return
+        self.json_reply(201 if method == "POST" and route.path == "/api/clipboard/folders" else 200, result)
 
     def read_json(self, max_bytes=65536):
         try:
@@ -861,6 +920,8 @@ class FileHandler(BaseHTTPRequestHandler):
         route = urlsplit(self.path)
         if route.path == "/api/clipboard/history" or CLIPBOARD_ROUTE.fullmatch(route.path):
             self.clipboard_delete(route)
+        elif CLIPBOARD_FOLDER_ROUTE.fullmatch(route.path):
+            self.clipboard_organize("DELETE", route)
             return
         match = re.fullmatch(r"/api/dev/sessions/([A-Za-z0-9_-]{32,64})", route.path)
         if match:
@@ -880,6 +941,9 @@ class FileHandler(BaseHTTPRequestHandler):
         data = self.read_json(12 * 1024 * 1024 if route.path == "/api/agent/ask" else 65536)
         if data is None:
             self.json_reply(400, {"error": "Invalid JSON request"})
+            return
+        if route.path in ("/api/clipboard/folders", "/api/clipboard/history/bulk"):
+            self.clipboard_organize("POST", route, data)
             return
         if route.path == "/api/dev/sessions":
             import dev_terminal

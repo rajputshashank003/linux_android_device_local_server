@@ -22,7 +22,9 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 |---|---|
 | /api/capabilities | Feature availability booleans; not an authorization grant. |
 | /api/list?path= and /api/search?q= | Shared entries/search results. |
-| /api/clipboard | In-memory shared text/update time. |
+| /api/clipboard | Current shared text (newest saved entry) and update time. |
+| /api/clipboard/history?q=&view=&folder=&sort=&limit= | Smart clipboard library: entries for All/Pinned/Unfiled/a folder, server-side search, sort, counts and folders. See [smart clipboard](../docs/smart-clipboard.md). |
+| /api/clipboard/folders | Clipboard folders with entry counts. |
 | /api/agent/status and /api/agent/files | Agent config and bounded file list. |
 | /api/local-ai/status?model= and /api/local-ai/logs | Model status and logs, no key values. |
 | /api/conversations?owner= and /api/conversations/<id>?owner= | Owner-scoped persistent conversations. |
@@ -38,8 +40,10 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 
 ## Mutations
 
-- GET/PUT /api/clipboard: current shared text (newest history entry); PUT stores up to 10 MiB of UTF-8 text in SQLite (`clipboard_items`, schema v4). Saving identical text refreshes the time instead of duplicating.
-- GET /api/clipboard/history: newest-first summaries (`id`, 280-character `preview`, `truncated`, `size`, `lines`, `created`), at most 100 entries; older ones are pruned. GET /api/clipboard/history/<id>: full text. DELETE /api/clipboard/history/<id> removes one entry; DELETE /api/clipboard/history clears all.
+- GET/PUT /api/clipboard: current shared text (newest saved entry); PUT stores up to 10 MiB of UTF-8 text in SQLite (`clipboard_items`, schema v5). Saving identical text refreshes the time instead of duplicating.
+- GET /api/clipboard/history: pinned first, then newest (or `sort=oldest`) summaries with `title`/`autoTitle`, 280-character `preview` (around the first match when `q` is set), `pinned`, `folderId`/`folderName`, plus `folders`, `counts` and `current`. Only the newest 100 never-organized entries are kept; pinned, titled or filed entries are never pruned. GET /api/clipboard/history/<id>: full text.
+- PUT /api/clipboard/history/<id> `{title?, pinned?, folderId?}`: organization only, never the text. POST /api/clipboard/history/bulk `{ids, action: move|pin|unpin|delete, folderId?}` (≤500 ids). DELETE /api/clipboard/history/<id> removes one entry; DELETE /api/clipboard/history clears unsorted entries (`?scope=all` clears everything).
+- POST /api/clipboard/folders `{name}` (409 duplicate, case-insensitive), PUT /api/clipboard/folders/<id> `{name}`, DELETE /api/clipboard/folders/<id> (entries move to Unfiled, never deleted). Full contract: [docs/smart-clipboard.md](../docs/smart-clipboard.md).
 - PUT /api/agent/tags: file/tag metadata validated by agent module.
 - PUT /api/mkdir and /api/upload: Shared paths; upload is bounded to 512 MiB and streamed.
 - POST /api/rename, /api/move, /api/delete: structured Shared operations.

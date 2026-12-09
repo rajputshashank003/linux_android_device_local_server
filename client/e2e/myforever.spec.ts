@@ -7,7 +7,7 @@ test('public landing is independent and responsive', async ({ page }) => {
 	await expect(page.getByText(/hosting platform/i)).toHaveCount(0);
 });
 
-test('admin files, clipboard history and browser navigation', async ({ page }) => {
+test('admin files, clipboard history and browser navigation', async ({ page }, testInfo) => {
 	await page.goto('/admin');
 	await expect(page.getByRole('heading', { name: 'Your files', level: 1 })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'fixture.txt', exact: true })).toBeVisible();
@@ -15,22 +15,51 @@ test('admin files, clipboard history and browser navigation', async ({ page }) =
 	await page.getByRole('link', { name: 'Clipboard' }).click();
 	await expect(page).toHaveURL(/section=clipboard/);
 	const clipboard = page.getByRole('textbox', { name: 'Shared clipboard text' });
-	const long = 'E2E clipboard '.repeat(5000); // ~70 KB, above the old 32 KiB limit
+	// Both projects share one fixture database, so text and names are unique per project.
+	const project = testInfo.project.name;
+	const long = `E2E clipboard ${project} `.repeat(4000); // ~90 KB, above the old 32 KiB limit
+	const marker = `E2E clipboard ${project} E2E`; // never a substring of the other project's text
 	await clipboard.fill(long);
 	await page.getByRole('button', { name: 'Save shared clipboard' }).click();
 	await expect(page.getByText('Shared clipboard updated for everyone')).toBeVisible();
-	await expect(page.getByText('Current')).toBeVisible();
+	await expect(page.getByText('Current', { exact: true })).toBeVisible();
 	await page.reload();
-	await expect(clipboard).toHaveValue(long);
+	// The other project may have saved since; either way the editor shows the newest shared text.
+	await expect(clipboard).toHaveValue(/^E2E clipboard /);
+
+	// Library: pin this project's entry, file it in a new folder, and search.
+	const library = page.getByRole('region', { name: 'Library' });
+	const entry = library.getByRole('listitem').filter({ hasText: marker });
+	await expect(entry).toHaveCount(1);
+	const pin = entry.getByRole('button', { name: /^Pin / });
+	const pinned = await pin.getAttribute('aria-pressed');
+	await pin.click();
+	await expect(pin).toHaveAttribute('aria-pressed', pinned === 'true' ? 'false' : 'true');
+	const folder = `e2e-${project}-clips`;
+	await entry.getByRole('button', { name: /^More actions for / }).click();
+	await page.getByRole('menuitem', { name: 'Move to…' }).click();
+	await page.getByRole('menuitem', { name: 'New folder…' }).click();
+	await page.getByRole('textbox', { name: 'Folder name' }).fill(folder);
+	await page.keyboard.press('Enter');
+	const folderButton = library.getByRole('button', { name: new RegExp(`^${folder}\\b(?!-)`) });
+	await expect(folderButton).toBeVisible();
+	await folderButton.click();
+	await expect(library.getByRole('listitem').filter({ hasText: marker })).toHaveCount(1);
+	const search = library.getByRole('searchbox', { name: 'Search clipboard history' });
+	await search.fill('no-such-text');
+	await expect(library.getByText('No results for “no-such-text”')).toBeVisible();
+	await search.press('Escape');
+	await expect(search).toHaveValue('');
 
 	await page.goBack();
 	await expect(page.getByRole('heading', { name: 'Your files', level: 1 })).toBeVisible();
 	await page.getByRole('button', { name: 'New folder' }).click();
-	await page.getByRole('textbox', { name: 'Folder name' }).fill('e2e-folder');
+	const shareFolder = `e2e-folder-${project}`;
+	await page.getByRole('textbox', { name: 'Folder name' }).fill(shareFolder);
 	await page.keyboard.press('Enter');
-	await expect(page.getByRole('button', { name: 'e2e-folder', exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: shareFolder, exact: true })).toBeVisible();
 	await page.reload();
-	await expect(page.getByRole('button', { name: 'e2e-folder', exact: true })).toBeVisible();
+	await expect(page.getByRole('button', { name: shareFolder, exact: true })).toBeVisible();
 });
 
 test('chat and operations sections use authenticated backend routes', async ({ page }) => {

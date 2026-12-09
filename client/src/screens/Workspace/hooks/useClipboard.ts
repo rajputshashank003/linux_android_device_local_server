@@ -1,79 +1,72 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { CLIPBOARD_MAX_BYTES, clipboardApi, type ClipboardHistoryItem } from '../../../utils/api_request/clipboard';
+import { CLIPBOARD_MAX_BYTES, clipboardApi, type ClipboardCurrent } from '../../../utils/api_request/clipboard';
 import { formatBytes } from '../../../utils/format';
 import usePolling from '../../System/usePolling';
+import { copyToDevice, errorMessage } from '../helpers/clipboard';
 import { byteLength } from '../helpers/text';
 
 const POLL_MS = 2500;
 
-/** Identifies the newest history entry, so polling only downloads the full text when it changed. */
-function versionOf(item: ClipboardHistoryItem | undefined): string {
-	return item ? `${item.id}:${item.created}` : 'empty';
+/** Identifies the current (newest) entry, so polling only downloads the full text when it changed. */
+function versionOf(current: ClipboardCurrent | null | undefined): string {
+	return current ? `${current.id}:${current.created}` : 'empty';
 }
 
-function message(cause: unknown): string {
-	return cause instanceof Error ? cause.message : 'Request failed.';
-}
-
-async function copyToDevice(text: string, field: HTMLTextAreaElement | null): Promise<void> {
-	try {
-		await navigator.clipboard.writeText(text);
-	} catch {
-		if (!field) throw new Error('Copy was blocked by this browser.');
-		field.focus();
-		field.select();
-		if (!document.execCommand?.('copy')) throw new Error('Copy was blocked by this browser. Select the text and copy it manually.');
-	}
-}
+type Options = {
+	/** Called after a successful save, e.g. to refresh the library immediately. */
+	onSaved?: () => void;
+};
 
 /**
- * Shared clipboard (legacy refreshClipboard/publishClipboard/copyClipboard). Polling never overwrites
+ * Shared clipboard editor (legacy refreshClipboard/publishClipboard/copyClipboard). Polling never overwrites
  * unpublished edits or text while the field is focused; focusing alone does not mark the text dirty.
+ * The current entry comes from the history response's `current`, not `items[0]` (pins and sort reorder items).
  */
-export default function useClipboard() {
+export default function useClipboard({ onSaved }: Options = {}) {
 	const [text, setTextState] = useState('');
 	const [dirty, setDirty] = useState(false);
 	const [updated, setUpdated] = useState<string | null>(null);
+	const [currentId, setCurrentId] = useState<number | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [saving, setSaving] = useState(false);
 	const [error, setError] = useState('');
-	const [history, setHistory] = useState<ClipboardHistoryItem[]>([]);
-	const [busyId, setBusyId] = useState<number | null>(null);
 	const field = useRef<HTMLTextAreaElement | null>(null);
 	const applied = useRef('');
 	const dirtyRef = useRef(false);
 	const generation = useRef(0);
 	const inFlight = useRef(false);
+	const savedRef = useRef(onSaved);
+	savedRef.current = onSaved;
 
 	const load = useCallback(async (force = false) => {
 		// A background poll never supersedes a request still in flight: on a slow link every poll would
 		// otherwise invalidate the previous one and nothing would ever be applied.
 		if (!force && inFlight.current) return;
-		const current = ++generation.current;
+		const generationAtStart = ++generation.current;
 		inFlight.current = true;
 		try {
-			const list = await clipboardApi.history();
-			if (current !== generation.current) return;
-			setHistory(list.items);
-			const latest = list.items[0];
-			setUpdated(latest?.created ?? null);
+			const list = await clipboardApi.history({ limit: 1 });
+			if (generationAtStart !== generation.current) return;
+			const current = list.current ?? null;
+			setUpdated(current?.created ?? null);
+			setCurrentId(current?.id ?? null);
 			const focused = field.current !== null && document.activeElement === field.current;
-			const changed = versionOf(latest) !== applied.current;
+			const changed = versionOf(current) !== applied.current;
 			// Never overwrite unsaved edits or a focused field; the text is fetched once it can be shown.
 			if (force || (changed && !dirtyRef.current && !focused)) {
-				const data = latest ? await clipboardApi.get() : { id: null, text: '', updated: null };
-				if (current !== generation.current) return;
+				const data = current ? await clipboardApi.get() : { id: null, text: '', updated: null };
+				if (generationAtStart !== generation.current) return;
 				setTextState(data.text);
-				applied.current = versionOf(latest);
+				applied.current = versionOf(current);
 				dirtyRef.current = false;
 				setDirty(false);
 			}
 			setError('');
 		} catch (cause) {
-			if (current === generation.current) setError(message(cause));
+			if (generationAtStart === generation.current) setError(errorMessage(cause));
 		} finally {
-			if (current === generation.current) {
+			if (generationAtStart === generation.current) {
 				inFlight.current = false;
 				setLoading(false);
 			}
@@ -110,9 +103,10 @@ export default function useClipboard() {
 			dirtyRef.current = false;
 			setDirty(false);
 			toast.success('Shared clipboard updated for everyone');
+			savedRef.current?.();
 			await load(true);
 		} catch (cause) {
-			toast.error(message(cause));
+			toast.error(errorMessage(cause));
 		} finally {
 			setSaving(false);
 		}
@@ -127,76 +121,35 @@ export default function useClipboard() {
 			await copyToDevice(text, field.current);
 			toast.success('Copied to this device');
 		} catch (cause) {
-			toast.error(message(cause));
+			toast.error(errorMessage(cause));
 		}
 	}, [text]);
 
 	const reload = useCallback(() => load(true), [load]);
 
-	const withEntry = useCallback(async (id: number, action: (text: string) => Promise<void> | void) => {
-		setBusyId(id);
-		try {
-			const entry = await clipboardApi.entry(id);
-			await action(entry.text);
-		} catch (cause) {
-			toast.error(message(cause));
-		} finally {
-			setBusyId(null);
-		}
-	}, []);
-
-	/** Puts an older entry back in the editor; it becomes current only when saved. */
-	const restore = useCallback(
-		(id: number) =>
-			withEntry(id, (value) => {
-				setText(value);
-				field.current?.focus();
-			}),
-		[withEntry, setText],
-	);
-
-	const copyEntry = useCallback(
-		(id: number) =>
-			withEntry(id, async (value) => {
-				await copyToDevice(value, null);
-				toast.success('Copied to this device');
-			}),
-		[withEntry],
-	);
-
-	const remove = useCallback(
-		async (id: number) => {
-			setBusyId(id);
-			try {
-				await clipboardApi.remove(id);
-				setHistory((items) => items.filter((item) => item.id !== id));
-				toast.success('Removed from history');
-				await load();
-			} catch (cause) {
-				toast.error(message(cause));
-			} finally {
-				setBusyId(null);
-			}
+	/** Puts text in the editor as an unsaved change; it becomes current only when saved. */
+	const restoreText = useCallback(
+		(value: string) => {
+			setText(value);
+			field.current?.focus();
 		},
-		[load],
+		[setText],
 	);
 
-	const clearAll = useCallback(async () => {
-		try {
-			await clipboardApi.clear();
-			setHistory([]);
-			toast.success('Clipboard history cleared');
-			await load(!dirtyRef.current);
-		} catch (cause) {
-			toast.error(message(cause));
-		}
-	}, [load]);
+	/** Empties the text box locally (an unsaved change) and focuses it. Returns the previous text for undo. */
+	const clear = useCallback(() => {
+		const previous = text;
+		setText('');
+		field.current?.focus();
+		return previous;
+	}, [text, setText]);
 
 	return {
 		text,
 		setText,
 		dirty,
 		updated,
+		currentId,
 		loading,
 		saving,
 		error,
@@ -205,12 +158,8 @@ export default function useClipboard() {
 		save,
 		copy,
 		reload,
+		restoreText,
+		clear,
 		field,
-		history,
-		busyId,
-		restore,
-		copyEntry,
-		remove,
-		clearAll,
 	};
 }

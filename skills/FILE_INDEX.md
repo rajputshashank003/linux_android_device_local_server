@@ -10,7 +10,7 @@
 | hosting.html | Standalone Host overview/create/list/details UI. |
 | dev.html | Terminal UI, xterm scrolling/settings, touch gestures, key toolbar, clipboard, viewport/PTY fitting, session and reconnect logic. |
 | main_navigation.html | Shared admin navigation injected by server page rendering. |
-| app_db.py | SQLite connection/migrations, conversations/messages, index jobs/chunks and hosted metadata. |
+| app_db.py | SQLite connection/migrations (v1–v5), conversations/messages, index jobs/chunks, hosted metadata and the smart clipboard (entries, folders). |
 | agent.py, agent_activity.py | OpenRouter file agent and bounded in-memory Agentic activity. |
 | local_ai.py, rag.py | Fixed local model lifecycle/inference and local document indexing/retrieval. |
 | chat.py | Authenticated in-memory WebSocket chat. |
@@ -27,6 +27,7 @@
 
 | Path | Purpose |
 |---|---|
+| docs/smart-clipboard.md | Smart clipboard guide: workflows, API, schema v5 migration, retention, decisions, tests, limitations. |
 | docs/frontend-revamp/ | Migration decisions, inventory, baseline, architecture, parity and test/security reports. |
 | client/ | Staged React/Vite source and committed build; current screens are previews, not a full replacement. |
 | client/src/App.tsx | React admin route tree (default interface; legacy pages switchable). |
@@ -45,6 +46,7 @@
 | client/.husky/, client/.prettierrc.cjs | Pre-commit (Prettier, ESLint --fix, related Vitest via lint-staged) and commit-msg hooks; Prettier config. |
 | scripts/preview_frontend.sh | Starts loopback-only UI preview with Vite. |
 | tests/test_frontend_serving.py | Manifest allowlisting, React-default routing, legacy switch cookie/redirect and Basic Auth checks. |
+| tests/test_smart_clipboard.py | Clipboard folders, pins, titles, search, bulk actions, retention, v4→v5 migration and organize routes. |
 | tests/test_migration_inventory.py | Checks generated inventories and scanner behavior. |
 
 ## Scripts/configuration

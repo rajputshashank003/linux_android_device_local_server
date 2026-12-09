@@ -11,7 +11,7 @@ MyForever (rajputshashank003/linux_android_device_local_server) is a self-hosted
 - server.py: HTTP routes, Basic auth, mutation Origin checks, fixed-page serving, Shared operations and API dispatch.
 - ui.html: main admin app, file stream and tabbed Agent/chat/clipboard/logs/health/DB/Agentic Chat features.
 - landing.html: public root page. hosting.html serves Host routes. dev.html provides browser terminal. main_navigation.html is injected shared admin navigation.
-- app_db.py: schema v1–v3; conversations/messages, indexed docs/chunks, settings, indexing jobs, hosted_apps. Default ~/.local/share/myforever/platform.sqlite3 via MYFOREVER_DB_PATH; keep outside shared/.
+- app_db.py: schema v1–v5; conversations/messages, indexed docs/chunks, settings, indexing jobs, hosted_apps, clipboard_items/clipboard_folders (smart clipboard: search, pins, titles, folders; docs/smart-clipboard.md). Default ~/.local/share/myforever/platform.sqlite3 via MYFOREVER_DB_PATH; keep outside shared/.
 - agent.py: OpenRouter file agent. local_ai.py: fixed GGUF model lifecycle and local inference. rag.py: local lexical index. agent_activity.py: bounded in-memory events.
 - chat.py: in-memory authenticated WebSocket. dev_terminal.py: real PTY and one-use ticket WebSocket. dev.html uses vendored xterm 6 with 12k default configurable scrollback, touch-buffer scrolling, scroll-to-latest, viewport-aware resize, local terminal settings, extra keys, and clipboard controls. assets/xterm is vendored renderer.
 - hosting.py/hosting_registry.py/hosting_runtimes.py: local app controller, manifest preflight, constrained PRoot OCI and separate Node source deployment. PRoot is not kernel-isolated Docker.
