@@ -39,7 +39,7 @@
 | skills/migration/ | Generated source inventory, parity matrix, test/divergence ledgers and lessons. |
 | scripts/inventory_frontend.py | Generates legacy and client frontend inventories; static scan only. |
 | scripts/audit_test_strength.py | Flags common weak/skipped assertions in frontend tests. |
-| scripts/build_client.sh | Builds `client/dist` when missing or stale (`--auto` never fails, `--force` always builds). |
+| scripts/build_client.sh | Builds `client/dist` when missing or stale into a staging folder, swapped in only on success (`--auto` never fails, `--force` always builds, `--detach` runs `--auto` in the background so start scripts never wait). |
 | .github/workflows/ | `ci.yml` (Python + client checks), `release.yml` (prebuilt bundle on `v*` tags). |
 | .github/ISSUE_TEMPLATE/, .github/pull_request_template.md | Contributor issue forms and PR checklist. |
 | scripts/check_commit_message.sh | commit-msg rule: rejects AI-agent attribution; enforces `myforever.requiredAuthor` when configured. |

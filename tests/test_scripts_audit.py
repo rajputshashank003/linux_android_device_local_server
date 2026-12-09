@@ -9,14 +9,21 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 BUILD = ROOT / "scripts" / "build_client.sh"
-TOOLS = ("bash", "sh", "find", "head", "mkdir", "dirname", "sed", "date", "cat", "rm", "touch", "printf", "env")
+TOOLS = ("bash", "sh", "find", "head", "mkdir", "dirname", "sed", "date", "cat", "rm", "touch", "printf", "env", "mv", "sleep", "nohup", "setsid")
 
 FAKE_NPM = """#!/bin/sh
 [ "$1" = --version ] && { echo 10.0.0; exit 0; }
 printf '%s\\n' "$*" >> "$NPM_LOG"
 case "$1" in
   ci) [ -n "$FAIL_CI" ] && exit 3; mkdir -p node_modules; : > node_modules/.package-lock.json ;;
-  run) [ -n "$FAIL_BUILD" ] && exit 4; mkdir -p dist/.vite; printf '{}' > dist/.vite/manifest.json ;;
+  run)
+    # npm run build -- --outDir <dir> --emptyOutDir: write where asked (default dist), like Vite.
+    out=dist; prev=
+    for arg in "$@"; do [ "$prev" = --outDir ] && out=$arg; prev=$arg; done
+    rm -rf "$out"  # Vite empties its output directory before writing
+    [ -n "$SLOW_BUILD" ] && sleep "$SLOW_BUILD"
+    [ -n "$FAIL_BUILD" ] && { mkdir -p "$out"; printf partial > "$out/partial.js"; exit 4; }
+    mkdir -p "$out/.vite"; printf '{}' > "$out/.vite/manifest.json"; printf new > "$out/build-marker" ;;
 esac
 exit 0
 """
@@ -60,6 +67,20 @@ class BuildClientScriptTests(unittest.TestCase):
     def npm_calls(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
 
+    def build_calls(self):
+        return sum(1 for call in self.npm_calls() if call.startswith("run build"))
+
+    def leftovers(self):
+        return sorted(p.name for p in self.client.iterdir() if p.name.startswith((".dist-build-", ".dist-old-")))
+
+    def wait_for(self, condition, timeout=10):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if condition():
+                return True
+            time.sleep(0.05)
+        return False
+
     def make_fresh_build(self):
         (self.client / "node_modules").mkdir(exist_ok=True)
         (self.client / "node_modules" / ".package-lock.json").write_text("{}")
@@ -84,14 +105,14 @@ class BuildClientScriptTests(unittest.TestCase):
         (self.client / "src" / "main.tsx").write_text("changed")
         result = self.run_build("--auto")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.npm_calls(), ["run build"])
+        self.assertEqual(self.build_calls(), 1)
 
     def test_missing_dist_installs_then_builds(self):
         result = self.run_build()
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.npm_calls()
         self.assertEqual(calls[0].split()[0], "ci")
-        self.assertEqual(calls[-1], "run build")
+        self.assertTrue(calls[-1].startswith("run build -- --outDir "), calls[-1])
         self.assertTrue((self.client / "dist" / ".vite" / "manifest.json").is_file())
 
     def test_newer_lockfile_triggers_npm_ci(self):
@@ -123,7 +144,7 @@ class BuildClientScriptTests(unittest.TestCase):
     def test_force_rebuilds_even_when_fresh(self):
         self.make_fresh_build()
         self.assertEqual(self.run_build("--force").returncode, 0)
-        self.assertEqual(self.npm_calls(), ["run build"])
+        self.assertEqual(self.build_calls(), 1)
 
     def test_stale_lock_from_dead_process_is_recovered(self):
         lock = self.client / ".build_client.lock"
@@ -135,13 +156,68 @@ class BuildClientScriptTests(unittest.TestCase):
     def test_unknown_option_is_rejected(self):
         self.assertEqual(self.run_build("--bogus").returncode, 2)
 
+    def test_successful_build_replaces_dist_without_leftovers(self):
+        manifest = self.make_fresh_build()
+        (manifest.parent.parent / "old-asset.js").write_text("old")
+        self.assertEqual(self.run_build("--force").returncode, 0)
+        self.assertTrue((self.client / "dist" / "build-marker").is_file())
+        self.assertFalse((self.client / "dist" / "old-asset.js").exists())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_failed_build_keeps_the_previous_dist_intact(self):
+        manifest = self.make_fresh_build()
+        (manifest.parent.parent / "old-asset.js").write_text("old")
+        self.assertNotEqual(self.run_build("--force", FAIL_BUILD="1").returncode, 0)
+        self.assertEqual((self.client / "dist" / "old-asset.js").read_text(), "old")
+        self.assertTrue(manifest.is_file())
+        self.assertFalse((self.client / "dist" / "partial.js").exists())
+        self.assertEqual(self.leftovers(), [])
+
+    def test_live_dist_is_untouched_while_a_build_runs(self):
+        manifest = self.make_fresh_build()
+        proc = subprocess.Popen([str(self.tools / "bash"), str(self.repo / "scripts" / "build_client.sh"), "--force"],
+                                env={"PATH": f"{self.fake}:{self.tools}", "HOME": self.tmp.name, "NPM_LOG": str(self.log),
+                                     "SLOW_BUILD": "1"}, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.addCleanup(proc.wait)
+        self.assertTrue(self.wait_for(lambda: self.build_calls() == 1))
+        self.assertTrue(manifest.is_file())  # still served while the new build is written elsewhere
+        self.assertFalse((self.client / "dist" / "build-marker").exists())
+        self.assertEqual(proc.wait(timeout=20), 0)
+        self.assertTrue((self.client / "dist" / "build-marker").is_file())
+
+    def test_detach_returns_at_once_and_builds_in_the_background(self):
+        state = Path(self.tmp.name) / "state"
+        started = time.monotonic()
+        result = self.run_build("--detach", SLOW_BUILD="2", MYFOREVER_STATE_DIR=str(state))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertLess(time.monotonic() - started, 1.5)
+        self.assertIn("in the background", result.stdout)
+        self.assertFalse((self.client / "dist").exists())
+        self.assertTrue(self.wait_for(lambda: (self.client / "dist" / "build-marker").is_file(), timeout=20))
+        self.assertTrue(self.wait_for(lambda: not (self.client / ".build_client.lock").exists()))
+        self.assertIn("client/dist is ready", (state / "client-build.log").read_text())
+        self.assertEqual(oct((state / "client-build.log").stat().st_mode & 0o777), "0o600")
+
+    def test_detach_does_nothing_when_up_to_date_or_without_node(self):
+        self.make_fresh_build()
+        result = self.run_build("--detach")
+        self.assertIn("up to date", result.stdout)
+        self.assertEqual(self.npm_calls(), [])
+        (self.client / "src" / "main.tsx").write_text("changed")
+        result = self.run_build("--detach", with_node=False)
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("classic interface", result.stderr)
+        time.sleep(0.3)
+        self.assertEqual(self.npm_calls(), [])
+
 
 class StartupScriptsCallBuildTests(unittest.TestCase):
-    def test_launchers_run_auto_build_and_honour_skip_variable(self):
+    def test_launchers_build_in_the_background_and_honour_skip_variable(self):
         for name in ("run_myforever.sh", "start_myserver.sh", "myforever_service.sh"):
             text = (ROOT / name).read_text(encoding="utf-8")
             with self.subTest(script=name):
-                self.assertIn("scripts/build_client.sh\" --auto", text)
+                self.assertIn("scripts/build_client.sh\" --detach", text)
+                self.assertNotIn("scripts/build_client.sh\" --auto", text)  # a foreground build would delay startup
                 self.assertIn("MYFOREVER_SKIP_CLIENT_BUILD", text)
 
 
@@ -181,8 +257,12 @@ class ServiceManagerTests(unittest.TestCase):
         shutil.copy(ROOT / "myforever_service.sh", self.root / "myforever_service.sh")
         (self.root / "myforever_service.sh").chmod(0o644)  # invoked as `bash script`, not executable
 
-    def run_service(self, *args):
-        env = {**os.environ, "HOME": str(self.home), "MYFOREVER_SKIP_CLIENT_BUILD": "1"}
+    def run_service(self, *args, skip_build=True):
+        env = {**os.environ, "HOME": str(self.home)}
+        if skip_build:
+            env["MYFOREVER_SKIP_CLIENT_BUILD"] = "1"
+        else:
+            env.pop("MYFOREVER_SKIP_CLIENT_BUILD", None)
         return subprocess.run(["bash", str(self.root / "myforever_service.sh"), *args], env=env,
                               capture_output=True, text=True, timeout=30)
 
@@ -202,6 +282,44 @@ class ServiceManagerTests(unittest.TestCase):
         (state / "supervisor.pid").write_text(f"{fake.pid}\n")
         result = self.run_service("status")
         self.assertIn(f"Supervisor: running (pid {fake.pid})", result.stdout)
+
+    def prepare_start(self):
+        for name in ("server.py", "lan_access.py", "mdns_advertise.py"):
+            (self.root / name).write_text("", encoding="utf-8")
+        (self.root / "lan_host.py").write_text("import time\ntime.sleep(30)\n", encoding="utf-8")
+        (self.root / "shared").mkdir()
+        config = self.home / ".config" / "myforever"
+        config.mkdir(parents=True)
+        (config / "server_password").write_text("unit-test-only\n")
+        (self.root / "scripts").mkdir()
+        self.record = Path(self.tmp.name) / "build-call.txt"
+        state = self.home / ".local" / "state" / "myforever"
+        # Records the arguments and whether the supervisor was already running when the build was asked for.
+        (self.root / "scripts" / "build_client.sh").write_text(
+            f'pid=$(cat "{state}/supervisor.pid" 2>/dev/null)\n'
+            f'running=no; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && running=yes\n'
+            f'printf "%s %s %s\\n" "$*" "$running" "$MYFOREVER_STATE_DIR" > "{self.record}"\n', encoding="utf-8")
+        self.addCleanup(self.stop_supervisor, state / "supervisor.pid")
+        return state
+
+    def stop_supervisor(self, pidfile):
+        if pidfile.exists():
+            try:
+                os.kill(int(pidfile.read_text().strip()), 9)
+            except (OSError, ValueError):
+                pass
+
+    def test_start_launches_the_supervisor_before_the_client_build(self):
+        state = self.prepare_start()
+        result = self.run_service("start", skip_build=False)
+        self.assertIn("Started MyForever supervisor", result.stdout, result.stderr)
+        self.assertEqual(self.record.read_text().split(), ["--detach", "yes", str(state)])
+
+    def test_start_skips_the_client_build_when_asked(self):
+        self.prepare_start()
+        result = self.run_service("start", skip_build=True)
+        self.assertIn("Started MyForever supervisor", result.stdout, result.stderr)
+        self.assertFalse(self.record.exists())
 
 
 if __name__ == "__main__":

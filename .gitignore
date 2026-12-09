@@ -53,6 +53,8 @@ client/dist/
 client/node_modules/
 node_modules/
 client/.build_client.lock/
+client/.dist-build-*/
+client/.dist-old-*/
 client/test-results/
 client/playwright-report/
 client/blob-report/

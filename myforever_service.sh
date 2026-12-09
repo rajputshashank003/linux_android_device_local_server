@@ -143,10 +143,6 @@ PY
         [ -s "$PASSFILE" ] || { printf 'Unattended start requires a private password file. Run: bash myforever_service.sh configure-password\n' >&2; exit 1; }
         [ -f "$ROOT/lan_host.py" ] || { printf 'lan_host.py is missing.\n' >&2; exit 1; }
         [ -n "$PYTHON" ] && [ -x "$PYTHON" ] || { printf 'Python was not found.\n' >&2; exit 1; }
-        if [ "${MYFOREVER_SKIP_CLIENT_BUILD:-}" != 1 ] && [ -f "$ROOT/scripts/build_client.sh" ]; then
-            # Builds client/dist only when missing or stale; never blocks startup (falls back to the classic UI).
-            bash "$ROOT/scripts/build_client.sh" --auto 9>&- || true
-        fi
         if command -v termux-wake-lock >/dev/null 2>&1; then
             termux-wake-lock >/dev/null 2>&1 || printf '[%s] wake-lock request failed or Termux:API companion unavailable\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" >> "$LOG"
         fi
@@ -166,6 +162,11 @@ PY
         sleep 2
         if verified_supervisor >/dev/null; then
             printf 'Started MyForever supervisor (pid %s). Check: bash myforever_service.sh status\n' "$pid"
+            # The server is already up; a missing or stale React build is made in the background
+            # (classic pages are served meanwhile). Never inherits the start lock (fd 9).
+            if [ "${MYFOREVER_SKIP_CLIENT_BUILD:-}" != 1 ] && [ -f "$ROOT/scripts/build_client.sh" ]; then
+                MYFOREVER_STATE_DIR="$STATE" bash "$ROOT/scripts/build_client.sh" --detach 9>&- || true
+            fi
         else
             printf 'Supervisor did not remain running. Inspect: bash myforever_service.sh logs\n' >&2
             exit 1

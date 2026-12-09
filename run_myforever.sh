@@ -18,8 +18,9 @@ done
 
 mkdir -p "$ROOT/shared"
 if [[ "${MYFOREVER_SKIP_CLIENT_BUILD:-}" != 1 && -f "$ROOT/scripts/build_client.sh" ]]; then
-    # Builds client/dist only when missing or stale; never blocks startup (falls back to the classic UI).
-    bash "$ROOT/scripts/build_client.sh" --auto || true
+    # Never delays startup: a missing or stale build runs in the background while the server
+    # starts, and the classic interface is served until it is ready.
+    bash "$ROOT/scripts/build_client.sh" --detach || true
 fi
 cd "$ROOT"
 printf '[INFO] Starting MyForever locally on port 8000.\n'
