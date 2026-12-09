@@ -156,6 +156,19 @@ describe('SplitPane', () => {
 		expect(on_end).toHaveBeenCalledWith(0.35);
 	});
 
+	it('keeps dragging when another pointer lifts (a second finger must not end the drag)', () => {
+		const { root, separator } = renderSplit();
+		const sep = separator as HTMLElement;
+		fireEvent.pointerDown(sep, { button: 0, pointerId: 1, clientX: 600 });
+		fireEvent.pointerUp(sep, { pointerId: 2, clientX: 100 });
+		fireEvent.pointerCancel(sep, { pointerId: 2 });
+		expect(root).toHaveAttribute('data-resizing', 'true');
+		expect(window.localStorage.getItem(KEY)).toBeNull();
+		fireEvent.pointerUp(sep, { pointerId: 1, clientX: 450.5 });
+		expect(root).not.toHaveAttribute('data-resizing');
+		expect(window.localStorage.getItem(KEY)).toBe('0.35');
+	});
+
 	it('clamps to the minimum sizes but stores the requested ratio', () => {
 		const { root, separator } = renderSplit();
 		const sep = separator as HTMLElement;

@@ -143,9 +143,10 @@ const useSplitDrag = ({
 	const end = useCallback(
 		(event?: React.PointerEvent<HTMLDivElement>) => {
 			const drag = dragRef.current;
-			if (!drag) return;
+			// Only the pointer that started the drag ends it (a second finger lifting must not).
+			if (!drag || (event && event.pointerId !== drag.pointerId)) return;
 			// pointerup carries the final position; cancel / lost-capture keep the last frame's.
-			if (event?.type === 'pointerup' && event.pointerId === drag.pointerId) drag.point = horizontal ? event.clientX : event.clientY;
+			if (event?.type === 'pointerup') drag.point = horizontal ? event.clientX : event.clientY;
 			dragRef.current = null;
 			window.cancelAnimationFrame(frameRef.current);
 			frameRef.current = 0;
