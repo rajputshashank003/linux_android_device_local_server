@@ -6,7 +6,7 @@ MyForever (repository name linux_android_device_local_server) is a self-hosted f
 
 ## Features in tracked source
 
-- Authenticated file browsing, search, upload/download, preview, ZIP, folder and file operations, plus an in-memory shared clipboard.
+- Authenticated file browsing, search, upload/download, preview, ZIP, folder and file operations, plus a shared smart clipboard (SQLite history with search, pins, titles and folders).
 - Public informational landing page at / and a private admin application at /admin.
 - File-grounded OpenRouter assistant, conversation-based Agentic Chat, optional local GGUF inference and SQLite-backed local document retrieval/PDF summaries.
 - Authenticated in-memory global chat, event/audit logs, health/resource snapshots, read-only SQLite explorer and a PTY-backed web terminal.

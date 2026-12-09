@@ -239,14 +239,14 @@ The server uses port `8000` by default. The startup scripts launch the existing 
 - Authentication is enabled. Choose a strong password. The password is held only for the running server session and is not written to project files.
 - Local access uses HTTP. On an untrusted network, HTTP does not encrypt passwords or file contents. Use a trusted private network or a properly configured HTTPS tunnel for remote access.
 - Do not port-forward port `8000` directly from your router. For internet access, use a tunnel and keep its credentials private.
-- Chat and clipboard state are held in memory and reset when the Python server stops. This project does not record video calls.
+- Chat messages are held in memory and reset when the Python server stops. Clipboard history is stored in the private SQLite database outside `shared/`. This project does not record video calls.
 - Android may suspend background apps. Keep Termux open and disable battery optimization for Termux if you need it to stay active; Android can still stop processes.
 
 ## What is included
 
 - Password-protected file browsing, upload, download, preview, rename, move, delete, search, and ZIP operations.
 - Responsive mobile and desktop UI, including file-list loading placeholders and PDF.js assets.
-- In-memory clipboard and global chat routes in the existing server.
+- Smart shared clipboard: SQLite history with search, pinned entries, custom titles, folders and bulk actions ([guide](docs/smart-clipboard.md)), plus in-memory global chat.
 - Authenticated Agent and Agentic Chat, OpenRouter providers, private llama.cpp models, persistent local conversations, bounded PDF summaries, selective local document indexing, and local lexical retrieval.
 - Optional Termux LAN proxy, mDNS responder, startup supervisor, and diagnostics.
 

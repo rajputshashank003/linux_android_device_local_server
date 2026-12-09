@@ -13,6 +13,7 @@ Tests use unittest and generally isolate DB/files/runtime in temporary paths; ex
 | tests/test_execution_engine.py | Controlled process, timeout, filesystem, loopback and honest OCI status. |
 | tests/test_server_logs.py | Redaction, rotation and auth. |
 | tests/test_termux_persistence.py | Backoff, process adoption, readiness/recovery, network/resource/state and scripts. |
+| tests/test_clipboard.py, tests/test_smart_clipboard.py | Clipboard storage, limits and routes; folders, pins, titles, search, bulk actions, retention, v4→v5 migration and organize routes. |
 | tests/test_knowledge_docs.py | Required knowledge files and internal Markdown links. |
 | tests/test_migration_inventory.py | Inventory regeneration and static scanner contracts. |
 

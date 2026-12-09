@@ -6,7 +6,7 @@ SQLite is opened by app_db._connect(). Default path is ~/.local/share/myforever/
 
 ## Schema
 
-app_db.init() uses PRAGMA user_version and creates/upgrades schema versions 1–3. A database newer than the source version raises an error.
+app_db.init() uses PRAGMA user_version and creates/upgrades schema versions 1–5. A database newer than the source version raises an error. The v5 clipboard migration runs in one `BEGIN IMMEDIATE` transaction that re-checks the version, so concurrent starts are safe and a failure leaves v4 intact.
 
 | Table | Purpose |
 |---|---|
@@ -16,6 +16,8 @@ app_db.init() uses PRAGMA user_version and creates/upgrades schema versions 1–
 | document_chunks | Ordered text/page chunks with document FK cascade and unique document/chunk index. |
 | settings | Key/value and update time. |
 | indexing_jobs | Persisted indexing progress/results; not a background queue daemon. |
+| clipboard_items | Shared clipboard entries (v4): text, UTF-8 size, created time. v5 adds `title`, `pinned_at`, `folder_id` (FK, `ON DELETE SET NULL`), `updated_at`, `organized_at`. Newest 100 never-organized entries are kept. |
+| clipboard_folders | Clipboard folders (v5): name (unique, case-insensitive), timestamps. Deleting a folder releases its entries. See [smart clipboard](../docs/smart-clipboard.md). |
 | hosted_apps | Local-admin deployment metadata, image/source, runtime alias, host/container ports, public flag, environment key names, status, process identity, error and log path. Secret env values are stored in private runtime config, not ordinary metadata. |
 
 Conversation owners are validated tokens. Hosting currently uses a single local owner constant, not multi-user accounts.

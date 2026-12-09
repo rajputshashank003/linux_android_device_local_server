@@ -8,8 +8,10 @@ Curated high-impact entry points. Recheck exact signatures in source before chan
 | server.FileHandler.same_origin_mutation / allow_same_origin_mutation | Request headers → bool or 403 | Applied before browser mutations; checks Fetch Metadata and Origin/Host. |
 | server.safe_path(raw, allow_root=True) | Shared relative path → Path or None | Used by file operations; rejects traversal, symlinks and resolved paths outside Shared. |
 | FileHandler.do_GET / do_POST / do_PUT / do_DELETE | HTTP request → page/API/file/action | Route dispatch; mutation methods authenticate and apply origin checks; service exceptions map to response codes. |
-| app_db._connect / init | None → SQLite connection/schema status | Uses MYFOREVER_DB_PATH or private default, WAL/FK/busy timeout; refuses DB under Shared; migrations v1–v3. |
+| app_db._connect / init | None → SQLite connection/schema status | Uses MYFOREVER_DB_PATH or private default, WAL/FK/busy timeout; refuses DB under Shared; migrations v1–v5 (v5 is atomic). |
 | app_db.create_conversation/list_conversations/get_conversation/add_message/rename_conversation/delete_conversation | Owner/id/content → records/bool | Validate owner and persist conversation history in SQLite. |
+| app_db.clipboard_save/current/list/item/update/bulk/delete/clear | Text, view/search/sort, organization changes → entries, counts, folders | Smart clipboard store; organization never edits text; never-organized entries beyond 100 are pruned. Raises ValueError, ClipboardNotFound, ClipboardConflict. |
+| app_db.clipboard_folders/folder_create/folder_rename/folder_delete | Name/id → folders | Case-insensitive unique names, ≤100 folders; delete releases entries to Unfiled. |
 | app_db.upsert_document/retrieve_chunks/save_index_job/last_index_job | Chunk metadata/query/job → persisted index results | Called by rag.py; local bounded lexical index. |
 | agent.scan_files/status/ask | Shared listing or question/client/model/selected paths/history → status/list/answer | Safe extraction and bounded OpenRouter API request; tag state is local ignored JSON. |
 | local_ai.status/start_download/activate/unload/optimize_memory/chat/summarize_pdf/logs | Model/action/question/path → status/result | Fixed model allowlist, verified file and resource/runtime checks, local inference, no remote fallback. |
