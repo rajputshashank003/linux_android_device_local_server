@@ -97,7 +97,8 @@ const useTerminalPage = () => {
 	const focusPane = useCallback((pane: PaneId) => {
 		activeRef.current = pane;
 		setActivePane(pane);
-		handlesRef.current[pane]?.focus();
+		// On narrow screens the pane only becomes visible after this render; focus it on the next frame.
+		window.requestAnimationFrame(() => handlesRef.current[pane]?.focus());
 	}, []);
 
 	const setSplitOpen = useCallback(
