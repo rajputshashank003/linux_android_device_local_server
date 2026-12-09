@@ -62,6 +62,6 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 
 /ws/chat is reached after the HTTP auth gate and carries in-memory chat. Display names are not verified identities.
 
-/ws/dev performs its own security check: authenticated ticket issuance, one-use ticket in Sec-WebSocket-Protocol, same-origin match, correct protocol, live owner/session match, a single-controller lease and renewable auth lease. PTY output replay is bounded. Terminal access equals Termux-user shell access.
+/ws/dev performs its own security check: authenticated ticket issuance, one-use ticket in Sec-WebSocket-Protocol, same-origin match, correct protocol, live owner/session match, a single-controller lease and renewable auth lease. PTY output replay is bounded (1 MiB per session): a fresh attach (`cursor` 0) gets the newest output, prefixed with the terminal modes active where it starts; a client whose cursor fell out of the buffer first receives `{"type":"notice","reset":true,"message":…}` and must clear its screen before the replay frames. Terminal access equals Termux-user shell access.
 
 Errors generally use a JSON error field and 400/401/403/404/409/429/500/503 responses as appropriate. Preserve server-side authorization.

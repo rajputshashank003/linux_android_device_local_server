@@ -140,6 +140,21 @@ describe('replay cursor (regression: shared cursor key caused an endless reconne
 		expect(events.onReset).toHaveBeenCalledTimes(1); // only the initial open
 	});
 
+	it('clears the screen before a trimmed replay when the server reports missed output', async () => {
+		const { connection, events, last } = setup();
+		connection.open('A');
+		await flush();
+		last().attach(0);
+		last().output(120, 'old output');
+		events.onReset.mockClear();
+		last().json({ type: 'notice', reset: true, message: 'Reconnected. Showing the most recent output.' });
+		expect(events.onReset).toHaveBeenCalledTimes(1);
+		expect(events.onNotice).toHaveBeenCalledWith('Reconnected. Showing the most recent output.');
+		last().json({ type: 'notice', message: 'Plain notice' });
+		last().json({ type: 'error', reset: true, message: 'Input failed' });
+		expect(events.onReset).toHaveBeenCalledTimes(1); // only a notice with reset: true clears the screen
+	});
+
 	it('falls back once to a full replay when the server rejects the cursor', async () => {
 		const { connection, events, last } = setup();
 		connection.open('A');
