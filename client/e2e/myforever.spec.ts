@@ -93,6 +93,10 @@ test('dev terminal starts and attaches a real PTY when available', async ({ page
 	// Scope to the first pane: with split view open there are two panes, each with its own toolbar and xterm.
 	const pane = page.getByRole('region', { name: /^Terminal( 1)?$/ });
 	const status = pane.getByRole('toolbar', { name: 'Terminal actions' }).locator('..').getByRole('status').first();
+	// Without a Termux shell (CI) the page replaces the panes with a "Shell unavailable" notice.
+	const unavailable = page.getByText('Shell unavailable');
+	await expect(status.or(unavailable)).toBeVisible({ timeout: 30000 });
+	if (await unavailable.isVisible()) return;
 	await expect(status).toHaveText(/Connected|Disconnected|No session|Offline|In use elsewhere/, { timeout: 30000 });
 	if ((await status.innerText()).includes('Connected')) {
 		const input = pane.locator('.xterm-helper-textarea');
