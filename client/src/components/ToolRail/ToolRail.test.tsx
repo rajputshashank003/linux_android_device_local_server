@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TOOLS } from '../ToolPanel/tools';
 import ToolRail, { type RailTool } from './ToolRail';
@@ -91,5 +91,19 @@ describe('ToolRail', () => {
 		screen.getByRole('button', { name: 'Open Terminal beside this page' }).focus();
 		await userEvent.keyboard('{Escape}');
 		expect(onDismiss).toHaveBeenCalledTimes(2);
+	});
+
+	it('as a drawer: takes focus on open and closes on Escape even when focus is outside it', async () => {
+		const outside = document.createElement('button');
+		document.body.appendChild(outside);
+		const { onDismiss, nav } = renderRail({ variant: 'drawer' });
+		const first = within(nav)
+			.getAllByRole('button')
+			.find((button) => !(button as HTMLButtonElement).disabled);
+		expect(first).toHaveFocus();
+		outside.focus();
+		await userEvent.keyboard('{Escape}');
+		expect(onDismiss).toHaveBeenCalledTimes(1);
+		outside.remove();
 	});
 });

@@ -47,6 +47,17 @@ export default function ToolRail({
 	const expanded = drawer || pinned || hovered || focused;
 
 	useEffect(() => () => window.clearTimeout(timer.current), []);
+	// The drawer opens from the header button: move focus into it, and let Escape close it from anywhere.
+	const navRef = useRef<HTMLElement>(null);
+	useEffect(() => {
+		if (!drawer) return undefined;
+		navRef.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') onDismiss?.();
+		};
+		document.addEventListener('keydown', onKey);
+		return () => document.removeEventListener('keydown', onKey);
+	}, [drawer, onDismiss]);
 
 	const onPointerEnter = useCallback((event: React.PointerEvent) => {
 		if (event.pointerType !== 'mouse') return;
@@ -70,14 +81,12 @@ export default function ToolRail({
 	}, []);
 	const onKeyDown = useCallback(
 		(event: React.KeyboardEvent) => {
-			if (event.key !== 'Escape') return;
-			if (drawer) onDismiss?.();
-			else {
-				setHovered(false);
-				setFocused(false);
-			}
+			// The drawer's Escape is handled at document level (above).
+			if (event.key !== 'Escape' || drawer) return;
+			setHovered(false);
+			setFocused(false);
 		},
-		[drawer, onDismiss],
+		[drawer],
 	);
 	const choose = useCallback(
 		(tool: RailTool) => {
@@ -93,6 +102,7 @@ export default function ToolRail({
 		<>
 			{drawer && <div className='tool-rail-scrim' aria-hidden='true' onClick={onDismiss} />}
 			<nav
+				ref={navRef}
 				className='tool-rail'
 				aria-label='Tools'
 				data-variant={variant}
