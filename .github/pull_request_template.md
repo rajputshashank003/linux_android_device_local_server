@@ -11,6 +11,7 @@
 - [ ] Python tests pass: `python3 -m unittest discover -s tests -q`
 - [ ] Client checks pass (if `client/` changed): `npm run typecheck && npm run lint && npm run format:check && npm test && npm run build`
 - [ ] Logic changes have tests; bug fixes have a regression test
-- [ ] Docs, `skills/` and `summary.md` are updated for changed behaviour (`python3 scripts/validate_knowledge.py`)
+- [ ] Branch is named `<type>-<short-name>` (for example `feat-…`, `fix-…`, `chore-…`), not `feat/…`
+- [ ] Docs, `skills/` and `summary.md` are updated for changed behaviour, new modules are in `skills/FILE_INDEX.md`, and the skills were checked against the code (`python3 scripts/validate_knowledge.py`, `python3 scripts/check_pr_rules.py --base origin/main`)
 - [ ] No secrets, personal data, `shared/` contents or `client/dist` are committed
 - [ ] No AI attribution in commit messages

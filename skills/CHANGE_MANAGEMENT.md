@@ -15,9 +15,15 @@ READ EXISTING SKILLS → UNDERSTAND SOURCE/TESTS → PLAN → IMPLEMENT → IDEN
 | Dependency/runtime/build | DEPENDENCIES.md, DEVELOPMENT_GUIDE.md, config and tests. |
 | Operations/reliability | BACKEND.md, integrations/TERMUX_CLOUDFLARE.md, README/context where relevant. |
 | Agent rules | CODING_CONVENTIONS.md, agents/*, root AGENTS.md. |
+| New module, script, Termux hook or React screen/component folder | FILE_INDEX.md (required; CI checks it), a skills/modules/ doc for a new subsystem, summary.md. |
+| Anything you had to rediscover in source | The skill that was missing or wrong, so the next agent does not repeat the search. |
 
 ## Rules and automation
 
 Source and tests outrank stale docs. Label historical/device-dependent results. Never record secrets, user data or raw private logs. Keep the summary concise, portable and refreshed for meaningful architecture/interface/status changes.
+
+Skills are an index and a summary: agents use them to find the right code, then verify in the source before relying on any fact. They never replace reading the code a change depends on.
+
+**Enforcement.** `scripts/check_pr_rules.py` runs on every pull request (`.github/workflows/pr-rules.yml`). It fails when application code changes without any change under skills/, docs/ or summary.md (or README/AGENTS/CONTRIBUTING), when a new top-level module, script, Termux hook or React screen/component folder is not mentioned under skills/, or when the branch name is not `<type>-<short-name>`. The PR label `no-docs-needed` skips the knowledge rules for changes that really alter nothing an agent relies on. Run it locally: `python3 scripts/check_pr_rules.py --base origin/main`.
 
 scripts/validate_knowledge.py checks required files and local Markdown links. It does not synchronize source or judge factual accuracy; agents must verify semantics manually. Update only affected docs after small changes; do not regenerate the full knowledge base.

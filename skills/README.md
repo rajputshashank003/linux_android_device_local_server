@@ -5,8 +5,8 @@ This is the concise, source-checked reference for maintainers and AI coding agen
 ## How to use this knowledge
 
 1. Read root AGENTS.md and agents/UNIVERSAL_AGENT_INSTRUCTIONS.md.
-2. Read PROJECT_OVERVIEW.md and the relevant indexed documents.
-3. Verify security-sensitive or changing details in source. This describes the tracked repository, not necessarily a separate live deployment.
+2. Read PROJECT_OVERVIEW.md and the relevant indexed documents, and use them to find the files to open instead of scanning the repository.
+3. Verify in source every detail you rely on. These documents are an index and a summary, not proof; when they disagree with the code, the code wins and the document gets fixed. This describes the tracked repository, not necessarily a separate live deployment.
 4. After code changes, follow CHANGE_MANAGEMENT.md, update summary.md and run python scripts/validate_knowledge.py.
 
 ## Document map

@@ -66,10 +66,12 @@ npm run e2e                      # Playwright; needs `npx playwright install chr
 - **Never touch `shared/`**: it is the user's data. Databases, model weights, keys and logs stay out of Git.
 - **Keep the classic interface working.** Do not delete the legacy pages; route and API changes must stay compatible with them.
 - **Client code** uses the design tokens in `client/src/styles/tokens.css` (light and dark), the shared components in `client/src/components/`, and HTTP only through `client/src/utils/api_request/`. Prettier and ESLint run on commit.
-- **Docs are part of the change.** Update the relevant file in `skills/` and `summary.md` when behaviour, routes, configuration or workflows change.
+- **Docs are part of the change.** Update the relevant file in `skills/` and `summary.md` when behaviour, routes, configuration or workflows change, and add new modules or screens to `skills/FILE_INDEX.md`. CI checks this (`python3 scripts/check_pr_rules.py --base origin/main`); the PR label `no-docs-needed` is for changes that alter nothing documented.
 - `client/dist` is build output and is not committed. Build it with `bash scripts/build_client.sh` (or `npm run build` in `client/`).
 
 ## Commits and pull requests
+
+- Name branches `<type>-<short-name>` with a dash, never a slash: `feat-smart-clipboard`, `fix-terminal-reconnect`, `chore-update-deps` (types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `perf`, `ci`, `build`, `revert`). CI rejects other names, including `feat/…`.
 
 - Write clear commit messages in the imperative mood (`fix: keep clipboard edits during polling`). Conventional prefixes (`feat`, `fix`, `docs`, `test`, `chore`, `build`) are preferred.
 - The `commit-msg` hook rejects AI-tool attribution trailers (`Co-Authored-By: <AI tool>`, "Generated with …"). Human co-authors are fine.
