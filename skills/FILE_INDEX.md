@@ -39,8 +39,9 @@
 | skills/migration/ | Generated source inventory, parity matrix, test/divergence ledgers and lessons. |
 | scripts/inventory_frontend.py | Generates legacy and client frontend inventories; static scan only. |
 | scripts/audit_test_strength.py | Flags common weak/skipped assertions in frontend tests. |
+| scripts/check_pr_rules.py | PR rules: `<type>-<short-name>` branch names (dash, never slash), code changes must update skills/docs/summary.md, new modules must be indexed in skills/. Label `no-docs-needed` skips the knowledge rules. Tests: tests/test_pr_rules.py. |
 | scripts/build_client.sh | Builds `client/dist` when missing or stale into a staging folder, swapped in only on success (`--auto` never fails, `--force` always builds, `--detach` runs `--auto` in the background so start scripts never wait). |
-| .github/workflows/ | `ci.yml` (Python + client checks), `release.yml` (prebuilt bundle on `v*` tags). |
+| .github/workflows/ | `ci.yml` (Python + client checks), `pr-rules.yml` (scripts/check_pr_rules.py on every PR, re-run on label changes), `release.yml` (prebuilt bundle on `v*` tags). |
 | .github/ISSUE_TEMPLATE/, .github/pull_request_template.md | Contributor issue forms and PR checklist. |
 | scripts/check_commit_message.sh | commit-msg rule: rejects AI-agent attribution; enforces `myforever.requiredAuthor` when configured. |
 | client/.husky/, client/.prettierrc.cjs | Pre-commit (Prettier, ESLint --fix, related Vitest via lint-staged) and commit-msg hooks; Prettier config. |

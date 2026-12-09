@@ -17,6 +17,13 @@ Rules every human and AI agent (Codex, Claude, Cursor, Copilot, …) follows in 
 - Enforcement: `client/.husky/commit-msg` runs `scripts/check_commit_message.sh`, which always rejects AI-agent attribution, rejects a different author only when `myforever.requiredAuthor`/`requiredEmail` is set, and prints the fix. Tested in `tests/test_commit_rules.py`.
 - Never bypass hooks with `--no-verify`. Fix the author or message instead.
 
+## Branch names
+
+- Format: `<type>-<short-name>`, lowercase, with digits, `.`, `_` or `-` allowed in the name: `feat-smart-clipboard`, `fix-terminal-stability`, `chore-agent-rules`.
+- Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `perf`, `ci`, `build`, `revert`. A slash (`feat/name`, `fix/name`) is not accepted.
+- Bot branches (`dependabot/…`, `renovate/…`) are exempt.
+- Enforcement: the PR rules workflow (`.github/workflows/pr-rules.yml` → `scripts/check_pr_rules.py`). Rename a branch with `git branch -m <new-name>`.
+
 ## Formatting (React client)
 
 - Formatting is owned by **Prettier** (`client/.prettierrc.cjs`): tabs, single quotes, JSX single quotes, semicolons, trailing commas, 140-column width. Do not hand-format or write whole components on one line; write normally and let Prettier format.

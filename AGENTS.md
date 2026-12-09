@@ -39,6 +39,7 @@ MyForever is a Python HTTP file server. Its default UI is the React + TypeScript
 
 - Commit under the human contributor's own Git identity, never an agent or bot name, and never add AI attribution (`Co-Authored-By: <AI tool>`, "Generated with …") to commit messages. The `commit-msg` hook rejects AI attribution; in a checkout where `git config myforever.requiredAuthor` is set (the maintainer's), it also enforces that author.
 - Do not commit `client/dist`; it is build output (`bash scripts/build_client.sh`).
+- Name branches `<type>-<short-name>`: `feat-`, `fix-`, `chore-` (also `docs-`, `refactor-`, `test-`, `perf-`, `ci-`, `build-`, `revert-`), for example `feat-smart-clipboard`. Never use a slash (`feat/name`). CI checks it.
 - Client code is formatted by Prettier through the pre-commit hook (run `npm ci` in `client/` once to install it). Never use `--no-verify`.
 - Details: [skills/COMMITS_AND_FORMATTING.md](skills/COMMITS_AND_FORMATTING.md).
 
@@ -48,12 +49,12 @@ Before performing any task in this repository:
 
 1. Read skills/README.md.
 2. Read skills/agents/UNIVERSAL_AGENT_INSTRUCTIONS.md.
-3. Read the relevant project documentation.
-4. Verify implementation details against source code.
+3. Read the relevant project documentation and use it to find the files to open, instead of scanning the repository.
+4. Verify every detail you rely on against the source code. Skills and docs are an index and a summary, not proof: never assume behaviour only from them, and when they disagree with the source, the source wins and the skill gets fixed.
 5. Follow documented development conventions.
 6. Update affected skills and summary.md after code changes.
 
-Documentation maintenance is mandatory for every development task.
+Documentation maintenance is mandatory for every development task. Code changes update the affected skills and summary.md in the same pull request; new modules, scripts and React screens get a skills entry; and if you had to explore source because a skill was missing or wrong, fix that skill too. CI enforces this (`scripts/check_pr_rules.py`, PR label `no-docs-needed` for real exceptions). Full rules: [skills/agents/UNIVERSAL_AGENT_INSTRUCTIONS.md](skills/agents/UNIVERSAL_AGENT_INSTRUCTIONS.md).
 
 The skills directory is the shared knowledge source for all agents. Keep this file focused on repository-wide safety rules rather than duplicating module documentation.
 
