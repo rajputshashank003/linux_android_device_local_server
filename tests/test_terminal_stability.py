@@ -14,6 +14,7 @@ import threading
 import time
 import unittest
 from http.server import ThreadingHTTPServer
+from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import urlopen
@@ -243,8 +244,29 @@ class WebSocketReplayTests(unittest.TestCase):
         self.assertEqual(store.consume(ticket, "https://files.example", sid, "takeover")[:3], ("admin", sid, "takeover"))
         with self.assertRaises(ValueError):
             store.issue("admin", sid, "steal", "https://files.example")
+
+    def test_takeover_ticket_needs_the_session_owner(self):
+        manager = dev_terminal.TerminalManager()
+        sid = "B" * 32
+        session = SimpleNamespace(owner="admin", closed=False, attached=True, controller_activity=time.monotonic())
+        manager.sessions[sid] = session
+        # A real, live session that another owner names: refused exactly like an unknown one.
         with self.assertRaises(ValueError):
-            dev_terminal.MANAGER.issue("someone-else", sid, "takeover", "https://files.example")
+            manager.issue("someone-else", sid, "takeover", "https://files.example")
+        # The owner may take over a busy shell; a plain connect is still refused while the lease is live.
+        self.assertTrue(manager.issue("admin", sid, "takeover", "https://files.example"))
+        with self.assertRaises(dev_terminal.ControllerBusy):
+            manager.issue("admin", sid, "connect", "https://files.example")
+        session.closed = True
+        with self.assertRaises(ValueError):
+            manager.issue("admin", sid, "takeover", "https://files.example")
+
+    def test_takeover_ticket_is_single_use(self):
+        store = dev_terminal.TicketStore()
+        sid = "C" * 32
+        ticket = store.issue("admin", sid, "takeover", "https://files.example")
+        self.assertIsNotNone(store.consume(ticket, "https://files.example", sid, "takeover"))
+        self.assertIsNone(store.consume(ticket, "https://files.example", sid, "takeover"))
 
     def test_session_attach_refuses_a_live_controller_unless_taking_over(self):
         session = dev_terminal.Session.__new__(dev_terminal.Session)

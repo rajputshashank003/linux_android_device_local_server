@@ -66,6 +66,10 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 	}, [capabilities, location.pathname, location.search]);
 	// A tool that is the page itself is never opened twice; it comes back when the user leaves that page.
 	const openTool = tools.find((tool) => tool.id === panel.tool && !tool.current) ?? null;
+	// Narrow screens show the panel as a full-screen sheet: only when opened on this page, never restored from a
+	// previous page load (the primary nav reloads the page, and a restored sheet would cover every page and the nav).
+	const [sheetShown, setSheetShown] = useState(false);
+	const shownTool = narrow && !sheetShown ? null : openTool;
 
 	useEffect(() => {
 		const handler = () => setAuthExpired(true);
@@ -90,10 +94,25 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 	const openToolPanel = useCallback(
 		(id: ToolId) => {
 			openPanel(id);
+			setSheetShown(true);
 			restore();
 		},
 		[openPanel, restore],
 	);
+	const closeToolPanel = useCallback(() => {
+		closePanel();
+		setSheetShown(false);
+	}, [closePanel]);
+	const sheetOpen = narrow && shownTool !== null;
+	useEffect(() => {
+		if (!sheetOpen) return undefined;
+		// Modals stop Escape in the capture phase, so this only closes the sheet when no dialog is open.
+		const onKey = (event: KeyboardEvent) => {
+			if (event.key === 'Escape') closeToolPanel();
+		};
+		window.addEventListener('keydown', onKey);
+		return () => window.removeEventListener('keydown', onKey);
+	}, [closeToolPanel, sheetOpen]);
 	const toggleDrawer = useCallback(() => setDrawerOpen((value) => !value), []);
 	const dismissDrawer = useCallback(() => {
 		setDrawerOpen(false);
@@ -101,9 +120,9 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 	}, []);
 	const openAsPage = useCallback(() => {
 		const target = panel.path || openTool?.href;
-		closePanel();
+		closeToolPanel();
 		if (target) window.location.assign(target);
-	}, [closePanel, openTool, panel.path]);
+	}, [closeToolPanel, openTool, panel.path]);
 
 	return (
 		<div className={isTerminal ? 'app-shell is-terminal' : 'app-shell'}>
@@ -155,9 +174,9 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 				{!narrow && (
 					<ToolRail
 						tools={tools}
-						openId={openTool?.id ?? null}
+						openId={shownTool?.id ?? null}
 						onOpen={openToolPanel}
-						onClose={closePanel}
+						onClose={closeToolPanel}
 						pinned={pinned}
 						onTogglePin={togglePin}
 						panelId={PANEL_ID}
@@ -170,16 +189,16 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 					label='Resize tool panel'
 					overlay={narrow}
 					pane={
-						openTool && (
+						shownTool && (
 							<ToolPanel
-								tool={openTool}
+								tool={shownTool}
 								side={panel.side}
-								initialPath={panel.path || openTool.href}
+								initialPath={panel.path || shownTool.href}
 								routes={panelRoutes}
 								onPathChange={panel.setPath}
 								onSwap={panel.swap}
 								onOpenPage={openAsPage}
-								onClose={closePanel}
+								onClose={closeToolPanel}
 								overlay={narrow}
 							/>
 						)
@@ -193,9 +212,9 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 					<ToolRail
 						variant='drawer'
 						tools={tools}
-						openId={openTool?.id ?? null}
+						openId={shownTool?.id ?? null}
 						onOpen={openToolPanel}
-						onClose={closePanel}
+						onClose={closeToolPanel}
 						onDismiss={dismissDrawer}
 						panelId={PANEL_ID}
 					/>

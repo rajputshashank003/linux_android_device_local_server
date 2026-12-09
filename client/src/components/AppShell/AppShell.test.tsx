@@ -214,4 +214,20 @@ describe('AppShell on narrow screens', () => {
 		await userEvent.click(within(region).getByRole('button', { name: 'Close Terminal panel' }));
 		expect(screen.queryByRole('region', { name: 'Terminal panel' })).not.toBeInTheDocument();
 	});
+
+	it('does not cover a freshly loaded page with the sheet saved from another page, and keeps it for desktop', () => {
+		window.localStorage.setItem(TOOL_PANEL_KEY, JSON.stringify({ tool: 'files', side: 'end', path: '/admin' }));
+		renderAt('/agentic');
+		expect(screen.queryByRole('region', { name: 'Files panel' })).not.toBeInTheDocument();
+		expect(saved()).toMatchObject({ tool: 'files' });
+	});
+
+	it('closes the sheet with Escape', async () => {
+		renderAt('/agentic');
+		await userEvent.click(screen.getByRole('button', { name: 'Open a tool beside this page' }));
+		await userEvent.click(railButton('Open Terminal beside this page'));
+		await panel('Terminal');
+		await userEvent.keyboard('{Escape}');
+		expect(screen.queryByRole('region', { name: 'Terminal panel' })).not.toBeInTheDocument();
+	});
 });
