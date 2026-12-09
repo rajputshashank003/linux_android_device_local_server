@@ -1,10 +1,12 @@
 import { Plus } from 'lucide-react';
-import { useDevTerminalContext } from '../context';
+import { useDevTerminalContext, useTerminalPageContext } from '../context';
 import { sessionLabel, shortenCwd } from '../helpers';
+import { otherPane } from '../useSessions';
 
-/** Session pills with status dots and "+ New" (legacy session select). */
+/** Session pills with status dots and "+ New". A shell shown in the other pane is marked and jumps to that pane. */
 export default function SessionTabs(): React.JSX.Element {
-	const { sessions, socket } = useDevTerminalContext();
+	const { sessions, socket, pane } = useDevTerminalContext();
+	const { focusPane } = useTerminalPageContext();
 	const { service } = sessions;
 	const atLimit = Boolean(service && sessions.sessions.length >= service.maximumSessions);
 	const blocked = Boolean(service?.memoryPressure);
@@ -14,8 +16,24 @@ export default function SessionTabs(): React.JSX.Element {
 			<div className='term-tab-list' role='tablist' aria-label='Terminal sessions'>
 				{sessions.sessions.map((item, index) => {
 					const active = item.id === sessions.activeId;
-					const tone = active ? (socket.status === 'connected' ? 'live' : 'pending') : item.connected ? 'elsewhere' : 'idle';
-					const state = active ? socket.status : item.connected ? 'open in another tab' : 'detached';
+					const inOtherPane = !active && item.id === sessions.otherId;
+					const tone = active
+						? socket.status === 'connected'
+							? 'live'
+							: 'pending'
+						: inOtherPane
+							? 'other'
+							: item.connected
+								? 'elsewhere'
+								: 'idle';
+					const state = active
+						? socket.status
+						: inOtherPane
+							? 'shown in the other pane'
+							: item.connected
+								? 'open in another tab'
+								: 'detached';
+					const choose = () => (inOtherPane ? focusPane(otherPane(pane)) : sessions.select(item.id));
 					return (
 						<button
 							key={item.id}
@@ -23,9 +41,10 @@ export default function SessionTabs(): React.JSX.Element {
 							role='tab'
 							className='term-tab'
 							aria-selected={active}
+							data-other-pane={inOtherPane ? 'true' : undefined}
 							title={`${shortenCwd(item.cwd) || 'Shell'} · ${state}`}
 							disabled={Boolean(sessions.action)}
-							onClick={() => sessions.select(item.id)}>
+							onClick={choose}>
 							<span className={`term-dot ${tone}`} aria-hidden='true' />
 							<span className='term-tab-label'>{sessionLabel(index, item.cwd)}</span>
 						</button>

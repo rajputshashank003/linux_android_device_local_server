@@ -20,7 +20,8 @@ export type TerminalStatus = {
 	memoryPressure: boolean;
 };
 
-export type TicketPurpose = 'connect' | 'reauth';
+/** `takeover` moves control of a session from another tab of the same owner to this one (server closes the old socket with 4004). */
+export type TicketPurpose = 'connect' | 'reauth' | 'takeover';
 
 const REQUEST_TIMEOUT_MS = 15000;
 

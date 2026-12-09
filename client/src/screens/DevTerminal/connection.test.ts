@@ -4,6 +4,7 @@ import {
 	HANDSHAKE_TIMEOUT_MS,
 	MAX_BUSY_ATTEMPTS,
 	MAX_HANDSHAKE_FAILURES,
+	TAKEN_OVER_CODE,
 	TerminalConnection,
 	type ConnectionStatus,
 } from './connection';
@@ -58,7 +59,7 @@ class FakeSocket {
 type ApiError = Error & { status?: number };
 const failure = (status: number): ApiError => Object.assign(new Error(`HTTP ${status}`), { status });
 
-const setup = () => {
+const setup = (extra: { isHidden?: () => boolean; isOnline?: () => boolean } = {}) => {
 	const statuses: ConnectionStatus[] = [];
 	const events = {
 		onStatus: vi.fn((s: ConnectionStatus) => statuses.push(s)),
@@ -72,6 +73,7 @@ const setup = () => {
 		ticket,
 		createSocket: (protocols) => new FakeSocket(protocols) as unknown as WebSocket,
 		random: () => 0,
+		...extra,
 	});
 	return { connection, events, ticket, statuses, last: () => FakeSocket.all[FakeSocket.all.length - 1] };
 };
@@ -381,5 +383,80 @@ describe('input', () => {
 			{ type: 'resize', cols: 80, rows: 24 },
 			{ type: 'resize', cols: 100, rows: 30 },
 		]);
+	});
+});
+
+describe('take over (a shell open in another tab)', () => {
+	it('offers busy at once, keeps retrying quietly, and takes over with a takeover ticket', async () => {
+		const { connection, ticket, statuses, last } = setup();
+		ticket.mockRejectedValue(failure(409));
+		connection.open('A');
+		await flush();
+		expect(connection.currentStatus).toBe('busy');
+		await vi.advanceTimersByTimeAsync(BUSY_RETRY_MS * 3);
+		expect(ticket.mock.calls.length).toBeGreaterThan(1);
+		expect(statuses.slice(statuses.indexOf('busy'))).toEqual(statuses.slice(statuses.indexOf('busy')).map(() => 'busy'));
+		ticket.mockResolvedValue({ ticket: 't'.repeat(43) });
+		connection.takeOver();
+		await flush();
+		expect(ticket).toHaveBeenLastCalledWith('A', 'takeover');
+		last().attach(0);
+		expect(connection.currentStatus).toBe('connected');
+	});
+
+	it('stops on a takeover close (4004) instead of fighting back, until the user takes it back', async () => {
+		const { connection, ticket, last } = setup();
+		connection.open('A');
+		await flush();
+		last().attach(0);
+		last().serverClose(TAKEN_OVER_CODE);
+		expect(connection.currentStatus).toBe('taken');
+		expect(connection.send('ls\r')).toBe(false);
+		connection.resume();
+		await vi.advanceTimersByTimeAsync(120000);
+		expect(FakeSocket.all).toHaveLength(1);
+		connection.takeOver();
+		await flush();
+		expect(FakeSocket.all).toHaveLength(2);
+		expect(ticket).toHaveBeenLastCalledWith('A', 'takeover');
+		last().attach(0);
+		// A later ordinary reconnect uses a normal connect ticket again.
+		last().serverClose(1006);
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(ticket).toHaveBeenLastCalledWith('A', 'connect');
+	});
+
+	it('parks scheduled reconnects while the page is hidden and resumes at once when visible', async () => {
+		let hidden = false;
+		const { connection, last } = setup({ isHidden: () => hidden });
+		connection.open('A');
+		await flush();
+		last().attach(0);
+		hidden = true;
+		last().serverClose(1006);
+		await vi.advanceTimersByTimeAsync(120000);
+		expect(FakeSocket.all).toHaveLength(1);
+		expect(connection.currentStatus).toBe('reconnecting');
+		hidden = false;
+		connection.resume();
+		await flush();
+		expect(FakeSocket.all).toHaveLength(2);
+	});
+
+	it('parks while offline and shows the offline state', async () => {
+		let online = true;
+		const { connection, last } = setup({ isOnline: () => online });
+		connection.open('A');
+		await flush();
+		last().attach(0);
+		online = false;
+		last().serverClose(1006);
+		expect(connection.currentStatus).toBe('offline');
+		await vi.advanceTimersByTimeAsync(120000);
+		expect(FakeSocket.all).toHaveLength(1);
+		online = true;
+		connection.resume();
+		await flush();
+		expect(FakeSocket.all).toHaveLength(2);
 	});
 });

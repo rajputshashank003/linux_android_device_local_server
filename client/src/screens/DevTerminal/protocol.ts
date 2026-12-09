@@ -2,7 +2,8 @@ import type { TicketPurpose } from '../../utils/api_request/terminal';
 
 /** Types and limits for the dev_terminal.py PTY WebSocket protocol, shared by the connection and its tests. */
 
-export type ConnectionStatus = 'idle' | 'connecting' | 'connected' | 'reconnecting' | 'offline' | 'busy' | 'ended' | 'auth' | 'error';
+export type ConnectionStatus =
+	'idle' | 'connecting' | 'connected' | 'reconnecting' | 'offline' | 'busy' | 'taken' | 'ended' | 'auth' | 'error';
 
 export type SessionSnapshot = { id?: string; cwd?: string | null; sequence?: number; state?: string; connected?: boolean };
 
@@ -19,6 +20,8 @@ export type ConnectionDeps = {
 	ticket: (sessionId: string, purpose: TicketPurpose) => Promise<{ ticket: string }>;
 	createSocket: (protocols: string[]) => WebSocket;
 	isOnline?: () => boolean;
+	/** The page is in the background: scheduled reconnects wait for `resume()` instead of churning. */
+	isHidden?: () => boolean;
 	random?: () => number;
 };
 
@@ -31,10 +34,15 @@ export const MAX_HANDSHAKE_FAILURES = 8;
 /** Keystrokes typed during a short reconnect are kept (in order) and sent once the shell is attached again. */
 export const MAX_QUEUED_INPUT_BYTES = 1024 * 1024;
 
+/** dev_terminal.TAKEN_OVER_CODE: another tab of the same owner took this session over. Never auto-reconnect on it. */
+export const TAKEN_OVER_CODE = 4004;
+
 export const SOCKET_OPEN = 1;
 const SOCKET_CLOSING = 2;
 export const AUTH_MESSAGE = 'Administrator sign-in expired. Reload the page to sign in again.';
 export const OFFLINE_MESSAGE = 'Waiting for the network…';
+export const BUSY_MESSAGE = 'This shell is open in another tab. Take it over here, or wait for that tab to let go.';
+export const TAKEN_OVER_MESSAGE = 'This shell was opened in another tab.';
 
 export const messageOf = (error: unknown, fallback: string): string => (error instanceof Error && error.message ? error.message : fallback);
 

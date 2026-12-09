@@ -10,6 +10,8 @@ import {
 	MAX_BACKOFF_MS,
 	modifiedTerminalInput,
 	normalizeSettings,
+	nextSessionAfterRemoval,
+	pickFreeSession,
 	pickInitialSession,
 	readFrameSequence,
 	resolveAttachCursor,
@@ -97,6 +99,25 @@ describe('session helpers', () => {
 		expect(pickInitialSession(sessions, 'b')).toBe('b');
 		expect(pickInitialSession(runningSessions(sessions), 'gone')).toBe('c');
 		expect(pickInitialSession([], '')).toBe('');
+	});
+	it('never picks a session the other pane holds (one controller per session)', () => {
+		const running = runningSessions(sessions);
+		expect(pickInitialSession(running, 'c', ['c'])).toBe('a'); // saved but held by the other pane
+		expect(pickInitialSession(running, '', ['c'])).toBe('a'); // all others busy elsewhere: first one not excluded
+		expect(pickInitialSession([running[2]], '', ['c'])).toBe('');
+	});
+	it('reports a free session only when one is saved or uncontrolled, so the second pane can start its own', () => {
+		const running = runningSessions(sessions);
+		expect(pickFreeSession(running, '', [])).toBe('c');
+		expect(pickFreeSession(running, '', ['c'])).toBe('');
+		expect(pickFreeSession(running, 'b', ['c'])).toBe('b');
+		expect(pickFreeSession(running, 'c', ['c'])).toBe('');
+	});
+	it('chooses the next session after one ends, skipping the other pane', () => {
+		const running = runningSessions(sessions);
+		expect(nextSessionAfterRemoval(running, 'c')).toBe('a');
+		expect(nextSessionAfterRemoval(running, '')).toBe('c');
+		expect(nextSessionAfterRemoval([], '')).toBe('');
 	});
 	it('labels sessions with an index and folder instead of raw ids', () => {
 		expect(sessionLabel(0, '/data/data/com.termux/files/home')).toBe('Shell 1');

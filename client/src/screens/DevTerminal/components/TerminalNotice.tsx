@@ -1,41 +1,39 @@
 import { useDevTerminalContext } from '../context';
 
-/** Connection states that need the user: busy elsewhere, ended, sign-in, repeated failures; plus low memory. */
+/** Connection states that need the user: busy or taken over by another tab, ended, sign-in, repeated failures. */
 export default function TerminalNotice(): React.JSX.Element | null {
 	const { socket, sessions } = useDevTerminalContext();
-	const lowMemory = Boolean(sessions.service?.memoryPressure);
 	const { status, message } = socket;
-	const blocking = status === 'busy' || status === 'ended' || status === 'auth' || status === 'error';
-	if (!blocking && !lowMemory) return null;
+	const elsewhere = status === 'busy' || status === 'taken';
+	if (!elsewhere && status !== 'ended' && status !== 'auth' && status !== 'error') return null;
+	const newSession = () => void sessions.create();
 	return (
 		<div className='term-notices'>
-			{lowMemory && (
-				<div className='notice warning' role='status'>
-					<span>Available memory is below the 128 MiB safety threshold, so new shells are paused. Existing shells keep running.</span>
+			<div className={status === 'ended' ? 'notice' : elsewhere ? 'notice warning' : 'notice error'} role='alert'>
+				<span>{message || 'The terminal is disconnected.'}</span>
+				<div className='button-row'>
+					{status === 'auth' && (
+						<button type='button' className='button sm' onClick={() => window.location.reload()}>
+							Reload
+						</button>
+					)}
+					{elsewhere && (
+						<button type='button' className='button accent sm' onClick={socket.takeOver}>
+							{status === 'taken' ? 'Take back' : 'Take over'}
+						</button>
+					)}
+					{status === 'error' && (
+						<button type='button' className='button sm' onClick={socket.retry}>
+							Retry
+						</button>
+					)}
+					{(status === 'ended' || elsewhere) && (
+						<button type='button' className='button sm' onClick={newSession} disabled={Boolean(sessions.action)}>
+							New session
+						</button>
+					)}
 				</div>
-			)}
-			{blocking && (
-				<div className={status === 'ended' ? 'notice' : 'notice error'} role='alert'>
-					<span>{message || 'The terminal is disconnected.'}</span>
-					<div className='button-row'>
-						{status === 'auth' && (
-							<button type='button' className='button sm' onClick={() => window.location.reload()}>
-								Reload
-							</button>
-						)}
-						{(status === 'busy' || status === 'error') && (
-							<button type='button' className='button sm' onClick={socket.retry}>
-								Retry
-							</button>
-						)}
-						{(status === 'ended' || status === 'busy') && (
-							<button type='button' className='button sm' onClick={() => void sessions.create()} disabled={Boolean(sessions.action)}>
-								New session
-							</button>
-						)}
-					</div>
-				</div>
-			)}
+			</div>
 		</div>
 	);
 }

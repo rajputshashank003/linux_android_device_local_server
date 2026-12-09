@@ -8,6 +8,8 @@ type Options = {
 	paste: (text: string) => void;
 	focus: () => void;
 	confirm: (options: ConfirmOptions) => Promise<boolean>;
+	/** Appended to toast ids, so two panes do not replace each other's messages. */
+	toastSuffix?: string;
 };
 
 export type ClipboardApi = {
@@ -35,13 +37,15 @@ const legacyCopy = (text: string): boolean => {
 };
 
 /** Copy and paste with legacy parity: multi-line pastes need confirmation; size never blocks a paste. */
-const useClipboard = ({ getSelection, paste, focus, confirm }: Options): ClipboardApi => {
+const useClipboard = ({ getSelection, paste, focus, confirm, toastSuffix = '' }: Options): ClipboardApi => {
+	const copyId = `term-copy${toastSuffix}`;
+	const pasteId = `term-paste${toastSuffix}`;
 	const busyRef = useRef(false);
 
 	const copy = useCallback(async () => {
 		const text = getSelection();
 		if (!text) {
-			toast('Select text first', { id: 'term-copy' });
+			toast('Select text first', { id: copyId });
 			return;
 		}
 		let ok = false;
@@ -54,10 +58,10 @@ const useClipboard = ({ getSelection, paste, focus, confirm }: Options): Clipboa
 			ok = false;
 		}
 		if (!ok) ok = legacyCopy(text);
-		if (ok) toast.success('Copied', { id: 'term-copy' });
-		else toast.error('Clipboard access is unavailable in this browser.', { id: 'term-copy' });
+		if (ok) toast.success('Copied', { id: copyId });
+		else toast.error('Clipboard access is unavailable in this browser.', { id: copyId });
 		focus();
-	}, [focus, getSelection]);
+	}, [copyId, focus, getSelection]);
 
 	const pasteText = useCallback(
 		async (given: string | null) => {
@@ -70,7 +74,7 @@ const useClipboard = ({ getSelection, paste, focus, confirm }: Options): Clipboa
 						if (!navigator.clipboard?.readText) throw new Error('unsupported');
 						text = await navigator.clipboard.readText();
 					} catch {
-						toast.error('Clipboard access was blocked. Use Ctrl+V (⌘V) or long-press → Paste instead.', { id: 'term-paste' });
+						toast.error('Clipboard access was blocked. Use Ctrl+V (⌘V) or long-press → Paste instead.', { id: pasteId });
 						return;
 					}
 				}
@@ -90,7 +94,7 @@ const useClipboard = ({ getSelection, paste, focus, confirm }: Options): Clipboa
 				focus();
 			}
 		},
-		[confirm, focus, paste],
+		[confirm, focus, paste, pasteId],
 	);
 
 	return { copy, pasteText };
