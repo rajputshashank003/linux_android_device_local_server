@@ -34,5 +34,5 @@ Hooks are installed by `npm ci` (or `npm install`) in `client/` through the `pre
 
 ## Notes
 
-- `client/dist` is build output and is ignored by Git. Never commit it. Build locally with `bash scripts/build_client.sh` (or `npm run build` in `client/`); `run_myforever.sh` does this automatically when Node.js is installed. CI builds it before the Python tests, and the release workflow attaches a prebuilt bundle to each `v*` tag.
+- `client/dist` is build output and is ignored by Git. Never commit it. Build locally with `bash scripts/build_client.sh` (or `npm run build` in `client/`); `run_myforever.sh` does this automatically in the background when Node.js is installed. CI builds it before the Python tests, and the release workflow attaches a prebuilt bundle to each `v*` tag.
 - Python files are not auto-formatted by this hook; follow `CODING_CONVENTIONS.md`.

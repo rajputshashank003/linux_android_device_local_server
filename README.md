@@ -42,7 +42,7 @@ The public landing page is available at `http://127.0.0.1:8000/`. Keep the termi
    cd linux_android_device_local_server
    ```
 
-4. Optional, for the new interface: install Node.js (`pkg install nodejs-lts`). `run_myforever.sh` then builds the React client automatically. Without Node.js the classic interface is served; you can also download the prebuilt bundle from the [Releases](https://github.com/rajputshashank003/linux_android_device_local_server/releases) page instead of cloning.
+4. Optional, for the new interface: install Node.js (`pkg install nodejs-lts`). `run_myforever.sh` then builds the React client automatically, in the background after the server has started (the classic interface is shown until it is ready; reload the page afterwards). Without Node.js the classic interface is served; you can also download the prebuilt bundle from the [Releases](https://github.com/rajputshashank003/linux_android_device_local_server/releases) page instead of cloning.
 
 5. Start MyForever:
 
@@ -113,7 +113,7 @@ A passing process/filesystem/loopback probe does not mean Docker/OCI image execu
 
 ## Install on Linux or macOS
 
-Install Python 3 and Git with your operating system's package manager (and Node.js 20+ for the new interface; it is built automatically on start), clone the repository, then run:
+Install Python 3 and Git with your operating system's package manager (and Node.js 20+ for the new interface; it is built in the background on start), clone the repository, then run:
 
 ```sh
 git clone https://github.com/rajputshashank003/linux_android_device_local_server.git
@@ -208,7 +208,7 @@ The React interface is the default. The classic (legacy) pages are still shipped
 - For the whole server: start it with `MYFOREVER_FRONTEND=legacy`.
 - Per page: `MYFOREVER_REACT_PAGES=landing,admin` serves only those pages with React.
 
-If `client/dist` is missing (no Node.js and no release bundle), the server serves the classic pages automatically. Build it any time with `bash scripts/build_client.sh`; set `MYFOREVER_SKIP_CLIENT_BUILD=1` to skip the automatic build on start.
+If `client/dist` is missing (no Node.js and no release bundle), the server serves the classic pages automatically. Build it any time with `bash scripts/build_client.sh`; set `MYFOREVER_SKIP_CLIENT_BUILD=1` to skip the automatic build on start. Start scripts never wait for the build: the server starts first, the build runs in the background (log: `~/.local/state/myforever/client-build.log`) and is swapped in only when it succeeds, so a failed build leaves the previous interface in place.
 
 ## Useful project commands
 
