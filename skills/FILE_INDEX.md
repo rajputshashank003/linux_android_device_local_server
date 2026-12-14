@@ -12,7 +12,7 @@
 | main_navigation.html | Shared admin navigation injected by server page rendering. |
 | app_db.py | SQLite connection/migrations (v1–v5), conversations/messages, index jobs/chunks, hosted metadata and the smart clipboard (entries, folders). |
 | agent.py, agent_activity.py | OpenRouter file agent and bounded in-memory Agentic activity. |
-| local_ai.py, rag.py | Fixed local model lifecycle/inference and local document indexing/retrieval. |
+| local_ai.py, rag.py | Fixed local GGUF registry, integrity/resource/runtime preflight, loopback inference, and local document indexing/retrieval. Model menu metadata is returned by the local-AI status API. |
 | chat.py | Authenticated in-memory WebSocket chat. |
 | dev_terminal.py | PTY, ticket/session manager, WebSocket protocol and cleanup. |
 | hosting.py, hosting_registry.py, hosting_runtimes.py | Validation, Docker Hub manifest preflight, runtime adapter, app lifecycle and proxy. |

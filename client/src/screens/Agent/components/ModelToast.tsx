@@ -40,6 +40,8 @@ export function promptLocalModel(
 	if (local?.download?.running) message = 'A model download is in progress. Wait for it to finish before sending.';
 	else if (!model) message = 'The selected model is unavailable. Choose another model.';
 	else if (local?.loadState?.loading) message = `${name} is still loading. Try again when it is ready.`;
+	else if (model.minimumRuntimeBuild != null && model.runtimeCompatible !== true)
+		message = model.runtimeMessage || `${name} needs a newer llama.cpp runtime.`;
 	else if (!model.installed && local?.downloadSpaceOk === false) message = `There isn’t enough free storage to download ${name}.`;
 	else if (model.installed) {
 		message = `${name} isn’t loaded yet. Load it to send your message.`;

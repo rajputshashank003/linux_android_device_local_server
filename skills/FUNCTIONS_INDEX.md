@@ -70,3 +70,12 @@ Curated high-impact entry points. Recheck exact signatures in source before chan
 | `useDevTerminal` | `client/src/screens/DevTerminal/useDevTerminal.ts` | Dev screen connection/session/error state. PTY and WebSocket lifecycle currently resides in `TerminalPanel.tsx`. |
 
 These are current source locations, not evidence that legacy parity is complete.
+
+
+## Local model runtime compatibility
+
+- `local_ai._parse_llama_build(*values)`: extracts a llama.cpp bNNNNN build from runtime or Termux package version strings.
+- `local_ai._runtime_info(binary=None, force=False)`: checks the installed llama-server version and Termux package metadata; status polls cache the result briefly, while activation forces a fresh check.
+- `local_ai._runtime_compatibility(model_id, runtime=None)`: compares a model’s declared minimum build and returns compatible/unverified status with a user-safe message.
+- `local_ai.status(model_id=None)`: returns the fixed model registry and runtime compatibility to authenticated UI clients.
+- `local_ai.activate(model_id)`: validates the fixed model, hash, runtime and memory before starting; unsupported LFM3 runtime versions are rejected before unloading another model.

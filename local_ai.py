@@ -8,7 +8,24 @@ MODEL_ID = "qwen25-05b-q4km"
 MODEL = {"id": MODEL_ID, "name": "Qwen2.5 0.5B Instruct", "parameters": "0.5B", "quantization": "Q4_K_M", "sizeLabel": "491 MB", "sizeBytes": 491_400_032, "sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db", "url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf", "filename": "qwen2.5-0.5b-instruct-q4_k_m.gguf", "license": "Apache-2.0"}
 MODEL_08B_ID = "qwen35-08b-q4_0"
 MODEL_08B = {"id": MODEL_08B_ID, "name": "Qwen3.5 0.8B Instruct", "parameters": "0.8B", "quantization": "Q4_0", "sizeLabel": "563 MB", "sizeBytes": 563_036_064, "sha256": "57d1997790d1744fba5b40a7317df71ea5e2acee28c47e78f0cce39c0703f8cf", "url": "https://huggingface.co/ggml-org/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_0.gguf", "filename": "Qwen3.5-0.8B-Q4_0.gguf", "license": "Apache-2.0"}
-MODELS = {MODEL_ID: MODEL, MODEL_08B_ID: MODEL_08B}
+MODEL_LFM3_ID = "lfm3-17b-qad-q4_0"
+MODEL_LFM3 = {
+    "id": MODEL_LFM3_ID,
+    "name": "LFM3 1.7B",
+    "parameters": "1.73B",
+    "architecture": "Tri-hybrid",
+    "quantization": "Q4_0 QAD",
+    "sizeLabel": "1.05 GB",
+    "sizeBytes": 1_049_615_680,
+    "sha256": "43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452",
+    "url": "https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-QAD-Q4_0.gguf",
+    "filename": "LFM3-1.7B-QAD-Q4_0.gguf",
+    "license": "LFM Open License v1.0",
+    "minimumRuntimeBuild": 11960,
+    "minimumAvailableMb": 1280,
+    "estimatedMemoryMb": {"low": 1150, "high": 1650},
+}
+MODELS = {MODEL_ID: MODEL, MODEL_08B_ID: MODEL_08B, MODEL_LFM3_ID: MODEL_LFM3}
 MODEL_ROOT = Path.home()/".local/share/myforever/models"
 STATE_ROOT = Path.home()/".local/state/myforever"
 CONFIG_ROOT = Path.home()/".config/myforever"
@@ -47,7 +64,7 @@ def _save_model_state(active=None,preferred=None):
     tmp.replace(STATE_FILE)
 CONTEXT_SIZE, THREADS, MAX_OUTPUT_TOKENS = 1536, 2, 384
 MIN_AVAILABLE_MB_TO_LOAD = 1200
-MIN_AVAILABLE_MB_BY_MODEL = {MODEL_ID: 900, MODEL_08B_ID: 1000}
+MIN_AVAILABLE_MB_BY_MODEL = {MODEL_ID: 900, MODEL_08B_ID: 1000, MODEL_LFM3_ID: 1280}
 MAX_PROMPT_CHARS, MAX_HISTORY_ITEMS, MAX_HISTORY_CHARS = 4600, 4, 1600
 MAX_DOCUMENT_CHARS, MAX_DOCUMENT_CHUNKS, CHUNK_CHARS = 40000, 20, 2200
 DOWNLOAD_MAX_BYTES, DOWNLOAD_MIN_BYTES, DOWNLOAD_TIMEOUT = 600_000_000, 450_000_000, 45
@@ -56,6 +73,9 @@ _lock, _download_lock, _active_job, _rate_lock = threading.Lock(), threading.Loc
 _temporary_cleanup_lock = threading.Lock()
 _task_lock = threading.Lock()
 _engine_version_cache = None
+_engine_build_cache = None
+_engine_info_binary = None
+_engine_info_checked_at = 0.0
 _last_load_error = None
 _load_state_lock = threading.Lock()
 _load_state = {"loading": False, "model": None, "startedAt": None, "stage": None}
@@ -86,6 +106,73 @@ def _memory(): return _meminfo_value('MemAvailable')
 
 def _minimum_available_mb(model_id=None):
     return MIN_AVAILABLE_MB_BY_MODEL.get(model_id, MIN_AVAILABLE_MB_TO_LOAD)
+
+
+def _parse_llama_build(*values):
+    """Extract an official llama.cpp bNNNNN build number when the runtime exposes one."""
+    for value in values:
+        match = re.search(r"\bb(\d{4,6})\b", str(value or ""), re.IGNORECASE)
+        if match:
+            return int(match.group(1))
+    return None
+
+
+def _runtime_info(binary=None, force=False):
+    """Inspect the installed runtime, caching short status polls but allowing activation to force a refresh."""
+    global _engine_version_cache, _engine_build_cache, _engine_info_binary, _engine_info_checked_at
+    binary = binary or shutil.which("llama-server")
+    if not binary:
+        return {"available": False, "version": "", "build": None}
+    if (not force and _engine_info_binary == binary and _engine_version_cache is not None
+            and time.monotonic() - _engine_info_checked_at < 30):
+        return {"available": True, "version": _engine_version_cache, "build": _engine_build_cache}
+    version_output = ""
+    package_version = ""
+    try:
+        result = subprocess.run([binary, "--version"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                text=True, timeout=4, check=False)
+        version_output = result.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    build = _parse_llama_build(version_output)
+    # Termux's llama.cpp build prints "0 (unknown)"; dpkg metadata carries its bNNNNN.
+    if build is None:
+        dpkg_query = shutil.which("dpkg-query")
+        if dpkg_query:
+            try:
+                result = subprocess.run([dpkg_query, "-W", "-f=${Version}", "llama-cpp"],
+                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                        text=True, timeout=3, check=False)
+                if result.returncode == 0:
+                    package_version = result.stdout.strip()
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        build = _parse_llama_build(package_version)
+    version = version_output.splitlines()[0] if version_output else ""
+    _engine_info_binary = binary
+    _engine_version_cache = version
+    _engine_build_cache = build
+    _engine_info_checked_at = time.monotonic()
+    return {"available": True, "version": version, "build": build}
+
+
+def _runtime_compatibility(model_id, runtime=None):
+    spec = _spec(model_id)
+    required = spec.get("minimumRuntimeBuild")
+    if required is None:
+        return {"compatible": True, "minimumBuild": None, "build": None, "message": ""}
+    runtime = runtime or _runtime_info()
+    if not runtime.get("available"):
+        return {"compatible": False, "minimumBuild": required, "build": None,
+                "message": "llama.cpp server is not installed."}
+    build = runtime.get("build")
+    if build is not None and build < required:
+        return {"compatible": False, "minimumBuild": required, "build": build,
+                "message": f"LFM3 needs llama.cpp build b{required} or newer; detected b{build}."}
+    if build is None:
+        return {"compatible": None, "minimumBuild": required, "build": None,
+                "message": f"Runtime build could not be verified; LFM3 requires llama.cpp b{required} or newer."}
+    return {"compatible": True, "minimumBuild": required, "build": build, "message": ""}
 
 
 
@@ -195,8 +282,11 @@ def _set_load_stage(model_id, stage, message):
 def runtime_settings(model_id=None):
     """Return validated, local-only llama.cpp settings; model quantization is immutable."""
     selected = model_id if model_id in MODELS else _active_model_id() or MODEL_ID
-    defaults = {"contextTokens": CONTEXT_SIZE, "threads": THREADS, "batchSize": 2048,
-                "microBatchSize": 512, "profile": "default"}
+    defaults = ({"contextTokens": 1024, "threads": THREADS, "batchSize": 128,
+                 "microBatchSize": 32, "profile": "memory"}
+                if selected == MODEL_LFM3_ID else
+                {"contextTokens": CONTEXT_SIZE, "threads": THREADS, "batchSize": 2048,
+                 "microBatchSize": 512, "profile": "default"})
     try:
         saved = json.loads(RUNTIME_SETTINGS_FILE.read_text(encoding="utf-8"))
         item = saved.get("models", {}).get(selected, {}) if isinstance(saved, dict) else {}
@@ -220,8 +310,9 @@ def _set_memory_profile():
     except (OSError, ValueError, TypeError): data = {}
     profiles = data.get("models") if isinstance(data.get("models"), dict) else {}
     for model_id in MODELS:
-        profiles[model_id] = {"contextTokens": 1536, "threads": min(THREADS, 2),
-                              "batchSize": 128, "microBatchSize": 32, "profile": "memory"}
+        profiles[model_id] = {"contextTokens": 1024 if model_id == MODEL_LFM3_ID else 1536,
+                              "threads": min(THREADS, 2), "batchSize": 128,
+                              "microBatchSize": 32, "profile": "memory"}
     tmp = RUNTIME_SETTINGS_FILE.with_suffix(".tmp")
     tmp.write_text(json.dumps({"version": 1, "models": profiles}, separators=(",", ":")), encoding="utf-8")
     try: os.chmod(tmp, 0o600)
@@ -238,9 +329,10 @@ def record_load_error(model_id, error):
     _last_load_error = {"model": model_id if model_id in MODELS else None,
                         "name": spec.get("name") if spec else None,
                         "message": message, "availableMemoryMb": available,
-                        "estimatedMemoryMb": {"low": 650, "high": 1000},
+                        "estimatedMemoryMb": spec.get("estimatedMemoryMb", {"low": 650, "high": 1000}) if spec else None,
                         "minimumAvailableMb": _minimum_available_mb(model_id),
-                        "recommendedAction": ("Unload the current model, close memory-heavy apps, run Optimize Memory, then recheck RAM. If available RAM remains below the safety threshold, use the 0.5B model." if model_id == MODEL_08B_ID else "Close memory-heavy apps, run Optimize Memory, then recheck RAM. Do not retry if available RAM remains below the safety threshold."),
+                        "runtime": _runtime_compatibility(model_id) if model_id in MODELS else None,
+                        "recommendedAction": ("Install a llama.cpp build that supports LFM3, then retry. Keep the memory profile selected and do not load while available RAM is below the displayed threshold." if model_id == MODEL_LFM3_ID else "Unload the current model, close memory-heavy apps, run Optimize Memory, then recheck RAM. If available RAM remains below the safety threshold, use the 0.5B model." if model_id == MODEL_08B_ID else "Close memory-heavy apps, run Optimize Memory, then recheck RAM. Do not retry if available RAM remains below the safety threshold."),
                         "timestamp": time.time()}
     _log("Model load failed (" + str(model_id)[:80] + "): " + type(error).__name__)
     return dict(_last_load_error)
@@ -355,14 +447,9 @@ def status(model_id=None):
         try:selected=json.loads(STATE_FILE.read_text(encoding='utf-8')).get('preferredModel',MODEL_ID)
         except (OSError,ValueError,TypeError):selected=MODEL_ID
     selected=selected if selected in MODELS else MODEL_ID
-    global _engine_version_cache
     binary=shutil.which('llama-server')
-    if _engine_version_cache is None:
-        with _engine_version_lock:
-            if _engine_version_cache is None:
-                try:_engine_version_cache=subprocess.run([binary,'--version'],stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=4).stdout.strip().splitlines()[0] if binary else ''
-                except (OSError,subprocess.TimeoutExpired,IndexError):_engine_version_cache=''
-    version=_engine_version_cache
+    with _engine_version_lock:
+        runtime=_runtime_info(binary)
     with _download_lock:dl=dict(_download)
     rss=None
     if pid:
@@ -372,18 +459,26 @@ def status(model_id=None):
         except (OSError,ValueError,IndexError):pass
     models=[]
     for mid,spec in MODELS.items():
-        models.append({**{k:spec[k] for k in ('id','name','parameters','quantization','sizeLabel','license')},'installed':_installed(mid),'loaded':bool(loaded and active==mid)})
+        compatibility=_runtime_compatibility(mid,runtime)
+        models.append({**{k:spec[k] for k in ('id','name','parameters','quantization','sizeLabel','license')},
+                       'architecture':spec.get('architecture'), 'source':spec.get('url'),
+                       'minimumRuntimeBuild':compatibility['minimumBuild'], 'runtimeBuild':compatibility['build'],
+                       'runtimeCompatible':compatibility['compatible'], 'runtimeMessage':compatibility['message'],
+                       'installed':_installed(mid),'loaded':bool(loaded and active==mid)})
     spec=MODELS[selected]
-    return {'engineAvailable':bool(shutil.which('llama-server')),'engineVersion':version,
+    compatibility=_runtime_compatibility(selected,runtime)
+    return {'engineAvailable':runtime['available'],'engineVersion':runtime['version'],'runtimeBuild':runtime['build'],
+        'runtimeCompatible':compatibility['compatible'],'runtimeMessage':compatibility['message'],
         'model':{k:spec[k] for k in ('id','name','parameters','quantization','sizeLabel','license')},'models':models,
         'installed':_installed(selected),'loaded':loaded,'downloading':dl['running'],'download':dl,
         'activeModel':active if loaded else '', 'selectedModel':selected,'availableMemoryMb':available,
         'totalMemoryMb':_meminfo_value('MemTotal'),'cpuArchitecture':platform.machine(),'inferenceProcessRssMb':rss,
         'memoryPressure':bool(loaded and available is not None and available<200),'minimumMemoryMbToLoad':_minimum_available_mb(selected),
-        'estimatedMemoryMb':{'low':650,'high':1000},'diskFreeMb':shutil.disk_usage(MODEL_ROOT).free//(1024*1024),
+        'estimatedMemoryMb':spec.get('estimatedMemoryMb',{'low':650,'high':1000}),
+        'diskFreeMb':shutil.disk_usage(MODEL_ROOT).free//(1024*1024),
         'downloadSpaceOk':shutil.disk_usage(MODEL_ROOT).free>=spec['sizeBytes']+300*1024*1024,
-        'contextTokens':CONTEXT_SIZE,'threads':THREADS,'inferenceReady':bool(shutil.which('llama-server') and loaded),
-        'offlineCapable':bool(shutil.which('llama-server') and _installed(selected)),
+        'contextTokens':CONTEXT_SIZE,'threads':THREADS,'inferenceReady':bool(runtime['available'] and loaded),
+        'offlineCapable':bool(runtime['available'] and _installed(selected)),
         'runtimeSettings':runtime_settings(selected),'loadState':dict(_load_state),'lastLoad':dict(_last_load_info),'lastInference':dict(_last_inference_info),'lastLoadError':dict(_last_load_error) if _last_load_error else None,
         'note':f'Model switching unloads the previous model. Memory figures are estimates; activation requires at least {_minimum_available_mb(selected)} MiB currently available for the selected model.'}
 
@@ -469,6 +564,12 @@ def activate(model_id):
     if not binary:raise RuntimeError('llama.cpp is unavailable. Termux command: pkg install llama-cpp')
     if not _installed(model_id):raise RuntimeError('Download and verify this local model before activation.')
     if not _verify_model(model_id):raise RuntimeError('Installed model checksum does not match; delete and download it again.')
+    if spec.get('minimumRuntimeBuild'):
+        with _engine_version_lock:
+            compatibility=_runtime_compatibility(model_id, _runtime_info(binary, force=True))
+        if compatibility['compatible'] is not True:
+            detail = compatibility['message'] or 'The llama.cpp build could not be verified.'
+            raise RuntimeError(detail + ' Update or verify llama.cpp before loading this model; the currently loaded model was left untouched.')
     if not _task_lock.acquire(blocking=False):raise RuntimeError('Wait for the current local AI task to finish before switching models.')
     load_started_wall=time.time();load_started=time.monotonic()
     with _load_state_lock:
@@ -494,6 +595,9 @@ def activate(model_id):
             minimum_available = _minimum_available_mb(model_id)
             if available<minimum_available:
                 smaller = MODEL['name'] + ' (' + MODEL['parameters'] + ', ' + MODEL['quantization'] + ')' if model_id != MODEL_ID else 'No smaller bundled model is configured.'
+                if model_id == MODEL_LFM3_ID:
+                    estimate=spec['estimatedMemoryMb']
+                    raise RuntimeError(f'{spec["name"]} ({spec["parameters"]}, {spec["quantization"]}) has an estimated {estimate["low"]}–{estimate["high"]} MiB runtime footprint. Only {available} MiB is available; loading requires at least {minimum_available} MiB free. Use Optimize Memory or close other apps, then retry. Smaller available option: {smaller}.')
                 raise RuntimeError(f'{spec["name"]} ({spec["parameters"]}, {spec["quantization"]}) needs an estimated 650–1,000 MiB plus Android/runtime overhead; only {available} MiB is currently available. The safety threshold for this model is {minimum_available} MiB. Run Optimize Memory, close other apps, then retry. Smaller available option: {smaller}.')
             _log(f"Memory precheck passed for {spec['name']}: {available} MiB available; minimum {minimum_available} MiB")
             if _pid() is None and _health():
@@ -651,7 +755,7 @@ def _completion(messages,max_tokens=MAX_OUTPUT_TOKENS,model_id=None,activity=Non
         # enabled, this small model can consume the complete output budget in
         # reasoning_content and return an empty message.content. Agent chat
         # needs the final answer, so disable thinking for this model only.
-        if model_id == MODEL_08B_ID:
+        if model_id in (MODEL_08B_ID, MODEL_LFM3_ID):
             payload['chat_template_kwargs']={'enable_thinking':False}
         body=json.dumps(payload).encode()
         try:engine_key=ENGINE_KEY_FILE.read_text(encoding='ascii').strip()

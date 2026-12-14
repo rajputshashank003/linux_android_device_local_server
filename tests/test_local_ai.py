@@ -15,6 +15,98 @@ from server import FileHandler
 
 
 class LocalAITests(unittest.TestCase):
+    def test_lfm3_registry_is_pinned_and_documents_runtime_and_memory_requirements(self):
+        spec = local_ai.MODELS[local_ai.MODEL_LFM3_ID]
+        self.assertEqual(spec['name'], 'LFM3 1.7B')
+        self.assertEqual(spec['parameters'], '1.73B')
+        self.assertEqual(spec['architecture'], 'Tri-hybrid')
+        self.assertEqual(spec['quantization'], 'Q4_0 QAD')
+        self.assertEqual(spec['sizeBytes'], 1_049_615_680)
+        self.assertEqual(spec['sha256'], '43a7d09a0e9cba91b63eb7052488b9564569bddfd65754d2e426465e572a7452')
+        self.assertIn('/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/', spec['url'])
+        self.assertEqual(spec['minimumRuntimeBuild'], 11960)
+        self.assertEqual(local_ai._minimum_available_mb(local_ai.MODEL_LFM3_ID), 1280)
+        self.assertEqual(local_ai.runtime_settings(local_ai.MODEL_LFM3_ID)['contextTokens'], 1024)
+
+    def test_llama_build_parser_handles_package_and_runtime_versions(self):
+        self.assertEqual(local_ai._parse_llama_build('version: 0 (unknown)', '0.0.0-b9590'), 9590)
+        self.assertEqual(local_ai._parse_llama_build('llama.cpp b11960'), 11960)
+        self.assertIsNone(local_ai._parse_llama_build('version: 0 (unknown)', 'unknown'))
+
+    def test_runtime_info_uses_termux_package_build_when_binary_version_is_unknown(self):
+        import subprocess
+        calls = []
+        def run(args, **kwargs):
+            calls.append(args)
+            if args[1:] == ['--version']:
+                return subprocess.CompletedProcess(args, 0, stdout='version: 0 (unknown)\n')
+            return subprocess.CompletedProcess(args, 0, stdout='0.0.0-b9590\n')
+        with patch.object(local_ai, 'shutil') as shutil_module, patch.object(local_ai.subprocess, 'run', side_effect=run):
+            shutil_module.which.return_value = '/usr/bin/dpkg-query'
+            result = local_ai._runtime_info('/tmp/test-llama-server', force=True)
+        self.assertEqual(result['version'], 'version: 0 (unknown)')
+        self.assertEqual(result['build'], 9590)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual(calls[1][-1], 'llama-cpp')
+
+    def test_lfm3_runtime_compatibility_is_explicit_for_old_new_and_unknown_builds(self):
+        model_id = local_ai.MODEL_LFM3_ID
+        old = local_ai._runtime_compatibility(model_id, {'available': True, 'build': 9590, 'version': 'unknown'})
+        self.assertFalse(old['compatible'])
+        self.assertIn('b11960', old['message'])
+        current = local_ai._runtime_compatibility(model_id, {'available': True, 'build': 11960, 'version': 'b11960'})
+        self.assertTrue(current['compatible'])
+        unknown = local_ai._runtime_compatibility(model_id, {'available': True, 'build': None, 'version': 'unknown'})
+        self.assertIsNone(unknown['compatible'])
+        self.assertIn('could not be verified', unknown['message'])
+
+    def test_lfm3_status_advertises_model_and_runtime_compatibility(self):
+        class Usage:
+            free = 2_000_000_000
+        class Lock:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+        with patch.object(local_ai, '_mkdirs'), patch.object(local_ai, '_active_model_id', return_value=None), \
+             patch.object(local_ai, '_pid', return_value=None), patch.object(local_ai, '_memory', return_value=700), \
+             patch.object(local_ai, 'shutil') as shutil_module, patch.object(local_ai, '_runtime_info', return_value={
+                 'available': True, 'version': 'version: 0 (unknown)', 'build': 9590}), \
+             patch.object(local_ai, '_installed', return_value=False), patch.object(local_ai, '_meminfo_value', return_value=3_700), \
+             patch.object(local_ai, '_download_lock', Lock()):
+            shutil_module.which.return_value = '/usr/bin/llama-server'
+            shutil_module.disk_usage.return_value = Usage()
+            result = local_ai.status(local_ai.MODEL_LFM3_ID)
+        model = next(item for item in result['models'] if item['id'] == local_ai.MODEL_LFM3_ID)
+        self.assertEqual(model['source'], local_ai.MODEL_LFM3['url'])
+        self.assertFalse(model['runtimeCompatible'])
+        self.assertEqual(model['runtimeBuild'], 9590)
+        self.assertIn('b11960', model['runtimeMessage'])
+        self.assertEqual(result['minimumMemoryMbToLoad'], 1280)
+        self.assertEqual(result['estimatedMemoryMb'], {'low': 1150, 'high': 1650})
+
+    def test_lfm3_old_runtime_is_rejected_before_existing_model_is_stopped(self):
+        model_id = local_ai.MODEL_LFM3_ID
+        with patch.object(local_ai, 'shutil') as shutil_module, \
+             patch.object(local_ai, '_installed', return_value=True), \
+             patch.object(local_ai, '_verify_model', return_value=True), \
+             patch.object(local_ai, '_runtime_info', return_value={'available': True, 'build': 9590, 'version': 'unknown'}), \
+             patch.object(local_ai, '_stop') as stop, patch.object(local_ai, '_pid', return_value=4321):
+            shutil_module.which.return_value = '/usr/bin/llama-server'
+            with self.assertRaisesRegex(RuntimeError, 'currently loaded model was left untouched'):
+                local_ai.activate(model_id)
+        stop.assert_not_called()
+
+    def test_lfm3_unknown_runtime_is_rejected_before_existing_model_is_stopped(self):
+        model_id = local_ai.MODEL_LFM3_ID
+        with patch.object(local_ai, 'shutil') as shutil_module, \
+             patch.object(local_ai, '_installed', return_value=True), \
+             patch.object(local_ai, '_verify_model', return_value=True), \
+             patch.object(local_ai, '_runtime_info', return_value={'available': True, 'build': None, 'version': 'unknown'}), \
+             patch.object(local_ai, '_stop') as stop, patch.object(local_ai, '_pid', return_value=4321):
+            shutil_module.which.return_value = '/usr/bin/llama-server'
+            with self.assertRaisesRegex(RuntimeError, 'could not be verified'):
+                local_ai.activate(model_id)
+        stop.assert_not_called()
+
     def test_memory_profile_uses_low_context_and_model_specific_load_thresholds(self):
         self.assertLess(local_ai._minimum_available_mb(local_ai.MODEL_ID),
                         local_ai._minimum_available_mb(local_ai.MODEL_08B_ID))
@@ -127,7 +219,7 @@ class LocalAITests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'local down'):
                 local_ai.chat('hello', [], [])
 
-    def test_qwen35_disables_reasoning_per_request_only_for_that_model(self):
+    def test_small_local_models_disable_reasoning_only_for_supported_models(self):
         class Response:
             def __init__(self, payload): self.payload = payload
             def __enter__(self): return self
@@ -149,10 +241,12 @@ class LocalAITests(unittest.TestCase):
                  patch.object(local_ai, 'urlopen', side_effect=fake_urlopen), \
                  patch.object(local_ai, 'MIN_INFERENCE_GAP_SECONDS', 0):
                 self.assertEqual(local_ai._completion([{'role':'user','content':'Hi'}], model_id=local_ai.MODEL_08B_ID), 'Answer.')
+                self.assertEqual(local_ai._completion([{'role':'user','content':'Hi'}], model_id=local_ai.MODEL_LFM3_ID), 'Answer.')
                 self.assertEqual(local_ai._completion([{'role':'user','content':'Hi'}], model_id=local_ai.MODEL_ID), 'Answer.')
 
         self.assertEqual(sent[0]['chat_template_kwargs'], {'enable_thinking':False})
-        self.assertNotIn('chat_template_kwargs', sent[1])
+        self.assertEqual(sent[1]['chat_template_kwargs'], {'enable_thinking':False})
+        self.assertNotIn('chat_template_kwargs', sent[2])
 
     def test_empty_model_content_has_inference_error_not_database_validation_error(self):
         class Response:
@@ -216,6 +310,9 @@ class LocalAITests(unittest.TestCase):
             with urlopen(req, timeout=5) as response:
                 status = json.loads(response.read())
             self.assertTrue(status['engineAvailable'])
+            lfm3 = next(model for model in status['models'] if model['id'] == local_ai.MODEL_LFM3_ID)
+            self.assertEqual(lfm3['name'], 'LFM3 1.7B')
+            self.assertEqual(lfm3['minimumRuntimeBuild'], 11960)
             req = Request(url + '/api/agent/status', headers={'Authorization':auth})
             with urlopen(req, timeout=5) as response:
                 remote_status = json.loads(response.read())

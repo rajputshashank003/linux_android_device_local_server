@@ -29,6 +29,12 @@ export type LocalModelSpec = {
 	quantization?: string;
 	sizeLabel?: string;
 	license?: string;
+	architecture?: string;
+	source?: string;
+	minimumRuntimeBuild?: number | null;
+	runtimeBuild?: number | null;
+	runtimeCompatible?: boolean | null;
+	runtimeMessage?: string;
 	installed?: boolean;
 	loaded?: boolean;
 };
@@ -52,6 +58,7 @@ export type LoadDiagnostics = {
 	minimumAvailableMb?: number | null;
 	minimumMemoryMbToLoad?: number | null;
 	recommendedAction?: string;
+	runtime?: { compatible?: boolean | null; minimumBuild?: number; build?: number | null; message?: string };
 	timestamp?: number;
 };
 
@@ -59,6 +66,9 @@ export type LoadDiagnostics = {
 export type LocalStatus = {
 	engineAvailable?: boolean;
 	engineVersion?: string;
+	runtimeBuild?: number | null;
+	runtimeCompatible?: boolean | null;
+	runtimeMessage?: string;
 	models?: LocalModelSpec[];
 	installed?: boolean;
 	loaded?: boolean;

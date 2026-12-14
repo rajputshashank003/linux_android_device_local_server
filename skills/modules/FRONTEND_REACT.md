@@ -56,3 +56,7 @@ React is the default for every page. `MYFOREVER_FRONTEND=legacy` makes the legac
 - Do not delete source-coupled tests before behavior-level replacements are implemented and recorded in `skills/migration/TEST_LEDGER.md`.
 - `scripts/inventory_frontend.py` is a static locator, not proof of functional parity. The current `PARITY_MATRIX.md` contains unmapped rows; do not call the matrix complete.
 - Browser/mobile behavior has not been verified on Android in this environment. Do not infer device parity from typecheck/build.
+
+## Local model menu compatibility
+
+The Agent and Agentic Chat local-model choices are populated from `/api/local-ai/status` through `agentApi.localStatus`; keep the fixed model registry in `local_ai.py`, not duplicated in React. `LocalModelSpec` carries optional architecture, source, minimum/detected llama.cpp build, compatibility, and user-safe runtime message fields. `Agent/helpers.ts` maps those fields into `AgentModel` and `modelReadiness`. A model with a declared minimum build is not loadable unless `runtimeCompatible === true`; show the backend explanation and allow downloading if storage permits. Do not show a Load action for incompatible or unverified runtimes. Continue allowing unload/delete actions when applicable. Tests belong in the Agent helper/component suites.

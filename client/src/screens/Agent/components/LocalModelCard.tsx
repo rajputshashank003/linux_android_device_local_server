@@ -54,6 +54,9 @@ export default function LocalModelCard(): React.JSX.Element {
 				{local?.memoryPressure && (
 					<p className='notice warning'>Memory is low. Close other apps or optimize memory before loading a model.</p>
 				)}
+				{spec?.minimumRuntimeBuild != null && spec.runtimeCompatible !== true && spec.runtimeMessage && (
+					<p className='notice warning'>{spec.runtimeMessage} Loading is blocked until the runtime is verified as compatible.</p>
+				)}
 				{percent !== null && (
 					<div className='agent-progress' role='status'>
 						<div className='agent-progress-label'>
@@ -88,6 +91,10 @@ export default function LocalModelCard(): React.JSX.Element {
 						<button type='button' className='button sm' disabled={anyBusy} onClick={() => void localModel.unload()}>
 							<Power aria-hidden='true' />
 							Unload
+						</button>
+					) : spec?.minimumRuntimeBuild != null && spec.runtimeCompatible !== true ? (
+						<button type='button' className='button sm' disabled>
+							{readiness.label}
 						</button>
 					) : (
 						<button type='button' className='button primary sm' disabled={anyBusy || loadingNow} onClick={() => void localModel.activate()}>
