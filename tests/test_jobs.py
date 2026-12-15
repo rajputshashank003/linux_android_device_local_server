@@ -93,6 +93,23 @@ class JobEndpointTests(unittest.TestCase):
         self.assertEqual(done['status'], 200)
         self.assertEqual(done['result']['answer'], 'done slowly')
 
+    def test_async_jobs_keep_clipboard_mentions(self):
+        # Release check: @clipboard mentions (context_mentions) must survive the background-job path (jobs.py).
+        seen = {}
+
+        def chat(*args, **kwargs):
+            seen['mentions'] = kwargs.get('mentions')
+            return {'answer': 'with context', 'sources': []}
+
+        with patch('local_ai.chat', side_effect=chat):
+            status, body = self.call('/api/local-ai/chat', {
+                'question': 'which links did I copy?', 'async': True,
+                'mentions': [{'source': 'clipboard', 'scope': 'all'}],
+            })
+            done = wait_for(body['jobId'])
+        self.assertEqual((status, done['status']), (202, 200))
+        self.assertEqual([mention['source'] for mention in seen['mentions']], ['clipboard'])
+
     def test_async_errors_keep_their_status(self):
         with patch('local_ai.chat', side_effect=ValueError('Enter a message.')):
             status, body = self.call('/api/local-ai/chat', {'question': '', 'async': True})
