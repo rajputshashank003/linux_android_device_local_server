@@ -35,6 +35,10 @@ export type XtermApi = {
 const LONG_PRESS_MS = 480;
 /** Upper bound for waiting on web fonts before the first fit (a wrong cell width would mis-size the PTY). */
 const FONTS_TIMEOUT_MS = 1500;
+/** How long after the renderer changes to fit and repaint once more (the GPU renderer measures cells late). */
+const RENDERER_SETTLE_MS = 300;
+/** At most this often, a paint re-checks that the grid still fits (cell size can change after load). */
+const RENDER_FIT_INTERVAL_MS = 1000;
 
 const terminalOptions = (settings: TerminalSettings): Record<string, unknown> => ({
 	fontSize: settings.fontSize,
@@ -126,7 +130,33 @@ const useXterm = (hostRef: RefObject<HTMLDivElement | null>, settings: TerminalS
 			});
 			disposers.push(() => schedulerRef.current?.dispose());
 			// GPU rendering (optional): a renderer change can change the cell size, so it refits.
-			const renderer = createWebglRenderer(term, { onChange: () => schedulerRef.current?.schedule() });
+			// The GPU renderer measures its cells itself, sometimes well after it attaches (fonts, a throttled page).
+			// The grid must follow, or the shell keeps the old column count and output is drawn for the wrong width:
+			// fit again shortly after the renderer changes, and re-check after painting at most once per
+			// RENDER_FIT_INTERVAL_MS (a no-op when nothing changed).
+			let settleTimer = 0;
+			let lastRenderFit = 0;
+			const renderer = createWebglRenderer(term, {
+				onChange: () => {
+					schedulerRef.current?.schedule();
+					window.clearTimeout(settleTimer);
+					settleTimer = window.setTimeout(() => {
+						if (termRef.current !== term) return;
+						schedulerRef.current?.schedule();
+						term.refresh(0, term.rows - 1);
+					}, RENDERER_SETTLE_MS);
+				},
+			});
+			const renderFit = term.onRender(() => {
+				const now = performance.now();
+				if (now - lastRenderFit < RENDER_FIT_INTERVAL_MS) return;
+				lastRenderFit = now;
+				schedulerRef.current?.schedule();
+			});
+			disposers.push(() => {
+				window.clearTimeout(settleTimer);
+				renderFit.dispose();
+			});
 			rendererRef.current = renderer;
 			disposers.push(() => {
 				renderer.dispose();

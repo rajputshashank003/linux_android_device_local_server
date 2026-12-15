@@ -39,6 +39,9 @@ class FakeTerminal {
 		this.dataHandler = callback;
 		return { dispose() {} };
 	}
+	onRender() {
+		return { dispose: () => undefined };
+	}
 	onScroll() {
 		return { dispose() {} };
 	}
