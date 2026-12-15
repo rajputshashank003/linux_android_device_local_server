@@ -30,6 +30,7 @@ REQUIRED = (
     "skills/COMMITS_AND_FORMATTING.md",
     "skills/migration/README.md",
     "skills/modules/FRONTEND_REACT.md",
+    "skills/UI_UX.md",
     "skills/agents/UNIVERSAL_AGENT_INSTRUCTIONS.md",
     "summary.md",
 )

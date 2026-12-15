@@ -245,11 +245,11 @@ The server uses port `8000` by default. The startup scripts launch the existing 
 ## What is included
 
 - Password-protected file browsing, upload, download, preview, rename, move, delete, search, and ZIP operations.
-- Responsive mobile and desktop UI, including file-list loading placeholders and PDF.js assets.
+- Responsive UI from 280 px phones to large monitors: a signed-in home page (`/home`), a **Tools** workspace (Files, Agent, Clipboard, Chat, Health, Logs, Direct Hosting, Database), an **Open beside** rail to use a tool next to any page (a bottom tab bar and half-height sheets on phones), light and dark themes, tooltips on every icon, and an automatic lite mode for low-end phones (no blur or animation). PDF.js previews and file-list loading placeholders.
 - Smart shared clipboard: SQLite history with search, pinned entries, custom titles, folders and bulk actions ([guide](docs/smart-clipboard.md)), plus in-memory global chat.
 - Authenticated Agent and Agentic Chat, OpenRouter providers, private llama.cpp models, persistent local conversations, bounded PDF summaries, selective local document indexing, and local lexical retrieval.
 - Optional Termux LAN proxy, mDNS responder, startup supervisor, and diagnostics.
-- Browser terminal (`/dev`) for the Termux shell: GPU rendering where the device supports it (Settings → Rendering → Compatibility turns it off), smooth touch scrolling, output flow control so large output never freezes the page, and automatic reconnects that keep the shell running. Codex keeps its history inside its own full-screen view; run `codex --no-alt-screen` to scroll it with the terminal's own scrollback instead.
+- Browser terminal (`/dev`) for the Termux shell: GPU rendering where the device supports it (Settings → Rendering → Compatibility turns it off), smooth touch scrolling, output flow control so large output never freezes the page, automatic reconnects, clickable links, and two terminals side by side. Shells run in a separate shell host, so they keep running when the backend restarts (an update that changes the shell host itself still ends them). Codex keeps its history inside its own full-screen view; run `codex --no-alt-screen` to scroll it with the terminal's own scrollback instead.
 
 Application metadata, conversation history, and local document chunks use a private SQLite database; no external database service is required.
 

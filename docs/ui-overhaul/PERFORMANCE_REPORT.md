@@ -39,3 +39,28 @@ branch.
 - The supervisor restarts the backend after **5** failed readiness probes with a **5 s** timeout (was 3 and 3 s).
 - When readiness fails but `/api/health/live` still answers, the server is busy rather than stuck: it gets twice as
   many probes before a restart. A restart ends every open terminal, so it is the last resort.
+
+## Frontend (Phases 2–7)
+
+Production build sizes (raw / gzip), measured with `npx vite build` on this branch against the baseline in
+[AUDIT.md](AUDIT.md):
+
+| Bundle | Before | After | How |
+|---|---|---|---|
+| Admin entry (`admin-*.js`, every signed-in page loads it) | 392 KB / 118 KB | 256 KB / 78 KB | Agentic, Terminal and Hosting pages are lazy chunks (`routes/lazy_pages.ts`), prefetched when the browser is idle (not in lite mode); framer-motion removed |
+| Admin CSS (`admin-*.css`) | 105 KB / 18 KB | 64 KB / 11 KB | Page styles move into their lazy chunks |
+| Shared vendor (`index-*.js`) | 154 KB / 49 KB | 154 KB / 49 KB | unchanged |
+| Terminal page (lazy) | in the admin entry | 62 KB / 21 KB | loaded on first visit to `/dev` or the Terminal panel |
+
+Interaction changes (behaviour, checked in the browser and covered by unit tests):
+
+- Primary navigation and the tool rail change page inside the app when React serves the target page (no full reload);
+  a skeleton shows while a lazy page loads.
+- Workspace sections stay mounted after their first visit (up to three), so switching back shows the section at once
+  with no refetch flash; hidden sections pause their polling.
+- Lite mode (automatic on ≤ 2 GB RAM, ≤ 2 cores or Data Saver) turns off blur, glows, animations and prefetching.
+- Split terminals: the shell hears the new size at most every 250 ms during a drag, so full-screen programs follow the
+  divider live instead of jumping when it is dropped.
+
+Not measured here: load times on the tablet over the tunnel. They depend on the phone and the network; the bundle and
+request savings above apply there too.
