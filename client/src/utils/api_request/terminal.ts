@@ -18,6 +18,8 @@ export type TerminalStatus = {
 	maximumSessions: number;
 	availableMemoryBytes: number | null;
 	memoryPressure: boolean;
+	/** True when shells run in the separate shell host and survive a server restart (pty_host.py). */
+	persistentSessions?: boolean;
 };
 
 /** `takeover` moves control of a session from another tab of the same owner to this one (server closes the old socket with 4004). */

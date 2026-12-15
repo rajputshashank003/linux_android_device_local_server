@@ -5,6 +5,7 @@ import { createTouchScroller } from './touchScroller';
 import { TERMINAL_THEMES } from './themes';
 import { createWebglRenderer, type WebglRenderer } from './webglRenderer';
 import { loadXterm, type XTerm } from './xtermAssets';
+import { register_terminal_links } from './terminalLinks';
 
 export type XtermHandlers = {
 	onData: (data: string) => void;
@@ -115,6 +116,7 @@ const useXterm = (hostRef: RefObject<HTMLDivElement | null>, settings: TerminalS
 			termRef.current = term;
 			term.loadAddon(fitAddon);
 			term.open(host);
+			disposers.push(register_terminal_links(term as unknown as Parameters<typeof register_terminal_links>[0]));
 			schedulerRef.current = createResizeScheduler({
 				canFit: () => hasSize(hostRef.current),
 				fit: () => {

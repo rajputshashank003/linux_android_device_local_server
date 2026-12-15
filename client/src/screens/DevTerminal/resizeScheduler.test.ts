@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createResizeScheduler, MAX_TYPING_HOLD_MS, RESIZE_SETTLE_MS, TYPING_HOLD_MS, type GridSize } from './resizeScheduler';
+import {
+	createResizeScheduler,
+	MAX_TYPING_HOLD_MS,
+	RESIZE_MAX_WAIT_MS,
+	RESIZE_SETTLE_MS,
+	TYPING_HOLD_MS,
+	type GridSize,
+} from './resizeScheduler';
 
 const setup = (initial: GridSize = { cols: 80, rows: 24 }) => {
 	const frames: Array<() => void> = [];
@@ -43,7 +50,7 @@ describe('createResizeScheduler', () => {
 		expect(report).not.toHaveBeenCalled();
 	});
 
-	it('reports the PTY size only after it settles, once, with the final size', () => {
+	it('reports a short resize only after it settles, once, with the final size', () => {
 		const { scheduler, state, report, runFrames } = setup();
 		scheduler.fitNow(true);
 		expect(report).toHaveBeenLastCalledWith({ cols: 80, rows: 24 });
@@ -51,12 +58,31 @@ describe('createResizeScheduler', () => {
 			state.size = { cols, rows: 24 };
 			scheduler.schedule();
 			runFrames();
-			vi.advanceTimersByTime(RESIZE_SETTLE_MS / 2);
+			vi.advanceTimersByTime(50); // 200 ms in all: shorter than the max wait
 		}
 		expect(report).toHaveBeenCalledTimes(1);
 		vi.advanceTimersByTime(RESIZE_SETTLE_MS);
 		expect(report).toHaveBeenCalledTimes(2);
 		expect(report).toHaveBeenLastCalledWith({ cols: 120, rows: 24 });
+	});
+
+	it('regression: a long divider drag reports about every max-wait, not only when the finger lifts', () => {
+		const { scheduler, state, report, runFrames } = setup();
+		scheduler.fitNow(true);
+		report.mockClear();
+		// 1 s of continuous drag, a new width every 16 ms frame: the settle timer alone would never fire.
+		for (let step = 1; step <= 60; step += 1) {
+			state.size = { cols: 80 + step, rows: 24 };
+			scheduler.schedule();
+			runFrames();
+			vi.advanceTimersByTime(16);
+		}
+		const during = report.mock.calls.length;
+		expect(during).toBeGreaterThanOrEqual(3); // ~960 ms / 250 ms
+		expect(during).toBeLessThanOrEqual(5); // never per frame
+		vi.advanceTimersByTime(RESIZE_SETTLE_MS);
+		expect(report).toHaveBeenLastCalledWith({ cols: 140, rows: 24 });
+		expect(RESIZE_MAX_WAIT_MS).toBeGreaterThan(RESIZE_SETTLE_MS);
 	});
 
 	it('sends nothing when the grid ends where the PTY already is', () => {
