@@ -53,6 +53,10 @@ Limits: title ≤ 120 characters, folder name ≤ 60, 100 folders, search text �
 
 Existing entries keep their text, size and time; they start untitled, unpinned and unfiled. Because an entry has a single `folder_id`, there are no duplicate memberships or join-table orphans, and the foreign key with `ON DELETE SET NULL` (foreign keys are on for every connection) means a deleted folder can't leave dangling references. Before upgrading a live server, take an online SQLite backup as described in `skills/DATABASE.md`. A server older than this version refuses to open a v5 database, so roll back code and database together.
 
+## Using the clipboard in agent chats
+
+Type `@` in Agentic or the Agent tool to add clipboard entries as context for a question. See [clipboard mentions](clipboard-mentions.md).
+
 ## Design decisions
 
 - **One folder per entry.** Moving is simple and predictable, and counts add up. Pinning is separate from folders, so an entry can be pinned and filed at once.

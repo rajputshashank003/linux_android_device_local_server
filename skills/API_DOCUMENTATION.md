@@ -53,7 +53,8 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 - POST /api/hosting/apps or /api/hosting/source: OCI image or separate Node source config, returns queued deployment.
 - POST /api/hosting/apps/<id>: start/stop/restart/redeploy/publish/delete; delete requires confirmation ID.
 - POST /api/conversations, /api/conversations/message, /rename, /delete: owner-scoped CRUD.
-- POST /api/agentic/ask and /api/agent/ask: conversation-aware or file-grounded assistant.
+- POST /api/agentic/ask and /api/agent/ask: conversation-aware or file-grounded assistant. Both, and POST /api/local-ai/chat, accept optional `mentions` (≤3 `{source:"clipboard", scope, folderId?}`) that add ranked, labelled clipboard excerpts; OpenRouter gets secret-masked text. Answers then carry clipboard `sources` and a text-free `context` summary.
+- POST /api/context/preview `{mentions, question}`: titles of the matching clipboard entries (≤12, secret-looking titles masked) for the cloud send confirmation; never entry text. Details: [docs/clipboard-mentions.md](../docs/clipboard-mentions.md).
 - POST /api/rag/index and /api/rag/remove: selected Shared file indexing.
 - POST /api/local-ai/models/download, /models/activate, /models/unload, /models/delete, /memory/optimize, /chat, /documents/summarize: fixed local model workflows.
 - POST /api/direct-hosting/<action>: optional diagnostics/config/start/stop/DNS operations. Review direct_host.py before operational use.

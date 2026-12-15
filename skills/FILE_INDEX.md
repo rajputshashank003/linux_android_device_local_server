@@ -12,6 +12,7 @@
 | main_navigation.html | Shared admin navigation injected by server page rendering. |
 | app_db.py | SQLite connection/migrations (v1–v5), conversations/messages, index jobs/chunks, hosted metadata and the smart clipboard (entries, folders). |
 | agent.py, agent_activity.py | OpenRouter file agent and bounded in-memory Agentic activity. |
+| context_mentions.py | "@" mentions for agent questions: validation, clipboard context within a budget, secret masking and the cloud preview ([docs/clipboard-mentions.md](../docs/clipboard-mentions.md)). |
 | local_ai.py, rag.py | Fixed local model lifecycle/inference and local document indexing/retrieval. |
 | chat.py | Authenticated in-memory WebSocket chat. |
 | dev_terminal.py | PTY, ticket/session manager, WebSocket protocol and cleanup. |

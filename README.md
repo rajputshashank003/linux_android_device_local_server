@@ -247,6 +247,7 @@ The server uses port `8000` by default. The startup scripts launch the existing 
 - Password-protected file browsing, upload, download, preview, rename, move, delete, search, and ZIP operations.
 - Responsive mobile and desktop UI, including file-list loading placeholders and PDF.js assets.
 - Smart shared clipboard: SQLite history with search, pinned entries, custom titles, folders and bulk actions ([guide](docs/smart-clipboard.md)), plus in-memory global chat.
+- `@clipboard` in agent chats: type `@` in Agentic or the Agent tool to use all, pinned, unsorted or one folder's clipboard entries as context. They stay on the device with the local model; OpenRouter shows the matching titles first and hides secret-looking text ([guide](docs/clipboard-mentions.md)).
 - Authenticated Agent and Agentic Chat, OpenRouter providers, private llama.cpp models, persistent local conversations, bounded PDF summaries, selective local document indexing, and local lexical retrieval.
 - Optional Termux LAN proxy, mDNS responder, startup supervisor, and diagnostics.
 - Browser terminal (`/dev`) for the Termux shell: GPU rendering where the device supports it (Settings → Rendering → Compatibility turns it off), smooth touch scrolling, output flow control so large output never freezes the page, and automatic reconnects that keep the shell running. Codex keeps its history inside its own full-screen view; run `codex --no-alt-screen` to scroll it with the terminal's own scrollback instead.

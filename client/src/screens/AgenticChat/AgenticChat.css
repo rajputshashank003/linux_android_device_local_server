@@ -479,6 +479,11 @@
 	list-style: none;
 }
 .agentic-sources li {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	overflow-wrap: anywhere;
 	padding: 2px 9px;
 	border: 1px solid var(--line);
 	border-radius: var(--radius-pill);
@@ -545,6 +550,7 @@
 
 /* Composer */
 .agentic-composer {
+	position: relative;
 	display: grid;
 	gap: 4px;
 	padding: 10px 10px 8px 14px;
@@ -1075,4 +1081,24 @@
 	.agentic-scroll {
 		scroll-behavior: auto;
 	}
+}
+
+.agentic-sources li svg {
+	width: 12px;
+	height: 12px;
+	flex: none;
+	color: var(--accent);
+}
+.agentic-mentions {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin: 0 0 4px;
+	align-self: flex-end;
+	color: var(--accent);
+	font-size: 12px;
+}
+.agentic-mentions svg {
+	width: 12px;
+	height: 12px;
 }

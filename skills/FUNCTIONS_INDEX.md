@@ -35,7 +35,8 @@ Curated high-impact entry points. Recheck exact signatures in source before chan
 ## Typical call chains
 
 - HTTP → FileHandler auth/origin → service module → SQLite/files/process.
-- Agentic: /api/agentic/ask → conversation lookup/history → local_ai.chat or agent.ask → persistence/activity.
+- Agentic: /api/agentic/ask → conversation lookup/history → context_mentions.parse_mentions → local_ai.chat or agent.ask (with `mentions`) → persistence (mentions on the user message, context summary on the answer)/activity.
+- Clipboard mentions: context_mentions.build_context(mentions, question, budget, mask) → app_db.clipboard_candidates (title ×4, text hits ≤5/term, pinned +2, newest) → labelled excerpts; context_mentions.preview → titles only; mask_secrets → `[secret hidden]`.
 - Index: /api/rag/index → memory guard → rag.start → safe extraction → app_db chunks.
 - Hosting: create API → validate and allocate port → persistent row/private config → worker/runtime → health path → optional proxy.
 - Terminal: session API → PTY → ticket API → /ws/dev → replay/live input. Reconnect uses session identity; it must not create a replacement shell unnecessarily.
