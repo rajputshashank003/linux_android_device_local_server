@@ -14,7 +14,7 @@ Admin selects Shared paths → memory guard → rag.start validates paths → ba
 
 ## Local model
 
-User selects fixed model → status validates installation/hash/runtime/resources → explicit download or activation → controlled local inference process and loopback API → readiness polling → chat. Unload/optimization are explicit. No remote fallback.
+User chooses from backend-provided fixed registry → status reports installation/hash/runtime compatibility/resources → explicit download or activation → controlled local inference process and loopback API → readiness polling → chat. LFM3 additionally requires a verified llama.cpp build b11960+ and starts with a 1024-token memory profile; incompatible or unverified runtimes block activation before an existing model is unloaded. Unload/optimization are explicit. No remote fallback.
 
 ## Hosting
 

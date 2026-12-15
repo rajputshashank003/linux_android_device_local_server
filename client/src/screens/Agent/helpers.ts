@@ -24,10 +24,14 @@ export type AgentModel = {
 	provider: AgentProvider;
 	meta?: string;
 	installed?: boolean;
+	minimumRuntimeBuild?: number | null;
+	runtimeBuild?: number | null;
+	runtimeCompatible?: boolean | null;
+	runtimeMessage?: string;
 };
 
 export type ModelReadiness = {
-	state: 'remote' | 'not-installed' | 'downloading' | 'loading' | 'installed' | 'ready';
+	state: 'remote' | 'not-installed' | 'downloading' | 'loading' | 'installed' | 'ready' | 'unsupported-runtime';
 	label: string;
 	percent?: number;
 };
@@ -43,8 +47,12 @@ export function buildModels(config: AgentConfig | null, local: LocalStatus | nul
 		id: String(entry.id),
 		label: String(entry.name || entry.id),
 		provider: 'local',
-		meta: [entry.parameters, entry.quantization, entry.sizeLabel].filter(Boolean).join(' · '),
+		meta: [entry.parameters, entry.quantization, entry.sizeLabel, entry.architecture].filter(Boolean).join(' · '),
 		installed: Boolean(entry.installed),
+		minimumRuntimeBuild: entry.minimumRuntimeBuild,
+		runtimeBuild: entry.runtimeBuild,
+		runtimeCompatible: entry.runtimeCompatible,
+		runtimeMessage: entry.runtimeMessage,
 	}));
 	return [...remote, ...locals];
 }
@@ -94,6 +102,11 @@ export function modelReadiness(model: AgentModel | undefined, local: LocalStatus
 	if (percent !== null) return { state: 'downloading', label: `Downloading ${percent}%`, percent };
 	if (local?.loadState?.loading && local.loadState.model === model.id) return { state: 'loading', label: 'Loading…' };
 	if (local?.inferenceReady && local.activeModel === model.id) return { state: 'ready', label: 'Ready' };
+	if (model.minimumRuntimeBuild != null && model.runtimeCompatible !== true)
+		return {
+			state: 'unsupported-runtime',
+			label: model.runtimeCompatible === false ? 'Runtime update required' : 'Runtime verification required',
+		};
 	if (model.installed) return { state: 'installed', label: 'Installed · not loaded' };
 	return { state: 'not-installed', label: 'Not installed' };
 }

@@ -26,6 +26,33 @@ describe('Agent helpers', () => {
 		expect(buildModels(config, local)).toHaveLength(3);
 	});
 
+	it('includes LFM3 from backend metadata and marks unsupported runtime as not loadable', () => {
+		const lfm3 = {
+			id: 'lfm3-17b-qad-q4_0',
+			name: 'LFM3 1.7B',
+			parameters: '1.73B',
+			quantization: 'Q4_0 QAD',
+			sizeLabel: '1.05 GB',
+			architecture: 'Tri-hybrid',
+			minimumRuntimeBuild: 11960,
+			runtimeBuild: 9590,
+			runtimeCompatible: false,
+			runtimeMessage: 'LFM3 needs llama.cpp build b11960 or newer; detected b9590.',
+		};
+		const models = buildModels(null, { models: [lfm3] });
+		expect(models).toHaveLength(1);
+		expect(models[0]).toMatchObject({
+			id: lfm3.id,
+			label: lfm3.name,
+			provider: 'local',
+			minimumRuntimeBuild: 11960,
+			runtimeBuild: 9590,
+			runtimeCompatible: false,
+		});
+		expect(models[0].meta).toContain('Tri-hybrid');
+		expect(modelReadiness(models[0], { models: [lfm3] })).toEqual({ state: 'unsupported-runtime', label: 'Runtime update required' });
+	});
+
 	it('parses saved selections, including legacy bare ids', () => {
 		expect(parseSelection('local:l1')).toEqual({ provider: 'local', model: 'l1' });
 		expect(parseSelection('openrouter:a:b')).toEqual({ provider: 'openrouter', model: 'a:b' });

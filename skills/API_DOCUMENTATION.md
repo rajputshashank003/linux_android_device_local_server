@@ -26,7 +26,7 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 | /api/clipboard/history?q=&view=&folder=&sort=&limit= | Smart clipboard library: entries for All/Pinned/Unfiled/a folder, server-side search, sort, counts and folders. See [smart clipboard](../docs/smart-clipboard.md). |
 | /api/clipboard/folders | Clipboard folders with entry counts. |
 | /api/agent/status and /api/agent/files | Agent config and bounded file list. |
-| /api/local-ai/status?model= and /api/local-ai/logs | Model status and logs, no key values. |
+| /api/local-ai/status?model= and /api/local-ai/logs | Fixed-registry model status and logs, no key values. Status includes model metadata and, for models with a runtime floor, detected/minimum llama.cpp build and compatibility message. |
 | /api/conversations?owner= and /api/conversations/<id>?owner= | Owner-scoped persistent conversations. |
 | /api/agentic/activity?owner=&after=&limit=&requestId=&conversationId= | Bounded owner-scoped in-memory activity. |
 | /api/rag/status | Index job/doc status. |

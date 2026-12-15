@@ -10,12 +10,19 @@ export default function LocalModelAction(): React.JSX.Element | null {
 	return (
 		<div className='agentic-model-action'>
 			{loading && <p className='agentic-popover-note'>{localModel.loadText || 'Loading…'}</p>}
+			{current.minimumRuntimeBuild != null && current.runtimeCompatible !== true && current.runtimeMessage && (
+				<p className='agentic-popover-note is-error'>{current.runtimeMessage}</p>
+			)}
 			{localModel.recovery && <p className='agentic-popover-note is-error'>{localModel.recovery.message}</p>}
 			{readiness.state === 'ready' ? (
 				<button type='button' className='button sm' disabled={busy} onClick={() => void localModel.unload()}>
 					Unload model
 				</button>
 			) : readiness.state === 'downloading' ? (
+				<button type='button' className='button sm' disabled>
+					{readiness.label}
+				</button>
+			) : current.installed && current.minimumRuntimeBuild != null && current.runtimeCompatible !== true ? (
 				<button type='button' className='button sm' disabled>
 					{readiness.label}
 				</button>
