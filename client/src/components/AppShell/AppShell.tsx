@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { FolderOpen, PanelsTopLeft, Server, Sparkles, TerminalSquare } from 'lucide-react';
 import { CapabilitiesContext } from '../../context/CapabilitiesContext';
 import { readStorage, writeStorage } from '../../utils/storage';
+import ConnectionStatus from '../ConnectionStatus/ConnectionStatus';
 import GlobalMenu from '../GlobalMenu/GlobalMenu';
 import ThemeToggle from '../ThemeToggle/ThemeToggle';
 import BrandMark from '../BrandMark/BrandMark';
@@ -145,6 +146,7 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 						))}
 					</nav>
 					<div className='app-header-actions'>
+						<ConnectionStatus />
 						{narrow && (
 							<button
 								ref={drawerButton}

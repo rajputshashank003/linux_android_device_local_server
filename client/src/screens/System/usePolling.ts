@@ -1,8 +1,11 @@
 import { useEffect, useRef } from 'react';
+import { poll_delay, subscribe_connection, connection_state } from '../../utils/connection_state';
 
 /**
- * Calls `tick` every `intervalMs` while `enabled` and the page is visible.
- * Hidden tabs pause polling; becoming visible again triggers an immediate tick.
+ * Calls `tick` about every `intervalMs` while `enabled` and the page is visible.
+ * - Hidden tabs pause polling; becoming visible again ticks at once.
+ * - While the server is unreachable every poller backs off together (exponential, jittered, up to 60 s) and ticks
+ *   at once when the connection recovers, so an outage never turns into a request storm.
  */
 export default function usePolling(tick: () => void, intervalMs: number, enabled: boolean): void {
 	const latest = useRef(tick);
@@ -10,25 +13,36 @@ export default function usePolling(tick: () => void, intervalMs: number, enabled
 	useEffect(() => {
 		if (!enabled) return undefined;
 		let timer: number | undefined;
-		const start = () => {
-			if (timer === undefined) timer = window.setInterval(() => latest.current(), intervalMs);
-		};
+		let last_state = connection_state();
 		const stop = () => {
-			if (timer !== undefined) window.clearInterval(timer);
+			if (timer !== undefined) window.clearTimeout(timer);
 			timer = undefined;
 		};
-		const onVisibility = () => {
-			if (document.visibilityState === 'hidden') stop();
-			else {
-				latest.current();
-				start();
-			}
+		const schedule = () => {
+			stop();
+			timer = window.setTimeout(run, poll_delay(intervalMs));
 		};
-		if (document.visibilityState !== 'hidden') start();
-		document.addEventListener('visibilitychange', onVisibility);
+		const run = () => {
+			latest.current();
+			schedule();
+		};
+		const on_visibility = () => {
+			if (document.visibilityState === 'hidden') stop();
+			else run();
+		};
+		const on_connection = () => {
+			const next = connection_state();
+			const recovered = next === 'online' && last_state !== 'online';
+			last_state = next;
+			if (recovered && document.visibilityState !== 'hidden') run();
+		};
+		if (document.visibilityState !== 'hidden') schedule();
+		document.addEventListener('visibilitychange', on_visibility);
+		const unsubscribe = subscribe_connection(on_connection);
 		return () => {
 			stop();
-			document.removeEventListener('visibilitychange', onVisibility);
+			unsubscribe();
+			document.removeEventListener('visibilitychange', on_visibility);
 		};
 	}, [intervalMs, enabled]);
 }

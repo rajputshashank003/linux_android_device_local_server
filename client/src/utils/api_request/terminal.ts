@@ -29,12 +29,13 @@ export const terminalApi = {
 	status: () => apiRequest<TerminalStatus>('/api/dev/status', { timeoutMs: REQUEST_TIMEOUT_MS }),
 	sessions: () => apiRequest<{ sessions: TerminalSession[] }>('/api/dev/sessions', { timeoutMs: REQUEST_TIMEOUT_MS }),
 	// The server rejects any body content on create; `{}` is the accepted empty payload.
-	create: () => apiRequest<TerminalSession>('/api/dev/sessions', { method: 'POST', data: {} }),
+	create: () => apiRequest<TerminalSession>('/api/dev/sessions', { method: 'POST', data: {}, timeoutMs: REQUEST_TIMEOUT_MS }),
 	ticket: (sessionId: string, purpose: TicketPurpose = 'connect') =>
 		apiRequest<{ ticket: string; expiresInSeconds?: number }>('/api/dev/tickets', {
 			method: 'POST',
 			data: { sessionId, purpose },
 			timeoutMs: REQUEST_TIMEOUT_MS,
 		}),
-	terminate: (id: string) => apiRequest<{ closed?: boolean }>(`/api/dev/sessions/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+	terminate: (id: string) =>
+		apiRequest<{ closed?: boolean }>(`/api/dev/sessions/${encodeURIComponent(id)}`, { method: 'DELETE', timeoutMs: REQUEST_TIMEOUT_MS }),
 };

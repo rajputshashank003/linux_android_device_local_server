@@ -1,42 +1,82 @@
-export type ApiFailure = Error & { status?: number; payload?: unknown };
+import { report_success, report_unreachable, UNREACHABLE_STATUSES } from '../connection_state';
+
+export type ApiFailure = Error & { status?: number; payload?: unknown; offline?: boolean };
 export type ApiRequestOptions = {
 	method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 	data?: unknown;
 	body?: BodyInit | null;
 	headers?: HeadersInit;
 	responseType?: 'json' | 'text' | 'blob';
+	/** Abort after this many ms. GET JSON/text requests default to DEFAULT_GET_TIMEOUT_MS; 0 turns the timeout off. */
 	timeoutMs?: number;
 };
 
-// Ported from legacy ui.html `api()`: errors use `payload.error || body text || Request failed (status)`,
-// 204 returns `{}`, and JSON is parsed only when the server says it is JSON. No default timeout:
-// legacy requests (uploads, local AI) can legitimately run long, so a timeout is opt-in per call.
+/** A hung GET (a stalled tunnel, a sleeping server) must fail instead of freezing a panel until the proxy gives up. */
+export const DEFAULT_GET_TIMEOUT_MS = 15_000;
+const UNREACHABLE = 'The server can’t be reached right now. Retrying…';
+const PROXY_MESSAGES: Record<number, string> = {
+	502: UNREACHABLE,
+	503: 'The server is busy or restarting. Retrying…',
+	504: 'The server took too long to answer.',
+	520: UNREACHABLE,
+	521: UNREACHABLE,
+	522: UNREACHABLE,
+	523: UNREACHABLE,
+	524: 'The server took too long to answer.',
+	530: UNREACHABLE,
+};
+const MAX_PLAIN_MESSAGE = 300;
+
+/** True for bodies that are pages, not messages: proxy and tunnel error pages must never reach the screen. */
+const is_markup = (body: string, type: string): boolean => type.includes('html') || /^\s*</.test(body);
+
+/**
+ * The message to show for a failed response. Order (ported from legacy ui.html `api()`): JSON `error`, then a short
+ * plain-text body, then a fixed message for proxy/tunnel statuses, then `Request failed (status)`.
+ */
+export const failure_message = (status: number, body: string, type: string, payload: unknown): string => {
+	const reported = payload && typeof payload === 'object' ? (payload as Record<string, unknown>).error : undefined;
+	if (reported) return String(reported);
+	const text = body.trim();
+	if (payload === null && text && !is_markup(text, type) && text.length <= MAX_PLAIN_MESSAGE && !(status in PROXY_MESSAGES)) return text;
+	if (payload !== null && text && !(status in PROXY_MESSAGES)) return text.slice(0, MAX_PLAIN_MESSAGE);
+	return PROXY_MESSAGES[status] ?? `Request failed (${status})`;
+};
+
+const request_signal = (options: ApiRequestOptions, method: string): AbortSignal | undefined => {
+	const timeout = options.timeoutMs ?? (method === 'GET' && options.responseType !== 'blob' ? DEFAULT_GET_TIMEOUT_MS : undefined);
+	return timeout ? AbortSignal.timeout(timeout) : undefined;
+};
+
 export async function apiRequest<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+	const method = options.method ?? 'GET';
 	const response = await fetch(path, {
-		method: options.method ?? 'GET',
+		method,
 		credentials: 'same-origin',
 		headers: options.headers ?? (options.data === undefined ? undefined : { 'Content-Type': 'application/json' }),
 		body: options.body ?? (options.data === undefined ? undefined : JSON.stringify(options.data)),
-		signal: options.timeoutMs === undefined ? undefined : AbortSignal.timeout(options.timeoutMs),
+		signal: request_signal(options, method),
 	}).catch((cause: unknown) => {
-		const error = new Error(
-			cause instanceof Error && cause.name === 'TimeoutError' ? 'Request timed out.' : 'Network request failed.',
-		) as ApiFailure;
+		const timed_out = cause instanceof Error && cause.name === 'TimeoutError';
+		const error = new Error(timed_out ? 'Request timed out.' : 'Network request failed.') as ApiFailure;
+		error.offline = !timed_out;
+		report_unreachable();
 		throw error;
 	});
+	if (UNREACHABLE_STATUSES.has(response.status) && !(response.headers.get('Content-Type') ?? '').includes('json')) report_unreachable();
+	else report_success();
 	if (!response.ok) {
-		let message = await response.text();
+		const body = await response.text().catch(() => '');
 		let payload: unknown = null;
 		try {
-			payload = JSON.parse(message) as unknown;
-			const reported = payload && typeof payload === 'object' ? (payload as Record<string, unknown>).error : undefined;
-			if (reported) message = String(reported);
+			payload = JSON.parse(body) as unknown;
 		} catch {
-			/* plain-text error body */
+			/* not JSON: plain text or an HTML error page */
 		}
-		const error = new Error(message || `Request failed (${response.status})`) as ApiFailure;
+		const error = new Error(failure_message(response.status, body, response.headers.get('Content-Type') ?? '', payload)) as ApiFailure;
 		error.status = response.status;
-		error.payload = payload;
+		// The raw body stays available for diagnostics, never for display.
+		error.payload = payload ?? (body ? { body: body.slice(0, 2000) } : null);
 		if (response.status === 401) window.dispatchEvent(new CustomEvent('myforever:auth-required'));
 		throw error;
 	}
@@ -73,8 +113,11 @@ export function uploadFile(
 				payload = { error: request.responseText };
 			}
 			if (request.status < 200 || request.status >= 300) {
-				const value = payload as { error?: string };
-				const error = new Error(value.error || request.responseText || `Request failed (${request.status})`) as ApiFailure;
+				const parsed =
+					payload && typeof payload === 'object' && !('error' in payload && payload.error === request.responseText) ? payload : null;
+				const error = new Error(
+					failure_message(request.status, request.responseText, request.getResponseHeader('Content-Type') ?? '', parsed),
+				) as ApiFailure;
 				error.status = request.status;
 				error.payload = payload;
 				if (request.status === 401) window.dispatchEvent(new CustomEvent('myforever:auth-required'));

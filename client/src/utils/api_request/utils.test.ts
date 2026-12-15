@@ -46,10 +46,44 @@ describe('apiRequest', () => {
 		expect(withError.payload).toEqual({ error: 'Bad path' });
 		respond(500, '{"detail":"x"}');
 		expect((await failure(apiRequest('/api/x'))).message).toBe('{"detail":"x"}');
-		respond(502, 'Gateway down', 'text/plain');
-		expect((await failure(apiRequest('/api/x'))).message).toBe('Gateway down');
-		respond(503, '', 'text/plain');
-		expect((await failure(apiRequest('/api/x'))).message).toBe('Request failed (503)');
+		respond(405, 'Method not allowed', 'text/plain');
+		expect((await failure(apiRequest('/api/x'))).message).toBe('Method not allowed');
+		respond(500, '', 'text/plain');
+		expect((await failure(apiRequest('/api/x'))).message).toBe('Request failed (500)');
+	});
+
+	it('regression: proxy and tunnel error pages never become the message', async () => {
+		const page = '<!DOCTYPE html><html><head><title>Cloudflare Tunnel error</title></head><body>Error 1033</body></html>';
+		respond(530, page, 'text/html; charset=UTF-8');
+		const tunnel = await failure(apiRequest('/api/x'));
+		expect(tunnel.message).toBe('The server can’t be reached right now. Retrying…');
+		expect(tunnel.status).toBe(530);
+		expect(tunnel.payload).toEqual({ body: page });
+		respond(524, page, 'text/html');
+		expect((await failure(apiRequest('/api/x'))).message).toBe('The server took too long to answer.');
+		respond(502, 'Bad gateway', 'text/plain');
+		expect((await failure(apiRequest('/api/x'))).message).toBe('The server can’t be reached right now. Retrying…');
+		respond(500, '<html><body>Internal Server Error</body></html>', 'text/plain');
+		expect((await failure(apiRequest('/api/x'))).message).toBe('Request failed (500)');
+		respond(400, 'x'.repeat(400), 'text/plain');
+		expect((await failure(apiRequest('/api/x'))).message).toBe('Request failed (400)');
+		respond(503, '{"error":"Local model is loading."}');
+		expect((await failure(apiRequest('/api/x'))).message).toBe('Local model is loading.');
+	});
+
+	it('times out GET requests by default, but not writes, downloads or opted-out calls', async () => {
+		const fetchMock = vi
+			.fn()
+			.mockImplementation(() => Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } })));
+		vi.stubGlobal('fetch', fetchMock);
+		await apiRequest('/api/x');
+		expect((fetchMock.mock.calls[0] as [string, RequestInit])[1].signal).toBeInstanceOf(AbortSignal);
+		await apiRequest('/api/x', { method: 'POST', data: {} });
+		expect((fetchMock.mock.calls[1] as [string, RequestInit])[1].signal).toBeUndefined();
+		await apiRequest('/api/x', { responseType: 'blob' });
+		expect((fetchMock.mock.calls[2] as [string, RequestInit])[1].signal).toBeUndefined();
+		await apiRequest('/api/x', { timeoutMs: 0 });
+		expect((fetchMock.mock.calls[3] as [string, RequestInit])[1].signal).toBeUndefined();
 	});
 
 	it('announces 401 so the shell can ask for login', async () => {
@@ -63,7 +97,9 @@ describe('apiRequest', () => {
 
 	it('reports network failures and opt-in timeouts', async () => {
 		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
-		expect((await failure(apiRequest('/api/x'))).message).toBe('Network request failed.');
+		const offline = await failure(apiRequest('/api/x'));
+		expect(offline.message).toBe('Network request failed.');
+		expect(offline.offline).toBe(true);
 		const timeout = Object.assign(new Error('t'), { name: 'TimeoutError' });
 		const fetchMock = vi.fn().mockRejectedValue(timeout);
 		vi.stubGlobal('fetch', fetchMock);
