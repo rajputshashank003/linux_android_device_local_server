@@ -249,6 +249,7 @@ The server uses port `8000` by default. The startup scripts launch the existing 
 - Smart shared clipboard: SQLite history with search, pinned entries, custom titles, folders and bulk actions ([guide](docs/smart-clipboard.md)), plus in-memory global chat.
 - Authenticated Agent and Agentic Chat, OpenRouter providers, private llama.cpp models, persistent local conversations, bounded PDF summaries, selective local document indexing, and local lexical retrieval.
 - Optional Termux LAN proxy, mDNS responder, startup supervisor, and diagnostics.
+- Browser terminal (`/dev`) for the Termux shell: GPU rendering where the device supports it (Settings → Rendering → Compatibility turns it off), smooth touch scrolling, output flow control so large output never freezes the page, and automatic reconnects that keep the shell running. Codex keeps its history inside its own full-screen view; run `codex --no-alt-screen` to scroll it with the terminal's own scrollback instead.
 
 Application metadata, conversation history, and local document chunks use a private SQLite database; no external database service is required.
 
