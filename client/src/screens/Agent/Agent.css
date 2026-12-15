@@ -61,24 +61,6 @@
 	gap: 10px;
 	padding: 14px 18px 4px;
 }
-.agent-search {
-	position: relative;
-	display: block;
-}
-.agent-search svg {
-	position: absolute;
-	top: 50%;
-	left: 11px;
-	width: 15px;
-	height: 15px;
-	color: var(--faint);
-	transform: translateY(-50%);
-	pointer-events: none;
-}
-.agent-search .input {
-	width: 100%;
-	padding-left: 32px;
-}
 .agent-kinds {
 	flex-wrap: wrap;
 }

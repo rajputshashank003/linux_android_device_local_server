@@ -23,7 +23,7 @@ export default function DataGrid({ table, sort, onSort, onOpen }: DataGridProps)
 							const Icon = !isActive ? ArrowUpDown : direction === 'descending' ? ArrowDown : ArrowUp;
 							return (
 								<th key={column.name} aria-sort={isActive ? direction : 'none'} scope='col'>
-									<button type='button' className='db-sort' onClick={() => onSort(column.name)} title={column.type || undefined}>
+									<button type='button' className='db-sort' onClick={() => onSort(column.name)} data-tooltip={column.type || undefined}>
 										{column.primaryKey && <KeyRound aria-label='Primary key' />}
 										{column.redacted && <ShieldOff aria-label='Redacted' />}
 										<span>{column.name}</span>

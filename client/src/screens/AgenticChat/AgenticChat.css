@@ -36,24 +36,6 @@
 .agentic-drawer-close {
 	display: none;
 }
-.agentic-search {
-	position: relative;
-	display: block;
-}
-.agentic-search svg {
-	position: absolute;
-	top: 50%;
-	left: 10px;
-	width: 14px;
-	height: 14px;
-	color: var(--faint);
-	transform: translateY(-50%);
-	pointer-events: none;
-}
-.agentic-search .input {
-	width: 100%;
-	padding-left: 30px;
-}
 .agentic-history {
 	flex: 1;
 	min-height: 0;

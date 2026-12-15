@@ -453,23 +453,8 @@
 	gap: 12px;
 }
 .host-search {
-	position: relative;
 	flex: 1 1 260px;
 	min-width: 0;
-}
-.host-search svg {
-	position: absolute;
-	top: 50%;
-	left: 11px;
-	width: 15px;
-	height: 15px;
-	color: var(--muted);
-	transform: translateY(-50%);
-	pointer-events: none;
-}
-.host-search input {
-	width: 100%;
-	padding-left: 32px;
 }
 .host-filters {
 	flex: 0 1 auto;

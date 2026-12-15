@@ -1,4 +1,5 @@
-import { Download, Eraser, RefreshCw, Search } from 'lucide-react';
+import { Download, Eraser, RefreshCw } from 'lucide-react';
+import SearchField from '../../../components/SearchField/SearchField';
 import { LOG_LEVELS, type LogLevel } from '../logHelpers';
 import type { LogsValue } from '../useLogs';
 
@@ -21,17 +22,14 @@ export default function LogToolbar({ logs, onDownload }: LogToolbarProps): React
 					</button>
 				))}
 			</div>
-			<label className='sys-search'>
-				<Search size={14} aria-hidden='true' />
-				<input
-					className='input'
-					type='search'
-					aria-label='Search logs'
-					placeholder='Search logs'
-					value={logs.query}
-					onChange={(event) => logs.setQuery(event.target.value)}
-				/>
-			</label>
+			<SearchField
+				className='sys-search'
+				size='sm'
+				value={logs.query}
+				onChange={logs.setQuery}
+				label='Search logs'
+				placeholder='Search logs'
+			/>
 			{logs.sources.length > 1 && (
 				<select
 					className='select sys-source'
@@ -55,7 +53,7 @@ export default function LogToolbar({ logs, onDownload }: LogToolbarProps): React
 					className='icon-button ghost'
 					type='button'
 					aria-label='Refresh logs'
-					title='Refresh'
+					data-tooltip='Refresh'
 					onClick={() => void logs.refresh()}
 					disabled={logs.loading}>
 					<RefreshCw size={15} aria-hidden='true' />
@@ -64,7 +62,7 @@ export default function LogToolbar({ logs, onDownload }: LogToolbarProps): React
 					className='icon-button ghost'
 					type='button'
 					aria-label='Download .log'
-					title='Download .log'
+					data-tooltip='Download .log'
 					onClick={onDownload}
 					disabled={!logs.rows.length}>
 					<Download size={15} aria-hidden='true' />
@@ -73,7 +71,7 @@ export default function LogToolbar({ logs, onDownload }: LogToolbarProps): React
 					className='icon-button ghost'
 					type='button'
 					aria-label='Clear view'
-					title='Clear view'
+					data-tooltip='Clear view'
 					onClick={logs.clearView}
 					disabled={!logs.rows.length}>
 					<Eraser size={15} aria-hidden='true' />

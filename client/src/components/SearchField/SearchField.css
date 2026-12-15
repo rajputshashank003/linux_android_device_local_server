@@ -1,0 +1,90 @@
+/* Icon | input | clear-or-hint, in a grid: the icon can never overlap the placeholder at any font size or zoom. */
+.search-field {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--space-2);
+	min-width: 0;
+	height: 38px;
+	padding: 0 var(--space-1) 0 var(--space-3);
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--surface);
+	color: var(--muted);
+	transition:
+		border-color var(--dur) var(--ease),
+		box-shadow var(--dur) var(--ease);
+}
+.search-field-sm {
+	height: 32px;
+	padding-left: var(--space-2);
+}
+.search-field:hover {
+	border-color: var(--line-strong);
+}
+.search-field:focus-within {
+	border-color: var(--accent);
+	box-shadow: var(--ring);
+	color: var(--ink);
+}
+.search-field-icon {
+	width: 16px;
+	height: 16px;
+	flex: none;
+}
+.search-field input {
+	width: 100%;
+	min-width: 0;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	outline: 0;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-size: max(16px, var(--text-md)); /* 16 px stops iOS Safari zooming the page on focus */
+	text-overflow: ellipsis;
+	-webkit-appearance: none;
+	appearance: none;
+}
+@media (hover: hover) and (pointer: fine) {
+	.search-field input {
+		font-size: var(--text-md);
+	}
+}
+.search-field input::placeholder {
+	color: var(--faint);
+}
+.search-field input::-webkit-search-cancel-button,
+.search-field input::-webkit-search-decoration {
+	-webkit-appearance: none;
+	appearance: none;
+}
+.search-field-clear {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border: 0;
+	border-radius: var(--radius-sm);
+	background: transparent;
+	color: var(--muted);
+	cursor: pointer;
+}
+.search-field-clear:hover {
+	background: var(--surface-hover);
+	color: var(--ink);
+}
+.search-field-clear:focus-visible {
+	outline: none;
+	box-shadow: var(--ring);
+}
+.search-field-clear svg {
+	width: 14px;
+	height: 14px;
+}
+.search-field-hint {
+	display: flex;
+	padding-right: var(--space-1);
+	color: var(--faint);
+}

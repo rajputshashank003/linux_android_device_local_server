@@ -1,4 +1,4 @@
-import { Search } from 'lucide-react';
+import SearchField from '../../../components/SearchField/SearchField';
 import type { StateGroup } from '../../HostingOverview/common/helpers';
 import type { StateFilter } from '../useHostingExisting';
 
@@ -22,16 +22,13 @@ const FILTERS: Array<{ key: StateFilter; label: string }> = [
 export default function FilterBar({ query, filter, total, counts, onQuery, onFilter }: Props): React.JSX.Element {
 	return (
 		<div className='host-toolbar'>
-			<label className='host-search'>
-				<Search aria-hidden='true' />
-				<input
-					type='search'
-					value={query}
-					placeholder='Search by name, image, repository or ID'
-					aria-label='Search deployments'
-					onChange={(event) => onQuery(event.target.value)}
-				/>
-			</label>
+			<SearchField
+				className='host-search'
+				value={query}
+				onChange={onQuery}
+				label='Search deployments'
+				placeholder='Search by name, image, repository or ID'
+			/>
 			<div className='pill-tabs host-filters' role='group' aria-label='Filter by status'>
 				{FILTERS.map((item) => (
 					<button key={item.key} type='button' aria-pressed={filter === item.key} onClick={() => onFilter(item.key)}>

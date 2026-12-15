@@ -1,4 +1,5 @@
-import { RefreshCw, Search } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
+import SearchField from '../../../components/SearchField/SearchField';
 import { useAgentContext } from '../context';
 import { MAX_SELECTED_FILES, MAX_SELECTED_IMAGES } from '../helpers';
 import type { KindFilter } from '../useAgentFiles';
@@ -31,17 +32,14 @@ export default function FilePicker(): React.JSX.Element {
 				</button>
 			</header>
 			<div className='agent-files-tools'>
-				<label className='agent-search'>
-					<Search aria-hidden='true' />
-					<span className='sr-only'>Search files</span>
-					<input
-						type='search'
-						className='input'
-						placeholder='Search name, path or tag'
-						value={files.query}
-						onChange={(event) => files.setQuery(event.target.value)}
-					/>
-				</label>
+				<SearchField
+					className='agent-search'
+					size='sm'
+					value={files.query}
+					onChange={files.setQuery}
+					label='Search files'
+					placeholder='Search name, path or tag'
+				/>
 				<div className='pill-tabs agent-kinds' role='group' aria-label='File type'>
 					{KINDS.map((kind) => (
 						<button key={kind.value} type='button' aria-pressed={files.kind === kind.value} onClick={() => files.setKind(kind.value)}>

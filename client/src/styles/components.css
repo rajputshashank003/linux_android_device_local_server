@@ -319,6 +319,47 @@ input[type='radio'] {
 	background: var(--ink);
 	color: var(--bg);
 }
+/* With usePillTabs: one highlight slides between tabs instead of each tab repainting. */
+.pill-tabs[data-indicator] {
+	position: relative;
+	isolation: isolate;
+}
+.pill-tabs[data-indicator]::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	top: var(--pill-y, 2px);
+	left: 0;
+	width: var(--pill-w, 0);
+	height: var(--pill-h, 32px);
+	border-radius: var(--radius-pill);
+	background: var(--ink);
+	transform: translateX(var(--pill-x, 0));
+	transition:
+		transform var(--dur-slow) var(--ease-out),
+		width var(--dur-slow) var(--ease-out);
+}
+.pill-tabs[data-indicator='still']::before {
+	transition: none;
+}
+.pill-tabs[data-indicator] > [aria-current='page'],
+.pill-tabs[data-indicator] > [aria-selected='true'] {
+	background: transparent;
+	transition: color var(--dur-slow) var(--ease-out);
+}
+/* Fade the edge that has more tabs beyond it. */
+.pill-tabs[data-fade-start='true'] {
+	-webkit-mask-image: linear-gradient(90deg, transparent, #000 28px);
+	mask-image: linear-gradient(90deg, transparent, #000 28px);
+}
+.pill-tabs[data-fade-end='true'] {
+	-webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+	mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+}
+.pill-tabs[data-fade-start='true'][data-fade-end='true'] {
+	-webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+	mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
 .pill-tabs svg {
 	width: 14px;
 	height: 14px;

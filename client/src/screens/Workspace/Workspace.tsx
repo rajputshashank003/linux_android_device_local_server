@@ -14,6 +14,7 @@ import {
 import { useFeatures } from '../../context/CapabilitiesContext';
 import { useIsEmbedded } from '../../components/ToolPanel/embedded';
 import Agent from '../Agent/Agent';
+import { usePillTabs } from '../../components/PillTabs/usePillTabs';
 import Database from '../Database/Database';
 import DirectHosting from '../System/DirectHosting';
 import Health from '../System/Health';
@@ -119,6 +120,7 @@ export default function Workspace(): React.JSX.Element {
 	const embedded = useIsEmbedded();
 	const visible = SECTIONS.filter((section) => !section.feature || features[section.feature]);
 	const section = visible.find((entry) => entry.key === requested) ?? visible[0];
+	const tabsRef = usePillTabs(section.key);
 	useEffect(() => {
 		if (MOVED[requested]) window.location.replace(MOVED[requested]);
 	}, [requested]);
@@ -135,7 +137,7 @@ export default function Workspace(): React.JSX.Element {
 					<p>{section.description}</p>
 				</div>
 			</header>
-			<nav className='pill-tabs ws-sections' aria-label='Workspace sections'>
+			<nav ref={tabsRef} className='pill-tabs ws-sections' aria-label='Workspace sections'>
 				{visible.map(({ key, label, icon: Icon }) => (
 					<Link key={key} to={key === 'files' ? '/admin' : `/admin?section=${key}`} aria-current={key === section.key ? 'page' : undefined}>
 						<Icon aria-hidden='true' />

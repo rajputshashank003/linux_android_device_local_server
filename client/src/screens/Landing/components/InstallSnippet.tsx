@@ -39,7 +39,7 @@ export default function InstallSnippet(): React.JSX.Element {
 				type='button'
 				onClick={copy}
 				aria-label='Copy install command'
-				title='Copy install command'
+				data-tooltip='Copy install command'
 				data-state={state}>
 				{state === 'copied' ? <Check aria-hidden='true' /> : <Copy aria-hidden='true' />}
 			</button>

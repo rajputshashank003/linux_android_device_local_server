@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { toast } from 'react-hot-toast';
 import { useAgenticContext } from '../context';
+import { usePillTabs } from '../../../components/PillTabs/usePillTabs';
 import { eventLine } from '../helpers';
 import ActivityFilters from './ActivityFilters';
 import ActivityRow from './ActivityRow';
@@ -9,6 +10,7 @@ import ActivityRow from './ActivityRow';
 export default function ActivityPanel(): React.JSX.Element {
 	const { activity, sending } = useAgenticContext();
 	const overview = activity.view === 'overview';
+	const tabsRef = usePillTabs(activity.view);
 	const rows = overview ? activity.overview : activity.visible;
 	const copy = useCallback(async () => {
 		try {
@@ -21,7 +23,7 @@ export default function ActivityPanel(): React.JSX.Element {
 	return (
 		<section className='agentic-activity' aria-label='Agent activity'>
 			<div className='agentic-activity-head'>
-				<div className='pill-tabs' role='tablist' aria-label='Activity view'>
+				<div ref={tabsRef} className='pill-tabs' role='tablist' aria-label='Activity view'>
 					<button type='button' role='tab' aria-selected={overview} onClick={() => activity.setView('overview')}>
 						Overview
 					</button>

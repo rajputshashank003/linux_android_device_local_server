@@ -42,7 +42,7 @@ export default function SessionTabs(): React.JSX.Element {
 							className='term-tab'
 							aria-selected={active}
 							data-other-pane={inOtherPane ? 'true' : undefined}
-							title={`${shortenCwd(item.cwd) || 'Shell'} · ${state}`}
+							data-tooltip={`${shortenCwd(item.cwd) || 'Shell'} · ${state}`}
 							disabled={Boolean(sessions.action)}
 							onClick={choose}>
 							<span className={`term-dot ${tone}`} aria-hidden='true' />
@@ -56,7 +56,7 @@ export default function SessionTabs(): React.JSX.Element {
 				className='term-new'
 				onClick={() => void sessions.create()}
 				disabled={Boolean(sessions.action) || atLimit || blocked}
-				title={newTitle}
+				data-tooltip={newTitle}
 				aria-label='New session'>
 				<Plus size={14} aria-hidden='true' />
 				<span>{sessions.action === 'create' ? 'Starting…' : 'New'}</span>

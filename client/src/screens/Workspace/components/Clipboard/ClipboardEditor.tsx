@@ -87,7 +87,7 @@ export default function ClipboardEditor({ clip }: Props): React.JSX.Element {
 							type='button'
 							onClick={clear}
 							disabled={!clip.text}
-							title='Empty the text box (not saved until you save)'>
+							data-tooltip='Empty the text box (not saved until you save)'>
 							<Eraser aria-hidden='true' /> Clear
 						</button>
 						<button className='button' type='button' onClick={() => void clip.reload()} disabled={clip.saving}>

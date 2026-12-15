@@ -1,0 +1,97 @@
+.theme-toggle {
+	display: inline-grid;
+	place-items: center;
+	min-width: 36px;
+	min-height: 36px;
+	padding: 0 2px;
+	border: 0;
+	border-radius: var(--radius-pill);
+	background: transparent;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+.theme-toggle:focus-visible {
+	outline: none;
+}
+.theme-toggle:focus-visible .theme-toggle-track {
+	box-shadow: var(--ring);
+}
+.theme-toggle-track {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 52px;
+	height: 28px;
+	padding: 0 7px;
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-pill);
+	background: var(--glass-bg);
+	box-shadow:
+		var(--glass-highlight),
+		inset 0 1px 3px color-mix(in srgb, #000 10%, transparent);
+	color: var(--muted);
+	-webkit-backdrop-filter: var(--glass-blur);
+	backdrop-filter: var(--glass-blur);
+	transition: border-color var(--dur) var(--ease);
+}
+.theme-toggle:hover .theme-toggle-track {
+	border-color: var(--line-strong);
+}
+.theme-toggle-track svg {
+	position: relative;
+	z-index: 1;
+	width: 14px;
+	height: 14px;
+	transition:
+		color var(--dur-slow) var(--ease-out),
+		transform var(--dur-slow) var(--ease-spring);
+}
+.theme-toggle-knob {
+	position: absolute;
+	top: 3px;
+	left: 3px;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	background: var(--surface-raised);
+	box-shadow:
+		0 1px 2px color-mix(in srgb, #000 18%, transparent),
+		0 0 0 1px var(--glass-border);
+	transform: translateX(0);
+	transition: transform var(--dur-slow) var(--ease-spring);
+}
+/* Light: knob on the sun (right). Dark: knob on the moon (left) with an accent glow. */
+.theme-toggle[data-dark='false'] .theme-toggle-knob {
+	transform: translateX(24px);
+}
+.theme-toggle[data-dark='false'] .theme-toggle-sun {
+	color: var(--warning);
+	transform: rotate(45deg);
+}
+.theme-toggle[data-dark='true'] .theme-toggle-moon {
+	color: var(--accent);
+}
+.theme-toggle[data-dark='true'] .theme-toggle-knob {
+	box-shadow:
+		0 0 0 1px var(--glass-border),
+		0 0 12px -2px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+/* Circular reveal of the new theme from the button (View Transitions only). */
+::view-transition-old(root),
+::view-transition-new(root) {
+	animation: none;
+	mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+	animation: theme-reveal 520ms var(--ease-out);
+}
+@keyframes theme-reveal {
+	from {
+		clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 0));
+	}
+	to {
+		clip-path: circle(var(--reveal-r, 150vmax) at var(--reveal-x, 50%) var(--reveal-y, 0));
+	}
+}

@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { DeploymentAction } from '../../utils/api_request/hosting';
 import useHostingDetails from './useHostingDetails';
+import { usePillTabs } from '../../components/PillTabs/usePillTabs';
 import HostPage from '../HostingOverview/common/HostPage';
 import { HostNav, LoadError } from '../HostingOverview/common/components';
 import DetailsHeader from './components/DetailsHeader';
@@ -20,6 +21,7 @@ export default function HostingDetails(): React.JSX.Element {
 	const { id = '' } = useParams();
 	const view = useHostingDetails(id);
 	const [tab, setTab] = useState<Tab>('overview');
+	const tabsRef = usePillTabs(tab);
 
 	if (view.state !== 'ready' || !view.app) {
 		const missing = view.state === 'notfound' || view.state === 'invalid';
@@ -61,7 +63,7 @@ export default function HostingDetails(): React.JSX.Element {
 			<DetailsHeader app={app} onAction={onAction} busyAction={view.busyAction} />
 			<HostNav />
 			{view.error && <LoadError message={view.error} onRetry={() => void view.refresh()} />}
-			<div className='pill-tabs host-tabs' role='tablist' aria-label='Deployment sections' onKeyDown={onTabKey}>
+			<div ref={tabsRef} className='pill-tabs host-tabs' role='tablist' aria-label='Deployment sections' onKeyDown={onTabKey}>
 				{TABS.map((item) => (
 					<button
 						key={item.key}

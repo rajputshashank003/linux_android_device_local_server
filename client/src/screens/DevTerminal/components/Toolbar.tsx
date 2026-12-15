@@ -81,7 +81,7 @@ export default function Toolbar(): React.JSX.Element {
 							type='button'
 							className={`icon-button ghost sm term-action${danger ? ' danger' : ''}${pinned ? ' pinned' : ''}`}
 							aria-label={label}
-							title={label}
+							data-tooltip={label}
 							disabled={disabled}
 							onClick={onClick}>
 							<Icon size={16} aria-hidden='true' />

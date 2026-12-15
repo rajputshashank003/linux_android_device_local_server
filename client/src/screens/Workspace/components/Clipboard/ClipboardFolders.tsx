@@ -86,7 +86,7 @@ export default function ClipboardFolders({
 						type='button'
 						className='icon-button ghost sm ws-clip-new-folder'
 						aria-label='New folder'
-						title='New folder'
+						data-tooltip='New folder'
 						onClick={() => void create()}>
 						<FolderPlus aria-hidden='true' />
 						<span className='ws-clip-new-folder-text'>New folder</span>

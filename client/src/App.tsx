@@ -4,6 +4,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import { CapabilitiesProvider } from './context/CapabilitiesContext';
 import { DialogProvider } from './components/Dialog/DialogContext';
 import AppShell from './components/AppShell/AppShell';
+import TooltipLayer from './components/Tooltip/TooltipLayer';
 import HostingOverview from './screens/HostingOverview/HostingOverview';
 import HostingNew from './screens/HostingNew/HostingNew';
 import HostingExisting from './screens/HostingExisting/HostingExisting';
@@ -31,6 +32,7 @@ function RootRoute(): React.JSX.Element {
 export default function App(): React.JSX.Element {
 	return (
 		<ThemeProvider>
+			<TooltipLayer />
 			<CapabilitiesProvider>
 				<DialogProvider>
 					<BrowserRouter>

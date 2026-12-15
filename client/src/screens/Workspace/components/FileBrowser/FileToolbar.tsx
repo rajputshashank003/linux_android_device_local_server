@@ -1,5 +1,6 @@
 import { forwardRef } from 'react';
-import { FolderPlus, LayoutGrid, List, Search, Upload, X } from 'lucide-react';
+import { FolderPlus, LayoutGrid, List, Upload } from 'lucide-react';
+import SearchField from '../../../../components/SearchField/SearchField';
 import { SORT_OPTIONS, type SortKey } from '../../helpers/files';
 import type { ViewMode } from '../../hooks/useFiles';
 
@@ -18,41 +19,20 @@ type FileToolbarProps = {
 
 const FileToolbar = forwardRef<HTMLInputElement, FileToolbarProps>(function FileToolbar(props, searchRef) {
 	const { search, onSearch, sort, onSort, view, onView, canManage, uploading, onNewFolder, onUpload } = props;
-	const changeSearch = (event: React.ChangeEvent<HTMLInputElement>) => onSearch(event.target.value);
-	const clearSearch = () => onSearch('');
-	const searchKey = (event: React.KeyboardEvent<HTMLInputElement>) => {
-		if (event.key === 'Escape' && search) {
-			event.preventDefault();
-			onSearch('');
-		}
-	};
 	const changeSort = (event: React.ChangeEvent<HTMLSelectElement>) => onSort(event.target.value as SortKey);
 	const showList = () => onView('list');
 	const showGrid = () => onView('grid');
 	return (
 		<div className='ws-toolbar'>
-			<label className='ws-search'>
-				<Search className='ws-search-icon' aria-hidden='true' />
-				<span className='ws-sr-only'>Search files</span>
-				<input
-					ref={searchRef}
-					type='search'
-					value={search}
-					onChange={changeSearch}
-					onKeyDown={searchKey}
-					placeholder='Search all files'
-					autoComplete='off'
-				/>
-				{search ? (
-					<button type='button' className='icon-button ghost sm ws-search-clear' aria-label='Clear search' onClick={clearSearch}>
-						<X />
-					</button>
-				) : (
-					<span className='ws-search-hint' aria-hidden='true'>
-						<kbd className='kbd'>/</kbd>
-					</span>
-				)}
-			</label>
+			<SearchField
+				ref={searchRef}
+				className='ws-search'
+				value={search}
+				onChange={onSearch}
+				label='Search files'
+				placeholder='Search all files'
+				hint={<kbd className='kbd'>/</kbd>}
+			/>
 			<div className='ws-toolbar-group'>
 				<label className='ws-sort'>
 					<span className='ws-sr-only'>Sort by</span>
@@ -65,16 +45,16 @@ const FileToolbar = forwardRef<HTMLInputElement, FileToolbarProps>(function File
 					</select>
 				</label>
 				<div className='ws-segmented' role='group' aria-label='View'>
-					<button type='button' aria-pressed={view === 'list'} aria-label='List view' title='List view' onClick={showList}>
+					<button type='button' aria-pressed={view === 'list'} aria-label='List view' data-tooltip='List view' onClick={showList}>
 						<List aria-hidden='true' />
 					</button>
-					<button type='button' aria-pressed={view === 'grid'} aria-label='Grid view' title='Grid view' onClick={showGrid}>
+					<button type='button' aria-pressed={view === 'grid'} aria-label='Grid view' data-tooltip='Grid view' onClick={showGrid}>
 						<LayoutGrid aria-hidden='true' />
 					</button>
 				</div>
 				{canManage && (
 					<>
-						<button type='button' className='button' onClick={onNewFolder} aria-label='New folder' title='New folder'>
+						<button type='button' className='button' onClick={onNewFolder} aria-label='New folder' data-tooltip='New folder'>
 							<FolderPlus aria-hidden='true' />
 							<span className='ws-hide-sm'>New folder</span>
 						</button>
