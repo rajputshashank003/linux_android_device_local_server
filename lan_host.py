@@ -22,7 +22,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 from urllib.parse import urlsplit
 
-from reliability_state import ReliabilityState
+from reliability_state import ReliabilityState, describe_last_seen, detect_unclean_stop, pause_gap
 from lan_network import current_wifi_ipv4
 
 ROOT = Path(__file__).resolve().parent
@@ -34,6 +34,8 @@ def _int_setting(name, default, minimum, maximum):
 
 
 POLL_SECONDS = 3
+# How often the supervisor saves a heartbeat; after a kill, the last one tells when and in what state it died.
+HEARTBEAT_INTERVAL_SECONDS = 30
 NETWORK_GRACE_SECONDS = 12
 SERVER_START_TIMEOUT = 120
 PROXY_RETRY_SECONDS = 8
@@ -675,7 +677,16 @@ def main():
     previous_pids = prior.get("managedPids") or {}
     if prior.get("lastUnexpectedExit"):
         print("Recovery report: previous unexpected service exit is recorded; checking current local services.", flush=True)
-    journal.update(startedAt=time.time(), serviceState={"overall": "RECOVERING", "backend": "starting", "database": "checking", "tunnel": "starting"})
+    started_wall = time.time()
+    outage = detect_unclean_stop(prior, started_wall)
+    if outage:
+        row = journal.record_outage("unclean_stop", outage["startedAt"], outage["endedAt"], outage["lastSeen"])
+        report = (f"Down {row['durationSeconds'] / 60:.1f} min with no clean shutdown (Android kill, freeze, power loss or crash). "
+                  + describe_last_seen(outage["lastSeen"]))
+        journal.record_event("ERROR", "supervisor", "unclean_stop", report)
+        print("Outage report: " + report, flush=True)
+    journal.update(startedAt=started_wall, cleanShutdown=False,
+                   serviceState={"overall": "RECOVERING", "backend": "starting", "database": "checking", "tunnel": "starting"})
     journal.record_event("INFO", "supervisor", "supervisor_started", "Supervisor process started; local backend recovery is independent of tunnel connectivity.")
 
     server = proxy = mdns = tunnel = None
@@ -705,6 +716,10 @@ def main():
     next_resource_check = time.monotonic()
     next_log_maintenance = time.monotonic() + 60
     next_network_diagnostic = time.monotonic()
+    next_heartbeat = time.monotonic()
+    last_wall = None
+    last_heartbeat = None
+    last_memory = {}
     last_network_classification = None
     last_network_snapshot = {"classification": "unverified", "wifi": None, "internet": None,
                              "tunnel": None, "publicEndpoint": None, "checkedAt": None}
@@ -762,6 +777,24 @@ def main():
         print("LAN supervisor active. Press Ctrl+C to stop its children.", flush=True)
         while not stopping:
             now = time.monotonic()
+            wall = time.time()
+            paused = pause_gap(last_wall, wall)
+            if paused:
+                journal.record_outage("paused", last_wall, wall, last_heartbeat)
+                report = (f"Supervisor did not run for {paused / 60:.1f} min (Android sleep, Doze or a frozen Termux) and resumed. "
+                          + describe_last_seen(last_heartbeat))
+                journal.record_event("WARN", "supervisor", "supervisor_paused", report)
+                print("Outage report: " + report, flush=True)
+            if now >= next_heartbeat:
+                next_heartbeat = now + HEARTBEAT_INTERVAL_SECONDS
+                last_heartbeat = {"at": round(wall, 3), "pid": os.getpid(),
+                                  "backend": "running" if server is not None and server.poll() is None else "not_managed",
+                                  "tunnelProcess": tunnel is not None and tunnel.poll() is None,
+                                  "availableMemoryBytes": last_memory.get("availableBytes"),
+                                  "memoryPressure": last_memory.get("pressure"), "oomKills": last_memory.get("oomKills"),
+                                  "network": last_network_snapshot.get("classification"),
+                                  "tunnelEdges": last_network_snapshot.get("tunnelEdges")}
+                journal.update(lastHeartbeat=last_heartbeat)
             if restart_requested:
                 restart_requested = False
                 if owns_server and server is not None:
@@ -895,6 +928,7 @@ def main():
                                "pressureFullAvg10": resources.get("pressureFullAvg10"), "oomKills": oom_kills,
                                "checkedAt": checked_at, "pressure": pressure, "processes": processes}
                 journal.update(memoryState=memory_data, processes=processes)
+                last_memory = memory_data
                 if resources["freeStorageBytes"] is None:
                     print("Storage availability could not be measured; no cleanup was attempted.", flush=True)
             try:
@@ -1083,6 +1117,8 @@ def main():
                                              "tunnel": tunnel_state})
                 print(f"Network health: local={'healthy' if local_http else 'unhealthy'}, Wi-Fi={'connected' if routed else 'unavailable'}, internet={'available' if internet_ok else 'unavailable'}, tunnel={edges if edges is not None else 'unverified'} edges, public={'reachable' if public_result['reachable'] else 'unreachable/unverified'}.", flush=True)
 
+            # Measure only the sleep: a slow pass (a backend start can wait up to SERVER_START_TIMEOUT) is not a pause.
+            last_wall = time.time()
             time.sleep(POLL_SECONDS)
     except RuntimeError as exc:
         print(f"Startup error: {exc}", file=sys.stderr, flush=True)
@@ -1098,7 +1134,8 @@ def main():
             print("Stopped the file server started by this supervisor.", flush=True)
         else:
             print("Left the pre-existing file server running.", flush=True)
-        journal.update(managedPids={"backend": None, "proxy": None, "mdns": None, "tunnel": None})
+        # Only this handler marks a clean end; a kill skips it, so the next start reports the gap as an outage.
+        journal.update(managedPids={"backend": None, "proxy": None, "mdns": None, "tunnel": None}, cleanShutdown=True)
         lock.close()
         if stopping:
             print("LAN supervisor stopped cleanly.", flush=True)

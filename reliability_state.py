@@ -11,6 +11,9 @@ import time
 
 DEFAULT_STATE_PATH = Path.home() / ".local" / "state" / "myforever" / "reliability.json"
 MAX_EVENTS = 100
+MAX_OUTAGES = 50
+# The supervisor loop wakes every few seconds; a longer silence means Android paused or suspended it.
+PAUSE_THRESHOLD_SECONDS = 60
 
 
 def _now() -> float:
@@ -40,6 +43,7 @@ class ReliabilityState:
             "memoryState": {"availableBytes": None, "pressureAvg10": None, "oomKills": None,
                              "checkedAt": None, "pressure": "unavailable"},
             "processes": {}, "recoveryAttemptsExceeded": [], "events": [],
+            "lastHeartbeat": None, "cleanShutdown": None, "outages": [],
         }
 
     def _load(self) -> dict:
@@ -55,6 +59,7 @@ class ReliabilityState:
             if isinstance(loaded, dict) and loaded.get("version") == 1:
                 data.update({key: loaded[key] for key in data.keys() & loaded.keys()})
                 data["events"] = list(data.get("events") or [])[-MAX_EVENTS:]
+                data["outages"] = list(data.get("outages") or [])[-MAX_OUTAGES:]
         except (OSError, ValueError, TypeError):
             pass
         return data
@@ -116,7 +121,8 @@ class ReliabilityState:
     def update(self, **fields) -> None:
         allowed = {"startedAt", "lastSuccessfulHealthCheck", "lastUnexpectedExit",
                    "lastSuccessfulRecovery", "serviceState", "networkState", "memoryState",
-                   "processes", "managedPids", "recoveryAttemptsExceeded"}
+                   "processes", "managedPids", "recoveryAttemptsExceeded",
+                   "lastHeartbeat", "cleanShutdown"}
         with self._lock:
             for key, value in fields.items():
                 if key not in allowed:
@@ -168,3 +174,60 @@ class ReliabilityState:
             self._data["events"].append(row)
             self._data["events"] = self._data["events"][-MAX_EVENTS:]
             self._persist_safely()
+
+    def record_outage(self, kind: str, started_at: float, ended_at: float, last_seen: dict | None = None) -> dict:
+        """Keep outages in their own bounded list so routine events never push them out."""
+        row = {"kind": kind if kind in ("unclean_stop", "paused") else "paused",
+               "startedAt": round(float(started_at), 3), "endedAt": round(float(ended_at), 3),
+               "durationSeconds": round(max(0.0, float(ended_at) - float(started_at)), 1),
+               "lastSeen": last_seen if isinstance(last_seen, dict) else None}
+        with self._lock:
+            self._data["outages"].append(row)
+            self._data["outages"] = self._data["outages"][-MAX_OUTAGES:]
+            self._persist_safely()
+        return row
+
+
+def detect_unclean_stop(prior: dict, now: float) -> dict | None:
+    """The previous supervisor's last heartbeat, if it ended without its shutdown handler running.
+
+    SIGKILL, Android killing Termux, power loss and a frozen app all skip the handler, so the gap between
+    the last heartbeat and this start is the only trace they leave.
+    """
+    heartbeat = prior.get("lastHeartbeat")
+    if not isinstance(heartbeat, dict) or prior.get("cleanShutdown") is not False:
+        return None
+    try:
+        last = float(heartbeat.get("at"))
+    except (TypeError, ValueError):
+        return None
+    return {"startedAt": last, "endedAt": now, "lastSeen": heartbeat} if now > last else None
+
+
+def pause_gap(previous_wall: float | None, current_wall: float, threshold: float = PAUSE_THRESHOLD_SECONDS) -> float | None:
+    """Seconds the loop was silent, when the wall clock jumped further than the loop could have slept."""
+    if previous_wall is None:
+        return None
+    gap = current_wall - previous_wall
+    return gap if gap > threshold else None
+
+
+def describe_last_seen(heartbeat: dict | None) -> str:
+    """One line of what the device looked like just before an outage, without any secrets."""
+    if not isinstance(heartbeat, dict):
+        return "No earlier heartbeat was recorded."
+    parts = []
+    available = heartbeat.get("availableMemoryBytes")
+    if isinstance(available, (int, float)):
+        parts.append(f"{int(available) // (1024 * 1024)} MiB RAM free")
+    if heartbeat.get("memoryPressure"):
+        parts.append(f"memory pressure {heartbeat['memoryPressure']}")
+    if heartbeat.get("network"):
+        parts.append(f"network {heartbeat['network']}")
+    if heartbeat.get("tunnelEdges") is not None:
+        parts.append(f"{heartbeat['tunnelEdges']} tunnel edges")
+    if heartbeat.get("backend"):
+        parts.append(f"backend {heartbeat['backend']}")
+    if heartbeat.get("battery") is not None:
+        parts.append(f"battery {heartbeat['battery']}%")
+    return ("Last seen: " + ", ".join(parts) + ".") if parts else "Last heartbeat had no measurements."

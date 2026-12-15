@@ -72,7 +72,7 @@
 
 ## Tests and docs
 
-test_platform.py covers routes/auth/files/DB/health/RAG; test_local_ai.py covers local model workflows; test_hosting.py covers deployment validation/lifecycle; test_dev_terminal.py covers PTY/tickets/reconnect; test_execution_engine.py covers controlled probes; test_server_logs.py covers redaction; test_termux_persistence.py covers supervisor policy. Full tests live in tests/.
+test_platform.py covers routes/auth/files/DB/health/RAG; test_local_ai.py covers local model workflows; test_hosting.py covers deployment validation/lifecycle; test_dev_terminal.py covers PTY/tickets/reconnect; test_execution_engine.py covers controlled probes; test_server_logs.py covers redaction; test_termux_persistence.py covers supervisor policy; test_outage_recorder.py covers heartbeat, kill and pause detection and the Logs page outage sources. Full tests live in tests/.
 
 README.md is end-user setup; context.md is historical handoff; docs/ contains hosting/security/reliability reports. Verify historical claims before presenting them as current.
 

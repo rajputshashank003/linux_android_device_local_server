@@ -127,6 +127,39 @@ def _component_tail(path, source, count=60):
     return result
 
 
+def _local_time(value):
+    try:
+        return datetime.fromtimestamp(float(value)).astimezone().strftime('%Y-%m-%d %H:%M:%S %z')
+    except (TypeError, ValueError, OSError, OverflowError):
+        return 'unknown time'
+
+
+def _reliability_lines():
+    """Supervisor journal (reliability.json) as log lines: outages first-class, then its recent events."""
+    try:
+        from reliability_state import ReliabilityState, describe_last_seen
+        # Same file the supervisor writes (reliability_state.DEFAULT_STATE_PATH lives in LOG_DIR).
+        journal = ReliabilityState(LOG_DIR / 'reliability.json').snapshot()
+    except Exception:
+        return [], []
+    outages = []
+    for row in (journal.get('outages') or [])[-50:]:
+        if not isinstance(row, dict):
+            continue
+        minutes = (row.get('durationSeconds') or 0) / 60
+        level = 'ERROR' if row.get('kind') == 'unclean_stop' else 'WARN'
+        what = ('stopped without a clean shutdown (Android kill, freeze, power loss or crash)' if row.get('kind') == 'unclean_stop'
+                else 'paused (Android sleep, Doze or a frozen Termux)')
+        outages.append({'source': 'outages', 'line': (f"[{_local_time(row.get('startedAt'))} -> {_local_time(row.get('endedAt'))}] "
+                                                      f"{level} {minutes:.1f} min: supervisor {what}. {describe_last_seen(row.get('lastSeen'))}")})
+    events = []
+    for row in (journal.get('events') or [])[-100:]:
+        if isinstance(row, dict):
+            events.append({'source': 'reliability', 'line': (f"[{_local_time(row.get('at'))}] {row.get('severity', 'INFO')} "
+                                                             f"{row.get('service', '')} {row.get('event', '')}: {row.get('message', '')}")[:1000]})
+    return outages, events
+
+
 def logs(limit=300):
     """Return recent application events and tails of known service logs only."""
     limit = max(1, min(int(limit), 500))
@@ -135,16 +168,21 @@ def logs(limit=300):
     except OSError:
         pass  # A read-only home must not turn the log viewer into a server error.
     components = [
-        ('supervisor', ROOT / 'myserver.log'),
+        # myforever_service.sh and the boot hook write here; myserver.log is only the manual start_myserver.sh run.
+        ('supervisor', LOG_DIR / 'supervisor.log'),
+        ('android-watchdog', LOG_DIR / 'android-watchdog.log'),
         ('cloudflared', ROOT / 'cloudflared.log'),
         ('local-ai', LOG_DIR / 'local-ai.log'),
     ]
     config = Path.home() / '.config' / 'myforever'
     components.extend((('direct-proxy', config / 'caddy.log'), ('dns-updater', config / 'godaddy-dns.log')))
+    if (ROOT / 'myserver.log').is_file():
+        components.append(('manual-start', ROOT / 'myserver.log'))
+    outages, journal_events = _reliability_lines()
     return {
         'events': _audit_entries(limit),
-        'components': [{'source': source, 'lines': _component_tail(path, source)}
-                       for source, path in components],
+        'components': [{'source': 'outages', 'lines': outages}, {'source': 'reliability', 'lines': journal_events}]
+        + [{'source': source, 'lines': _component_tail(path, source)} for source, path in components],
         'limits': {'events': limit, 'linesPerComponent': 60, 'rotationMiB': MAX_BYTES // (1024 * 1024), 'rotatedFiles': BACKUPS},
         'privacy': 'Search terms and client IPs are recorded. Prompts, chat messages, document contents, passwords and API credentials are not logged. The server uses one shared password, so client IP is the only available session clue.',
     }
