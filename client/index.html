@@ -13,13 +13,22 @@
 		<meta property="og:type" content="website" />
 		<script>
 			(() => {
+				const root = document.documentElement;
 				try {
 					const p = localStorage.getItem('myforever-theme') || 'system';
 					const d = p === 'dark' || (p === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
-					document.documentElement.dataset.theme = d ? 'dark' : 'light';
+					root.dataset.theme = d ? 'dark' : 'light';
 					document.querySelector('meta[name="theme-color"]')?.setAttribute('content', d ? '#09090b' : '#fafafa');
+					// Lite mode: solid surfaces and no motion on low-end devices, Data Saver, or when chosen in the menu.
+					const l = localStorage.getItem('myforever-lite') || 'auto';
+					const n = navigator;
+					const low =
+						(n.deviceMemory && n.deviceMemory <= 2) ||
+						(n.connection && n.connection.saveData) ||
+						(n.hardwareConcurrency && n.hardwareConcurrency <= 2);
+					root.dataset.lite = l === 'on' || (l === 'auto' && low) ? 'true' : 'false';
 				} catch {
-					document.documentElement.dataset.theme = 'light';
+					root.dataset.theme = 'light';
 				}
 			})();
 		</script>

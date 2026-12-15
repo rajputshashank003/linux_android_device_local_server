@@ -26,7 +26,8 @@ export default function useAgenticChat() {
 		[sharedFiles, setSharedFiles] = useState<AgentFile[] | null>(null),
 		[sidebarOpen, setSidebarOpen] = useState(false),
 		[activityOpen, setActivityOpen] = useState(false),
-		[memoryOpen, setMemoryOpen] = useState(false);
+		[memoryOpen, setMemoryOpen] = useState(false),
+		[modelOpen, setModelOpen] = useState(false);
 	// Synchronous send lock: `sending` is only set after the conversation exists, so a second Enter while the
 	// first message creates its conversation would otherwise send (and create a conversation) twice.
 	const sendLock = useRef(false);
@@ -178,8 +179,8 @@ export default function useAgenticChat() {
 
 	const busyHere = Boolean(sending && sending.conversationId === conversations.activeId);
 	const ui = useMemo(
-		() => ({ sidebarOpen, setSidebarOpen, activityOpen, setActivityOpen, memoryOpen, setMemoryOpen }),
-		[sidebarOpen, activityOpen, memoryOpen],
+		() => ({ sidebarOpen, setSidebarOpen, activityOpen, setActivityOpen, memoryOpen, setMemoryOpen, modelOpen, setModelOpen }),
+		[sidebarOpen, activityOpen, memoryOpen, modelOpen],
 	);
 
 	return {

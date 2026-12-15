@@ -149,7 +149,7 @@ export default function ClipboardEntryCard(props: Props): React.JSX.Element {
 						className='icon-button ghost sm'
 						type='button'
 						aria-label={`Copy ${name}`}
-						title='Copy to this device'
+						data-tooltip='Copy to this device'
 						disabled={busy}
 						onClick={() => props.onCopy(item)}>
 						<Copy aria-hidden='true' />
@@ -159,7 +159,7 @@ export default function ClipboardEntryCard(props: Props): React.JSX.Element {
 						type='button'
 						aria-label={`Pin ${name}`}
 						aria-pressed={item.pinned}
-						title={item.pinned ? 'Unpin' : 'Pin to top'}
+						data-tooltip={item.pinned ? 'Unpin' : 'Pin to top'}
 						disabled={busy}
 						onClick={() => props.onTogglePin(item)}>
 						<Pin aria-hidden='true' />

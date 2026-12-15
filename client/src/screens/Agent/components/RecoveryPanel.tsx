@@ -1,12 +1,12 @@
 import { CircleAlert, X } from 'lucide-react';
-import { useAgentContext } from '../context';
+import { useLocalModelView } from '../localModelView';
 import { describeDiagnostics } from '../helpers';
 
 const DEFAULT_ADVICE = 'Try unloading the active model, close other memory-heavy apps, then measure again. A smaller model may fit better.';
 
 /** Legacy renderModelRecovery: real load diagnostics plus Optimize / Unload / Retry. */
 export default function RecoveryPanel(): React.JSX.Element | null {
-	const { localModel, features } = useAgentContext();
+	const { localModel, features } = useLocalModelView();
 	const recovery = localModel.recovery;
 	if (!recovery) return null;
 	const busy = localModel.pending !== null;

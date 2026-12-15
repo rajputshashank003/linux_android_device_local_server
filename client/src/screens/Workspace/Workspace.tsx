@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
 	Activity,
@@ -13,7 +13,9 @@ import {
 } from 'lucide-react';
 import { useFeatures } from '../../context/CapabilitiesContext';
 import { useIsEmbedded } from '../../components/ToolPanel/embedded';
+import { ActiveContext } from '../../context/ActiveContext';
 import Agent from '../Agent/Agent';
+import { usePillTabs } from '../../components/PillTabs/usePillTabs';
 import Database from '../Database/Database';
 import DirectHosting from '../System/DirectHosting';
 import Health from '../System/Health';
@@ -107,6 +109,13 @@ export const SECTIONS: Section[] = [
 	},
 ];
 
+/** Recently used sections stay mounted (hidden, not polling) so switching back is instant, without a refetch. */
+export const KEEP_ALIVE_SECTIONS = 3;
+
+/** Most recent first; the current section always leads. */
+export const remember_section = (recent: string[], key: string, limit = KEEP_ALIVE_SECTIONS): string[] =>
+	[key, ...recent.filter((entry) => entry !== key)].slice(0, limit);
+
 const FEATURE_KEYS = SECTIONS.flatMap((section) => (section.feature ? [section.feature] : []));
 
 /** Older links pointed at sections that are now dedicated pages. */
@@ -119,6 +128,10 @@ export default function Workspace(): React.JSX.Element {
 	const embedded = useIsEmbedded();
 	const visible = SECTIONS.filter((section) => !section.feature || features[section.feature]);
 	const section = visible.find((entry) => entry.key === requested) ?? visible[0];
+	const tabsRef = usePillTabs(section.key);
+	const [recent, setRecent] = useState<string[]>(() => [section.key]);
+	if (recent[0] !== section.key) setRecent(remember_section(recent, section.key));
+	const mounted = visible.filter((entry) => recent.includes(entry.key) || entry.key === section.key);
 	useEffect(() => {
 		if (MOVED[requested]) window.location.replace(MOVED[requested]);
 	}, [requested]);
@@ -135,7 +148,7 @@ export default function Workspace(): React.JSX.Element {
 					<p>{section.description}</p>
 				</div>
 			</header>
-			<nav className='pill-tabs ws-sections' aria-label='Workspace sections'>
+			<nav ref={tabsRef} className='pill-tabs ws-sections' aria-label='Workspace sections'>
 				{visible.map(({ key, label, icon: Icon }) => (
 					<Link key={key} to={key === 'files' ? '/admin' : `/admin?section=${key}`} aria-current={key === section.key ? 'page' : undefined}>
 						<Icon aria-hidden='true' />
@@ -143,9 +156,13 @@ export default function Workspace(): React.JSX.Element {
 					</Link>
 				))}
 			</nav>
-			<div className='ws-section' key={section.key}>
-				{section.render()}
-			</div>
+			{mounted.map((entry) => (
+				<ActiveContext.Provider key={entry.key} value={entry.key === section.key}>
+					<div className='ws-section' hidden={entry.key !== section.key}>
+						{entry.render()}
+					</div>
+				</ActiveContext.Provider>
+			))}
 		</div>
 	);
 }

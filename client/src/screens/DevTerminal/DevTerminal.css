@@ -643,3 +643,15 @@
 		transition: none;
 	}
 }
+
+.term-settings-note {
+	margin: 4px 0 0;
+	padding: 8px 10px;
+	border-radius: var(--radius);
+	background: var(--warning-soft);
+	color: var(--ink);
+	font-size: var(--text-sm);
+}
+.term-settings-note[data-persistent] {
+	background: var(--accent-soft);
+}

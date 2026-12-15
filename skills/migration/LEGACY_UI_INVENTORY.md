@@ -374,6 +374,7 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 - `/api/hosting/apps/${encodeURIComponent(id)}/logs`
 - `/api/hosting/source`
 - `/api/hosting/status`
+- `/api/jobs/${encodeURIComponent(job_id)}`
 - `/api/list?path=${q(path)}`
 - `/api/local-ai/${action}`
 - `/api/local-ai/chat`

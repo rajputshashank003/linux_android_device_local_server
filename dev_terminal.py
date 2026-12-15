@@ -3,6 +3,7 @@ import base64, fcntl, hashlib, hmac, json, os, pty, re, select
 import secrets, signal, socket, struct, termios, threading, time, urllib.parse
 from collections import deque
 import server_logs
+import pty_protocol
 
 MAX_SESSIONS=3
 MAX_BUFFER=1024*1024
@@ -16,7 +17,15 @@ AUTH_LEASE=360
 # A client that attaches with "renew": true is asked to renew this long before its auth lease expires, so a missed
 # client timer (Android pauses timers of a page in the background) does not end in a forced close.
 RENEW_HINT=90
-CONTROLLER_LEASE=45
+# Every client frame renews the controller lease, including the browser's automatic pong to the server ping every
+# PING_INTERVAL seconds, so a live tab (even a throttled background one) always renews in time. A phone that drops
+# off the network without closing the socket stops renewing and frees the terminal within CONTROLLER_LEASE.
+PING_INTERVAL=10
+CONTROLLER_LEASE=25
+# Without a pong for this long the socket is half-open and is closed (4002).
+PONG_TIMEOUT=35
+# The `state` message is sent when it changes, and at least this often as a keepalive.
+STATE_KEEPALIVE=20
 # Close code sent to a socket whose session was taken over by another tab of the same owner ("takeover" ticket).
 # Clients must not reconnect on it automatically, or two tabs would fight over the shell.
 TAKEN_OVER_CODE=4004
@@ -314,6 +323,9 @@ class Session:
         with self.lock:
             cursor=max(self.base,min(int(cursor),self.sequence))
             return bytes(self.buffer[cursor-self.base:]),self.sequence,self.base
+    def foreground(self):
+        try:return os.tcgetpgrp(self.fd) if self.fd>=0 else -1
+        except OSError:return -1
     def state(self):
         try:fg=os.tcgetpgrp(self.fd) if self.fd>=0 else -1
         except OSError:fg=-1
@@ -405,16 +417,159 @@ class Session:
         self._close_fd()
         if not self.reaped:self._reap()
 
+class RemoteSession(Session):
+    """A shell that lives in the shell host (pty_host.py), so it survives server restarts.
+
+    The server keeps an exact mirror of the host's output buffer (same sequence numbers and terminal modes), so the
+    WebSocket loop, replay, gaps and controller leases work unchanged. Input, resize, redraw and flow control are sent
+    to the host. If the host goes away its shells are gone too, and the session reads as exited."""
+    def __init__(self,owner,host_state,channel):
+        self.id=host_state["id"];self.owner=owner;self.created=host_state.get("createdAt",time.time())
+        self.born=time.monotonic();self.activity=self.born;self.detached=self.born;self.lock=threading.RLock()
+        self.buffer=bytearray();self.base=0;self.sequence=0;self.attached=False;self.controller=None
+        self.replaced=deque(maxlen=8);self.controller_activity=0.0;self.closed=False;self.cleaned=False
+        self.exit_code=None;self.reaped=True;self.fd=-1;self.pid=host_state.get("pid",-1)
+        self.base_modes={};self.modes={};self._mode_tail=b"";self.rows=host_state.get("rows",24);self.cols=host_state.get("cols",80)
+        self.host_state=dict(host_state);self.channel=channel;self._snapshot=None;self._flow_sent=(None,0.0)
+        self.wake_r,self.wake_w=os.pipe()
+        for wake_fd in (self.wake_r,self.wake_w):
+            fcntl.fcntl(wake_fd,fcntl.F_SETFL,fcntl.fcntl(wake_fd,fcntl.F_GETFL)|os.O_NONBLOCK)
+        self.ready=threading.Event()
+        self.reader=threading.Thread(target=self._follow,name="myforever-pty-mirror",daemon=True);self.reader.start()
+    @classmethod
+    def open(cls,owner,host_state,timeout=5.0):
+        channel=pty_protocol.connect()
+        if channel is None:raise RuntimeError("The shell host is unavailable")
+        channel.send_json({"op":"subscribe","id":host_state["id"]})
+        session=cls(owner,host_state,channel)
+        if not session.ready.wait(timeout):
+            session.terminate(host=False);raise RuntimeError("The shell host did not send the terminal output")
+        return session
+    def _follow(self):
+        try:
+            while True:
+                kind,message=self.channel.recv()
+                if kind=="output":
+                    self._apply_output(*message)
+                elif message.get("type")=="snapshot":
+                    self._snapshot=message
+                elif message.get("type")=="state":
+                    self.host_state.update(message.get("session") or {})
+                elif message.get("type")=="exit":
+                    with self.lock:self.exit_code=message.get("exitCode");self.closed=True
+                    break
+                elif message.get("type")=="missing":
+                    break
+                self._wake()
+        except (OSError,EOFError,ValueError):pass
+        with self.lock:self.closed=True
+        self.ready.set();self._wake()
+    def _apply_output(self,start,data):
+        with self.lock:
+            if self._snapshot is not None:
+                snapshot=self._snapshot;self._snapshot=None
+                self.buffer=bytearray(data);self.base=start;self.sequence=start+len(data)
+                self.base_modes={int(k):v for k,v in (snapshot.get("baseModes") or {}).items()}
+                self.modes=dict(self.base_modes);apply_modes(self.modes,data);self._mode_tail=data[-31:]
+                self.host_state.update(snapshot.get("session") or {});self.ready.set()
+            elif start==self.sequence:
+                self.buffer.extend(data);self.sequence+=len(data)
+                apply_modes(self.modes,self._mode_tail+data);self._mode_tail=data[-31:]
+                if len(self.buffer)>MAX_BUFFER:
+                    cut=safe_cut(self.buffer,len(self.buffer)-MAX_BUFFER)
+                    apply_modes(self.base_modes,bytes(self.buffer[:cut]))
+                    del self.buffer[:cut];self.base+=cut
+            else:raise ValueError("Output out of order from the shell host")
+            self.activity=time.monotonic()
+    def _send(self,message):
+        if self.closed:return False
+        try:self.channel.send_json(message);return True
+        except (OSError,ValueError):return False
+    def write(self,data):
+        if self.closed:return False
+        if not data:return True
+        self.activity=time.monotonic()
+        return self._send({"type":"input","data":bytes(data).decode("utf-8","replace")})
+    def pending_input(self):return 0
+    def resize(self,rows,cols):
+        rows=max(5,min(500,int(rows)));cols=max(20,min(1000,int(cols)))
+        if not self._send({"type":"resize","rows":rows,"cols":cols}):return False
+        self.rows,self.cols=rows,cols;return True
+    def redraw(self):return self._send({"type":"redraw"})
+    def hold_output(self,owner,cursor):
+        self.flow_owner=owner;self.flow_cursor=cursor;self.flow_seen=time.monotonic()
+        last_cursor,last_at=self._flow_sent
+        # The host treats a viewer as gone after FLOW_STALE without an update, so refresh well inside that.
+        if cursor!=last_cursor or self.flow_seen-last_at>=0.8:
+            if self._send({"type":"flow","active":True,"cursor":int(cursor)}):self._flow_sent=(cursor,self.flow_seen)
+    def release_output(self,owner):
+        if self.flow_owner==owner:
+            self.flow_owner=None;self._flow_sent=(None,0.0);self._send({"type":"flow","active":False})
+    def foreground(self):return self.host_state.get("foreground",-1)
+    def state(self):
+        return {"id":self.id,"state":"exited" if self.closed else "running","connected":self.attached,
+            "cwd":self.host_state.get("cwd","Unavailable"),"createdAt":self.created,"sequence":self.sequence}
+    def disconnect(self):
+        """Stop mirroring without ending the shell (server shutdown)."""
+        with self.lock:self.closed=True;self.attached=False;self.controller=None
+        self.channel.close()
+    def terminate(self,host=True):
+        with self.lock:
+            if self.cleaned:return
+            self.cleaned=True;self.closed=True;self.attached=False;self.controller=None
+        if host:host_request({"op":"close","id":self.id})
+        self.channel.close()
+        if self.reader is not threading.current_thread():self.reader.join(2)
+        for name in ("wake_r","wake_w"):
+            wake_fd=getattr(self,name,-1)
+            if wake_fd>=0:
+                try:os.close(wake_fd)
+                except OSError:pass
+                setattr(self,name,-1)
+
+def host_enabled():
+    return os.environ.get("MYFOREVER_PTY_HOST","1")!="0"
+
+def host_request(message,timeout=5.0):
+    """One request to the shell host; None when it is unavailable or refused."""
+    if not host_enabled():return None
+    channel=pty_protocol.connect(timeout=timeout)
+    if channel is None:return None
+    try:
+        channel.sock.settimeout(timeout);channel.send_json(message);kind,reply=channel.recv()
+        return reply if kind=="json" else None
+    except (OSError,EOFError,ValueError):return None
+    finally:channel.close()
+
 class TerminalManager:
     def __init__(self):
         self.lock=threading.RLock();self.sessions={};self.tickets=TicketStore();self.shell=termux_shell()
         self.stop_event=threading.Event()
         threading.Thread(target=self._sweep,name="myforever-dev-sweeper",daemon=True).start()
+        if host_enabled():threading.Thread(target=self._adopt,name="myforever-pty-adopt",daemon=True).start()
         server_logs.record("terminal.gateway_started",action="startup",outcome="ready" if self.shell else "unavailable")
+    def _adopt(self):
+        """After a server restart, mirror the shells the host kept running."""
+        reply=host_request({"op":"list"})
+        if not reply or not reply.get("ok"):return
+        adopted=0
+        for state in reply.get("sessions") or []:
+            owner=state.get("owner")
+            if not isinstance(owner,str) or not ID_RE.fullmatch(state.get("id") or "") or state.get("state")=="exited":continue
+            with self.lock:
+                if state["id"] in self.sessions:continue
+            try:session=RemoteSession.open(owner,state)
+            except RuntimeError:continue
+            with self.lock:self.sessions[session.id]=session
+            adopted+=1
+        if adopted:server_logs.record("terminal.sessions_adopted",action="startup",outcome="success",item_count=adopted)
+    def persistent(self):
+        """True when new shells go to the shell host and survive server restarts."""
+        return bool(host_enabled() and host_request({"op":"list"},timeout=1.0))
     def status(self):
         with self.lock:active=sum(not s.closed for s in self.sessions.values())
         available=available_memory_bytes()
-        return {"available":bool(self.shell),"shell":os.path.basename(self.shell) if self.shell else None,
+        return {"available":bool(self.shell),"shell":os.path.basename(self.shell) if self.shell else None,"persistentSessions":self.persistent(),
             "activeSessions":active,"maximumSessions":MAX_SESSIONS,"availableMemoryBytes":available,
             "memoryPressure":available is not None and available<128*1024*1024}
     def list(self,owner):
@@ -433,9 +588,16 @@ class TerminalManager:
         with self.lock:
             self._prune()
             if sum(not s.closed for s in self.sessions.values())>=MAX_SESSIONS:raise RuntimeError("Terminal session limit reached; close an unused session first")
-            s=Session(owner,self.shell,cwd);self.sessions[s.id]=s
+            s=self._new_session(owner,cwd);self.sessions[s.id]=s
         server_logs.record("terminal.session_created",action="create",outcome="success")
         return s.state()
+    def _new_session(self,owner,cwd):
+        """In the shell host when it is running (survives restarts), otherwise in this process."""
+        if host_enabled():
+            reply=host_request({"op":"create","owner":owner})
+            if reply and reply.get("ok"):return RemoteSession.open(owner,reply["session"])
+            if reply and reply.get("error"):raise RuntimeError(reply["error"])
+        return Session(owner,self.shell,cwd)
     def close(self,owner,sid):
         s=self.get(owner,sid)
         if not s:return False
@@ -455,7 +617,10 @@ class TerminalManager:
     def shutdown(self):
         self.stop_event.set()
         with self.lock:sessions=list(self.sessions.values())
-        for session in sessions:self.close(session.owner,session.id)
+        for session in sessions:
+            # Shells in the shell host keep running for the next server; only in-process shells end here.
+            if isinstance(session,RemoteSession):session.disconnect()
+            else:self.close(session.owner,session.id)
         server_logs.record("terminal.gateway_stopped",action="shutdown",outcome="complete")
     def _sweep(self):
         while not self.stop_event.wait(30):
@@ -464,8 +629,7 @@ class TerminalManager:
             for s in sessions:
                 if s.release_stale_controller(now):
                     server_logs.record("terminal.controller_stale",action="detach",outcome="reclaimed",session_ref=s.id[:8],connection_state="RECONNECTING",disconnect_reason="heartbeat_lease_expired")
-                try:fg=os.tcgetpgrp(s.fd) if s.fd>=0 else -1
-                except OSError:fg=-1
+                fg=s.foreground()
                 children=session_processes(s.pid,active_only=True) if not s.closed else []
                 active_command=any(pid!=s.pid for pid in children)
                 idle=(not s.closed and not s.attached and fg==s.pid and not active_command
@@ -591,7 +755,7 @@ def websocket(handler):
         if gap:_send(handler.connection,1,GAP_NOTICE)
         _send_output(handler.connection,replay,sequence)
         if in_alt_screen(session.modes):session.redraw()
-        auth_until=time.monotonic()+AUTH_LEASE;ping_at=time.monotonic()+25;last_pong=time.monotonic();last_state=0
+        auth_until=time.monotonic()+AUTH_LEASE;ping_at=time.monotonic()+PING_INTERVAL;last_pong=time.monotonic();last_state=0;sent_state=None
         attached={"type":"attached","session":session.state(),"sequence":cursor}
         if flow:attached["flow"]=True  # confirms the client may send acks
         _send(handler.connection,1,json.dumps(attached,separators=(",",":")).encode())
@@ -612,10 +776,14 @@ def websocket(handler):
             if renew_hint and not hinted and auth_until-now<=RENEW_HINT:
                 _send(handler.connection,1,b'{"type":"renew"}');hinted=True
             if now>=ping_at:
-                _send(handler.connection,9,struct.pack("!I",int(now)&0xffffffff));ping_at=now+25
-                if now-last_pong>75:reason="heartbeat_timeout";close_code=4002;break
+                if now-last_pong>PONG_TIMEOUT:
+                    reason="heartbeat_timeout";close_code=4002;_try_close(handler.connection,close_code);break
+                _send(handler.connection,9,struct.pack("!I",int(now)&0xffffffff));ping_at=now+PING_INTERVAL
             if now-last_state>=2:
-                _send(handler.connection,1,json.dumps({"type":"state","session":session.state(),"sequence":cursor},separators=(",",":")).encode());last_state=now
+                current=session.state()
+                if state_due(sent_state,current,last_state,now):
+                    _send(handler.connection,1,json.dumps({"type":"state","session":current,"sequence":cursor},separators=(",",":")).encode());sent_state=current;last_state=now
+                elif not sent_state:last_state=now
             # The wake pipe is watched even while paused, so a takeover or the shell exiting is seen at once.
             wake=session.wake_r
             try:
@@ -675,12 +843,25 @@ def websocket(handler):
             _send_output(handler.connection,data,end)
             _send(handler.connection,1,json.dumps({"type":"state","session":session.state(),"sequence":end},separators=(",",":")).encode())
             reason="session_exited";close_code=1000;_send(handler.connection,8,struct.pack("!H",close_code))
-    except (OSError,EOFError,TimeoutError):reason="transport_error"
+    except TimeoutError:
+        # A send that could not finish in SEND_TIMEOUT: the client stopped reading. Tell it why, if it still can.
+        reason="send_timeout";close_code=1011;_try_close(handler.connection,close_code)
+    except (OSError,EOFError):reason="transport_error"
     except (ValueError,UnicodeError,json.JSONDecodeError):reason="invalid_protocol_message";close_code=1002
     finally:
         if flow:session.release_output(control)
         session.detach(control);handler.close_connection=True
         server_logs.record("terminal.websocket_closed",handler.client_address[0],outcome="closed",session_ref=session_ref,connection_state="RECONNECTING",disconnect_reason=reason,close_code=close_code)
+
+def state_due(previous,current,last_sent,now):
+    """True when the `state` message must go out: it changed, or STATE_KEEPALIVE passed since the last one."""
+    return previous!=current or now-last_sent>=STATE_KEEPALIVE
+
+def _try_close(connection,code):
+    """Best-effort close frame on a socket that may be stalled; never blocks for more than a second."""
+    try:
+        connection.settimeout(1);_send(connection,8,struct.pack("!H",code))
+    except OSError:pass
 
 def api_status(handler):handler.json_reply(200,MANAGER.status())
 def api_sessions(handler,owner="admin"):handler.json_reply(200,{"sessions":MANAGER.list(owner)})

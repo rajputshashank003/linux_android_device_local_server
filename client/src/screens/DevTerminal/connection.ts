@@ -331,7 +331,7 @@ export class TerminalConnection {
 
 	private message(socket: WebSocket, event: MessageEvent): void {
 		if (socket !== this.socket) return;
-		this.keepalive?.touch(); // any frame (output, `state` every 2 s, heartbeat) proves the socket is alive
+		this.keepalive?.touch(); // any frame (output, `state` on change or every 20 s, heartbeat reply) proves the socket is alive
 		if (typeof event.data !== 'string') {
 			const bytes = new Uint8Array(event.data as ArrayBuffer);
 			const sequence = readFrameSequence(bytes);
@@ -360,7 +360,7 @@ export class TerminalConnection {
 		} else if (message.type === 'attached') this.onAttached(socket, message, session);
 		else if (message.type === 'state' && session) {
 			this.events.onSession(session);
-			this.acknowledge(this.processed, true); // safety net: settle any small remainder every 2 s
+			this.acknowledge(this.processed, true); // safety net: settle any small remainder on each state message
 		} else if (message.type === 'notice' || message.type === 'error') {
 			// `reset`: the server skipped output this screen never received; it replays the newest part next.
 			if (message.type === 'notice' && message.reset === true) this.events.onReset();

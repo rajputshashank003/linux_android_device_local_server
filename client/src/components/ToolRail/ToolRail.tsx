@@ -24,7 +24,7 @@ type ToolRailProps = {
 };
 
 /**
- * Vertical tool rail (Chrome vertical-tabs style). Collapsed it is an icon column; hovering with a mouse
+ * "Open beside" rail (Chrome vertical-tabs style): opens Tools, Agentic, Terminal or Hosting next to the page. Collapsed it is an icon column; hovering with a mouse
  * or moving keyboard focus into it peeks the labels as an overlay that does not reflow the page; pinning
  * keeps it expanded and then it takes layout space.
  */
@@ -104,7 +104,7 @@ export default function ToolRail({
 			<nav
 				ref={navRef}
 				className='tool-rail'
-				aria-label='Tools'
+				aria-label='Open beside'
 				data-variant={variant}
 				data-pinned={(pinned && !drawer) || undefined}
 				data-expanded={expanded || undefined}
@@ -122,10 +122,10 @@ export default function ToolRail({
 							className='tool-rail-item tool-rail-pin'
 							type='button'
 							aria-pressed={pinned}
-							aria-label={pinned ? 'Collapse tool sidebar' : 'Keep tool sidebar open'}
+							aria-label={pinned ? 'Collapse the sidebar' : 'Keep the sidebar open'}
 							onClick={onTogglePin}>
 							<PinIcon aria-hidden='true' />
-							<span className='tool-rail-label'>Tools</span>
+							<span className='tool-rail-label'>Open beside</span>
 						</button>
 					)}
 					<ul className='tool-rail-list'>

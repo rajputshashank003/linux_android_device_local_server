@@ -1,0 +1,72 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import Sheet, { DRAG_THRESHOLD, next_snap } from './Sheet';
+
+describe('next_snap', () => {
+	it('closes from half on a drag or flick down', () => {
+		expect(next_snap('half', DRAG_THRESHOLD + 1, 0)).toBe('close');
+		expect(next_snap('half', 10, 0.9)).toBe('close');
+	});
+	it('goes from full to half, and up to full', () => {
+		expect(next_snap('full', DRAG_THRESHOLD + 1, 0)).toBe('half');
+		expect(next_snap('half', -(DRAG_THRESHOLD + 1), 0)).toBe('full');
+		expect(next_snap('half', -5, -0.9)).toBe('full');
+	});
+	it('stays put on a small drag', () => {
+		expect(next_snap('half', 20, 0.1)).toBe('half');
+		expect(next_snap('full', -20, -0.1)).toBe('full');
+	});
+});
+
+describe('Sheet', () => {
+	it('renders nothing when closed', () => {
+		render(
+			<Sheet open={false} label='Tools' onClose={vi.fn()}>
+				body
+			</Sheet>,
+		);
+		expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+	});
+
+	it('has no scrim at half height and closes on Escape', async () => {
+		const on_close = vi.fn();
+		const { container } = render(
+			<Sheet open label='Tools' onClose={on_close}>
+				body
+			</Sheet>,
+		);
+		expect(screen.getByRole('dialog', { name: 'Tools' })).toHaveAttribute('data-snap', 'half');
+		expect(container.querySelector('.sheet-scrim')).toBeNull();
+		await userEvent.keyboard('{Escape}');
+		expect(on_close).toHaveBeenCalledTimes(1);
+	});
+
+	it('the handle button toggles height and the scrim closes at full height', async () => {
+		const on_snap = vi.fn();
+		const on_close = vi.fn();
+		const { container } = render(
+			<Sheet open label='Tools' snap='full' onSnap={on_snap} onClose={on_close}>
+				body
+			</Sheet>,
+		);
+		await userEvent.click(screen.getByRole('button', { name: 'Make the panel half height' }));
+		expect(on_snap).toHaveBeenCalledWith('half');
+		fireEvent.click(container.querySelector('.sheet-scrim') as Element);
+		expect(on_close).toHaveBeenCalled();
+	});
+
+	it('a drag down on the handle area closes from half height', () => {
+		const on_close = vi.fn();
+		const { container } = render(
+			<Sheet open label='Tools' onClose={on_close}>
+				body
+			</Sheet>,
+		);
+		const grab = container.querySelector('.sheet-grab') as Element;
+		fireEvent.pointerDown(grab, { button: 0, clientY: 300, pointerId: 1 });
+		fireEvent.pointerMove(grab, { clientY: 420, pointerId: 1 });
+		fireEvent.pointerUp(grab, { clientY: 420, pointerId: 1 });
+		expect(on_close).toHaveBeenCalledTimes(1);
+	});
+});

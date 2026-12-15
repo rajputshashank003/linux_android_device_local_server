@@ -1,5 +1,8 @@
 .ws-screen {
 	display: grid;
+	/* minmax(0, 1fr), not auto: an auto column grows to the widest child (a long log line, a row of filters) and the
+	   whole page scrolls sideways on phones (audit L1/L2). */
+	grid-template-columns: minmax(0, 1fr);
 	gap: 20px;
 	min-width: 0;
 }
@@ -12,6 +15,9 @@
 .ws-section {
 	min-width: 0;
 	animation: fade-in 180ms var(--ease);
+}
+.ws-section[hidden] {
+	display: none;
 }
 .ws-sr-only {
 	position: absolute;
@@ -42,34 +48,8 @@
 	gap: 10px;
 }
 .ws-search {
-	position: relative;
 	flex: 1 1 260px;
 	min-width: 0;
-}
-.ws-search input {
-	padding-left: 34px !important;
-	padding-right: 38px !important;
-}
-.ws-search-icon {
-	position: absolute;
-	left: 11px;
-	top: 50%;
-	width: 15px;
-	height: 15px;
-	color: var(--faint);
-	transform: translateY(-50%);
-	pointer-events: none;
-}
-.ws-search-hint,
-.ws-search-clear {
-	position: absolute !important;
-	right: 6px;
-	top: 50%;
-	transform: translateY(-50%);
-}
-.ws-search-hint {
-	right: 9px;
-	pointer-events: none;
 }
 .ws-toolbar-group {
 	display: flex;

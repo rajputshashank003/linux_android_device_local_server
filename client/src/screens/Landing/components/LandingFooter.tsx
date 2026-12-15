@@ -19,7 +19,7 @@ export default function LandingFooter(): React.JSX.Element {
 					<a href={REPOSITORY_URL} target='_blank' rel='noopener noreferrer'>
 						GitHub
 					</a>
-					<a href='/admin'>Admin Login</a>
+					<a href='/home'>Sign in</a>
 				</nav>
 			</div>
 		</footer>

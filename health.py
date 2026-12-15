@@ -196,8 +196,8 @@ def snapshot(probe_external=False):
         direct={'state':'healthy' if pid else 'stopped','pid':pid}
     except Exception:direct={'state':'unavailable'}
     try:
-        from server_logs import logs
-        events=logs(200).get('events',[])
+        from server_logs import recent_events
+        events=recent_events(200)
         errors=[e for e in events if e.get('details',{}).get('outcome')=='error' or int(e.get('details',{}).get('http_status') or 0)>=500]
         recent_errors=[{'time':e.get('time'),'event':e.get('event'),'type':e.get('details',{}).get('error_type') or e.get('details',{}).get('http_status')} for e in errors[-10:]]
     except Exception:recent_errors=[]

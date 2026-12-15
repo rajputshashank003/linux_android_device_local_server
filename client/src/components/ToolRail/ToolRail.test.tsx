@@ -4,12 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { TOOLS } from '../ToolPanel/tools';
 import ToolRail, { type RailTool } from './ToolRail';
 
-const tools: RailTool[] = TOOLS.slice(0, 4).map((tool) => ({ ...tool, current: tool.id === 'files' }));
+const tools: RailTool[] = TOOLS.map((tool) => ({ ...tool, current: tool.id === 'hosting' }));
 
 function renderRail(props: Partial<React.ComponentProps<typeof ToolRail>> = {}) {
 	const handlers = { onOpen: vi.fn(), onClose: vi.fn(), onTogglePin: vi.fn(), onDismiss: vi.fn() };
 	render(<ToolRail tools={tools} openId={null} {...handlers} {...props} />);
-	return { ...handlers, nav: screen.getByRole('navigation', { name: 'Tools' }) };
+	return { ...handlers, nav: screen.getByRole('navigation', { name: 'Open beside' }) };
 }
 
 describe('ToolRail', () => {
@@ -23,9 +23,9 @@ describe('ToolRail', () => {
 
 	it("disables the current page's own tool", async () => {
 		const { onOpen } = renderRail();
-		const files = screen.getByRole('button', { name: 'Files (this page)' });
-		expect(files).toHaveAttribute('aria-disabled', 'true');
-		await userEvent.click(files);
+		const hosting = screen.getByRole('button', { name: 'Hosting (this page)' });
+		expect(hosting).toHaveAttribute('aria-disabled', 'true');
+		await userEvent.click(hosting);
 		expect(onOpen).not.toHaveBeenCalled();
 	});
 
@@ -73,7 +73,7 @@ describe('ToolRail', () => {
 
 	it('pins open with a pressed toggle', async () => {
 		const { onTogglePin, nav } = renderRail({ pinned: true });
-		const pin = screen.getByRole('button', { name: 'Collapse tool sidebar' });
+		const pin = screen.getByRole('button', { name: 'Collapse the sidebar' });
 		expect(pin).toHaveAttribute('aria-pressed', 'true');
 		expect(nav).toHaveAttribute('data-pinned');
 		expect(nav).toHaveAttribute('data-expanded');
@@ -84,9 +84,9 @@ describe('ToolRail', () => {
 	it('as a drawer: always expanded, no pin, and dismissed after a choice or Escape', async () => {
 		const { onOpen, onDismiss, nav } = renderRail({ variant: 'drawer' });
 		expect(nav).toHaveAttribute('data-expanded');
-		expect(screen.queryByRole('button', { name: /tool sidebar/ })).not.toBeInTheDocument();
-		await userEvent.click(screen.getByRole('button', { name: 'Open Clipboard beside this page' }));
-		expect(onOpen).toHaveBeenCalledWith('clipboard');
+		expect(screen.queryByRole('button', { name: /the sidebar/ })).not.toBeInTheDocument();
+		await userEvent.click(screen.getByRole('button', { name: 'Open Tools beside this page' }));
+		expect(onOpen).toHaveBeenCalledWith('tools');
 		expect(onDismiss).toHaveBeenCalledTimes(1);
 		screen.getByRole('button', { name: 'Open Terminal beside this page' }).focus();
 		await userEvent.keyboard('{Escape}');

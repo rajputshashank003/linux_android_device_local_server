@@ -12,7 +12,7 @@ from pathlib import Path
 
 LEGACY_PAGES = ("landing.html", "ui.html", "hosting.html", "dev.html", "main_navigation.html")
 URL_PATTERNS = (
-    re.compile(r"\b(?:api|fetch|apiRequest(?:<[^>()]*>)?)\s*\(\s*(['\"`])([^'\"`]+)\1", re.I),
+    re.compile(r"\b(?:api|fetch|(?:apiRequest|apiJob)(?:<[^>()]*>)?)\s*\(\s*(['\"`])([^'\"`]+)\1", re.I),
     re.compile(r"\.open\s*\(\s*['\"](GET|POST|PUT|DELETE|PATCH)['\"]\s*,\s*(['\"`])([^'\"`]+)\2", re.I),
     re.compile(r"new\s+WebSocket\s*\(\s*(['\"`])([^'\"`]+)\1", re.I),
 )

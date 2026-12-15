@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -36,24 +37,47 @@ class _ClosingConnection(sqlite3.Connection):
             self.close()
 
 
+# Database paths whose location check, directory mode, WAL mode and file mode are already set. WAL is stored in the
+# database file, so it only needs setting once; the per-connection PRAGMAs below are cheap. The server opens one
+# connection per request (one thread per request), so this, not a connection pool, is what saves the work.
+_PREPARED = set()
+_PREPARED_LOCK = threading.Lock()
+
+
 def _connect():
-    try:
-        from agent import ROOT as shared_root
-        if DB_PATH.expanduser().resolve().is_relative_to(shared_root.resolve()):
-            raise RuntimeError('The application database must be stored outside the public Shared directory.')
-    except ImportError:
-        pass
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    try: os.chmod(DB_PATH.parent, 0o700)
-    except OSError: pass
+    key = str(DB_PATH)
+    prepared = key in _PREPARED and DB_PATH.exists()
+    if not prepared:
+        try:
+            from agent import ROOT as shared_root
+            if DB_PATH.expanduser().resolve().is_relative_to(shared_root.resolve()):
+                raise RuntimeError('The application database must be stored outside the public Shared directory.')
+        except ImportError:
+            pass
+        DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+        try: os.chmod(DB_PATH.parent, 0o700)
+        except OSError: pass
     db = sqlite3.connect(DB_PATH, timeout=5, isolation_level='DEFERRED', factory=_ClosingConnection)
     db.row_factory = sqlite3.Row
     db.execute('PRAGMA foreign_keys=ON')
     db.execute('PRAGMA busy_timeout=5000')
-    db.execute('PRAGMA journal_mode=WAL')
-    try: os.chmod(DB_PATH, 0o600)
-    except OSError: pass
+    if not prepared:
+        db.execute('PRAGMA journal_mode=WAL')
+        try: os.chmod(DB_PATH, 0o600)
+        except OSError: pass
+        with _PREPARED_LOCK:
+            _PREPARED.add(key)
     return db
+
+
+def ready():
+    """Cheap readiness check for the supervisor: the database opens and answers (no table scans)."""
+    try:
+        with _connect() as db:
+            db.execute('SELECT 1').fetchone()
+        return {'state': 'healthy'}
+    except (OSError, sqlite3.Error, RuntimeError) as exc:
+        return {'state': 'unavailable', 'error': type(exc).__name__}
 
 
 def init():
@@ -339,7 +363,24 @@ def last_index_job():
             'done':row['done'],'current':row['current'],'results':json.loads(row['results'] or '[]'),
             'error':row['error'],'startedAt':row['started_at'],'updatedAt':row['updated_at']}
 
+HEALTH_COUNTS_TTL = 10.0
+_HEALTH_CACHE = {'key': None, 'at': 0.0, 'value': None}
+
+
 def health():
+    """Database state and row counts. Counts are cached for HEALTH_COUNTS_TTL seconds (the Health page polls)."""
+    key = str(DB_PATH)
+    now = time.monotonic()
+    cached = _HEALTH_CACHE
+    if cached['key'] == key and cached['value'] is not None and now - cached['at'] < HEALTH_COUNTS_TTL:
+        return dict(cached['value'])
+    value = _health_uncached()
+    if value.get('state') == 'healthy':
+        cached.update(key=key, at=now, value=dict(value))
+    return value
+
+
+def _health_uncached():
     try:
         with _connect() as db:
             db.execute('SELECT 1').fetchone()

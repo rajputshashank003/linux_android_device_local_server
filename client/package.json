@@ -15,7 +15,6 @@
 		"prepare": "cd .. && husky client/.husky"
 	},
 	"dependencies": {
-		"framer-motion": "12.6.2",
 		"lucide-react": "0.468.0",
 		"react": "18.3.1",
 		"react-dom": "18.3.1",
@@ -48,12 +47,6 @@
 		"typescript": "5.7.3",
 		"vite": "6.4.6",
 		"vitest": "4.1.12"
-	},
-	"overrides": {
-		"framer-motion": {
-			"motion-dom": "12.6.1",
-			"motion-utils": "12.5.0"
-		}
 	},
 	"lint-staged": {
 		"*.{ts,tsx,js,jsx,mjs,cjs}": [

@@ -103,8 +103,10 @@ export default function useLocalModel(
 		[setLocal],
 	);
 
-	const activate = useCallback(async () => {
-		if (!model) return;
+	/** Loads the chosen model; resolves true when it ended up ready to answer (the load toast reports the outcome). */
+	const activate = useCallback(async (): Promise<boolean> => {
+		if (!model) return false;
+		let ready = false;
 		const generation = ++loadGeneration.current;
 		setPending('activate');
 		setRecovery(null);
@@ -115,11 +117,13 @@ export default function useLocalModel(
 			await agentApi.localAction('models/activate', { model });
 			loadGeneration.current++;
 			const status = await refresh();
-			if (status.inferenceReady && status.activeModel === model) toast.success(`${name} is ready.`);
+			ready = Boolean(status.inferenceReady && status.activeModel === model);
+			if (ready) toast.success(`${name} is ready.`, { id: 'model-ready' });
 		} catch (error) {
 			loadGeneration.current++;
 			const status = await refresh().catch(() => local);
-			if (!(status?.inferenceReady && status.activeModel === model)) {
+			ready = Boolean(status?.inferenceReady && status.activeModel === model);
+			if (!ready) {
 				const message = errorText(error, 'The model could not be loaded.');
 				setRecovery({ model, message, diagnostics: loadDiagnostics(error, status) });
 				toast.error(`Could not load ${name}.`);
@@ -131,6 +135,7 @@ export default function useLocalModel(
 				setLogTail('');
 			}
 		}
+		return ready;
 	}, [model, name, pollLoad, refresh, local]);
 
 	const run = useCallback(

@@ -245,12 +245,12 @@ The server uses port `8000` by default. The startup scripts launch the existing 
 ## What is included
 
 - Password-protected file browsing, upload, download, preview, rename, move, delete, search, and ZIP operations.
-- Responsive mobile and desktop UI, including file-list loading placeholders and PDF.js assets.
+- Responsive UI from 280 px phones to large monitors: a signed-in home page (`/home`), a **Tools** workspace (Files, Agent, Clipboard, Chat, Health, Logs, Direct Hosting, Database), an **Open beside** rail to use a tool next to any page (a bottom tab bar and half-height sheets on phones), light and dark themes, tooltips on every icon, and an automatic lite mode for low-end phones (no blur or animation). PDF.js previews and file-list loading placeholders.
 - Smart shared clipboard: SQLite history with search, pinned entries, custom titles, folders and bulk actions ([guide](docs/smart-clipboard.md)), plus in-memory global chat.
 - `@clipboard` in agent chats: type `@` in Agentic or the Agent tool to use all, pinned, unsorted or one folder's clipboard entries as context. They stay on the device with the local model; OpenRouter shows the matching titles first and hides secret-looking text ([guide](docs/clipboard-mentions.md)).
 - Authenticated Agent and Agentic Chat, OpenRouter providers, private llama.cpp models, persistent local conversations, bounded PDF summaries, selective local document indexing, and local lexical retrieval.
 - Optional Termux LAN proxy, mDNS responder, startup supervisor, and diagnostics.
-- Browser terminal (`/dev`) for the Termux shell: GPU rendering where the device supports it (Settings → Rendering → Compatibility turns it off), smooth touch scrolling, output flow control so large output never freezes the page, and automatic reconnects that keep the shell running. Codex keeps its history inside its own full-screen view; run `codex --no-alt-screen` to scroll it with the terminal's own scrollback instead.
+- Browser terminal (`/dev`) for the Termux shell: GPU rendering where the device supports it (Settings → Rendering → Compatibility turns it off), smooth touch scrolling, output flow control so large output never freezes the page, automatic reconnects, clickable links, and two terminals side by side. Shells run in a separate shell host, so they keep running when the backend restarts (an update that changes the shell host itself still ends them). Codex keeps its history inside its own full-screen view; run `codex --no-alt-screen` to scroll it with the terminal's own scrollback instead.
 
 Application metadata, conversation history, and local document chunks use a private SQLite database; no external database service is required.
 
@@ -282,11 +282,11 @@ If the model process fails, inspect **View local logs** in Model management. The
 
 ## Termux reliability and recovery
 
-The existing Termux supervisor persists service state, distinguishes local/Wi-Fi/internet/tunnel/public-route health, bounds recovery retries, and exposes authenticated operational status in the Health Endpoint tab. Android force-stop, power loss, and physical boot delivery remain platform-dependent. See [the reliability setup](docs/termux-reliability.md) and [the final edge-case audit](docs/termux-edge-case-audit.md) for the scenario matrix, boot and battery setup, commands, and verified limitations.
+The existing Termux supervisor persists service state, distinguishes local/Wi-Fi/internet/tunnel/public-route health, bounds recovery retries, and exposes authenticated operational status in the Health Endpoint tab. Android force-stop, power loss, and physical boot delivery remain platform-dependent. Terminal shells run in a separate shell host, so a backend restart or a server-only deploy no longer ends them. See [the reliability setup](docs/termux-reliability.md) and [the final edge-case audit](docs/termux-edge-case-audit.md) for the scenario matrix, boot and battery setup, commands, and verified limitations.
 
 ## Protected server activity logs
 
-The authenticated **Logs** tab shows recent HTTP activity, file-search terms, Agent request starts/completions, chat join/leave/message counts, and tails from the existing supervisor, Cloudflare Tunnel, Local AI, Direct Hosting proxy, and DNS updater logs. Search terms and client IP addresses are retained. Prompts, chat message bodies, document contents, passwords, and API credentials are not written to the new audit log. The existing server uses one shared password, so an IP address is only a connection clue; Cloudflare Tunnel visitors may share a source address.
+The authenticated **Logs** tab shows recent HTTP activity, file-search terms, Agent request starts/completions, chat join/leave/message counts, and tails from the existing supervisor, Cloudflare Tunnel, Local AI, Direct Hosting proxy, and DNS updater logs. Search terms and client IP addresses are retained. Prompts, chat message bodies, document contents, passwords, and API credentials are not written to the new audit log. The existing server uses one shared password, so an IP address is only a connection clue; Cloudflare Tunnel visitors may share a source address. Events are written by a background writer about once a second, so a request never waits on the disk; a hard kill or power loss can lose at most the last second of events.
 
 Structured activity is stored privately outside `shared/` at `~/.local/state/myforever/activity.log`, with 2 MiB rotation and five backups (maximum about 12 MiB). The viewer is protected by the existing server authentication. It shows up to 500 recent events and up to 60 lines for each known component log. It does not collect Android system logs or unrelated Termux shell history.
 

@@ -2,6 +2,7 @@ import base64
 import json
 import tempfile
 import threading
+import time
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -24,6 +25,7 @@ class ServerLogTests(unittest.TestCase):
         self.dir_patch.start(); self.file_patch.start()
 
     def tearDown(self):
+        server_logs.flush()  # queued events belong to this test's temporary directory
         self.file_patch.stop(); self.dir_patch.stop(); self.temp.cleanup()
 
     def test_search_terms_are_logged_but_secrets_are_redacted(self):
@@ -46,6 +48,7 @@ class ServerLogTests(unittest.TestCase):
             for index in range(8):
                 server_logs.record('http.request', '192.0.2.4', route='/api/list', http_status=200,
                                    outcome=f'event-{index}')
+            server_logs.flush()
         self.assertTrue((self.log_dir / 'activity.log.1').exists())
         self.assertLessEqual(len(server_logs.logs(500)['events']), 6)
 
@@ -97,6 +100,68 @@ class ServerLogTests(unittest.TestCase):
             self.assertTrue(any(item['source'] == 'supervisor' for item in result['components']))
         finally:
             server.shutdown(); server.server_close(); thread.join(timeout=2)
+
+
+class BufferedAuditTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.audit_file = Path(self.temp.name) / 'activity.log'
+        self.patches = [patch.object(server_logs, 'LOG_DIR', Path(self.temp.name)),
+                        patch.object(server_logs, 'AUDIT_FILE', self.audit_file)]
+        for item in self.patches:
+            item.start()
+
+    def tearDown(self):
+        server_logs.flush()
+        for item in reversed(self.patches):
+            item.stop()
+        self.temp.cleanup()
+
+    def test_record_does_not_wait_for_the_disk_but_every_event_is_written(self):
+        with patch.object(server_logs, 'FLUSH_SECONDS', 30):
+            with patch.object(server_logs, '_append', side_effect=AssertionError('record wrote synchronously')):
+                server_logs.record('http.request', '192.0.2.4', route='/a', http_status=200)
+            server_logs.flush()
+        self.assertEqual(json.loads(self.audit_file.read_text())['details']['route'], '/a')
+
+    def test_writer_thread_flushes_within_a_few_seconds(self):
+        server_logs.record('http.request', '192.0.2.4', route='/b', http_status=200)
+        deadline = time.monotonic() + 5
+        while not self.audit_file.exists() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertIn('/b', self.audit_file.read_text())
+
+    def test_recent_events_are_seeded_from_files_once_then_served_from_memory(self):
+        self.audit_file.write_text(json.dumps({'time': 't', 'event': 'old.event', 'client_ip': '', 'details': {}}) + '\n')
+        server_logs.record('new.event', '192.0.2.4')
+        self.assertEqual([e['event'] for e in server_logs.recent_events()], ['old.event', 'new.event'])
+        server_logs.record('newer.event', '192.0.2.4')
+        with patch.object(server_logs, '_file_entries', side_effect=AssertionError('files re-read')):
+            events = server_logs.recent_events(2)
+            self.assertEqual([e['event'] for e in events], ['new.event', 'newer.event'])
+            self.assertEqual(server_logs.logs(5)['events'][-1]['event'], 'newer.event')
+        server_logs.flush()
+        self.assertEqual(len(self.audit_file.read_text().splitlines()), 3)
+
+    def test_many_threads_lose_no_events(self):
+        threads = [threading.Thread(target=lambda n=n: [server_logs.record('t.event', '192.0.2.4', outcome=f'{n}-{i}')
+                                                        for i in range(50)]) for n in range(8)]
+        for thread in threads: thread.start()
+        for thread in threads: thread.join()
+        server_logs.flush()
+        lines = self.audit_file.read_text().splitlines()
+        self.assertEqual(len(lines), 400)
+        self.assertEqual(len(server_logs.recent_events(500)), 400)
+
+    def test_exit_flushes_queued_events(self):
+        import subprocess
+        import sys
+        code = ('import sys, pathlib, server_logs; '
+                'server_logs.AUDIT_FILE = pathlib.Path(sys.argv[1]); server_logs.FLUSH_SECONDS = 60; '
+                'server_logs.record("exit.event", "192.0.2.4")')
+        subprocess.run([sys.executable, '-c', code, str(self.audit_file)], check=True, timeout=20,
+                       cwd=Path(server_logs.__file__).parent)
+        self.assertIn('exit.event', self.audit_file.read_text())
 
 
 if __name__ == '__main__':

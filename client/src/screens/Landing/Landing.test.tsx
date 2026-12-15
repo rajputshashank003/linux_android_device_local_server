@@ -25,9 +25,9 @@ describe('Landing', () => {
 		renderLanding();
 		expect(screen.getByRole('heading', { level: 1, name: /your files, in your hands/i })).toBeInTheDocument();
 		for (const link of screen.getAllByRole('link', { name: /open workspace/i })) {
-			expect(link).toHaveAttribute('href', '/admin');
+			expect(link).toHaveAttribute('href', '/home');
 		}
-		expect(screen.getByRole('link', { name: 'Admin Login' })).toHaveAttribute('href', '/admin');
+		expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/home');
 		expect(screen.queryByText(/hosting/i)).not.toBeInTheDocument();
 	});
 
@@ -70,7 +70,7 @@ describe('Landing', () => {
 		expect(within(footer).getByRole('link', { name: 'About' })).toHaveAttribute('href', '#about');
 		expect(within(footer).getByRole('link', { name: 'Features' })).toHaveAttribute('href', '#features');
 		expect(within(footer).getByRole('link', { name: 'GitHub' })).toHaveAttribute('href', REPOSITORY_URL);
-		expect(within(footer).getByRole('link', { name: 'Admin Login' })).toHaveAttribute('href', '/admin');
+		expect(within(footer).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/home');
 	});
 
 	it('opens every external link in a new tab with rel=noopener', () => {

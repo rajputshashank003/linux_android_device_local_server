@@ -6,7 +6,7 @@ import { DialogProvider } from '../../components/Dialog/DialogContext';
 import { EmbeddedContext, TOOL_PANEL_ATTR } from '../../components/ToolPanel/embedded';
 import { CapabilitiesProvider } from '../../context/CapabilitiesContext';
 import type { Capabilities } from '../../utils/api_request/capabilities';
-import Workspace from './Workspace';
+import Workspace, { remember_section } from './Workspace';
 
 const files = vi.hoisted(() => ({
 	list: vi.fn(),
@@ -156,6 +156,35 @@ describe('Workspace files', () => {
 		renderWorkspace('/admin?section=health');
 		expect(screen.getByRole('heading', { name: 'Health', level: 1 })).toBeInTheDocument();
 		expect(screen.getByText('health section')).toBeInTheDocument();
+	});
+	it('keeps recent sections mounted but hidden, so switching back does not reload them', async () => {
+		renderWorkspace('/admin');
+		await screen.findByText('note.txt');
+		expect(files.list).toHaveBeenCalledTimes(1);
+		await userEvent.click(screen.getByRole('link', { name: /Health/ }));
+		expect(screen.getByText('health section')).toBeVisible();
+		expect(screen.getByText('note.txt')).not.toBeVisible(); // still mounted, hidden
+		await userEvent.click(screen.getByRole('link', { name: /Files/ }));
+		expect(screen.getByText('note.txt')).toBeVisible();
+		expect(screen.getByText('health section')).not.toBeVisible();
+		expect(files.list).toHaveBeenCalledTimes(1); // no refetch
+	});
+
+	it('a hidden Files section leaves the / shortcut to the visible page', async () => {
+		renderWorkspace('/admin');
+		await screen.findByText('note.txt');
+		await userEvent.click(screen.getByRole('link', { name: /Health/ }));
+		await userEvent.keyboard('/');
+		expect(screen.getByRole('searchbox', { name: 'Search files', hidden: true })).not.toHaveFocus();
+	});
+});
+
+describe('remember_section', () => {
+	it('keeps the current section first and at most the limit', () => {
+		expect(remember_section([], 'files')).toEqual(['files']);
+		expect(remember_section(['files'], 'health')).toEqual(['health', 'files']);
+		expect(remember_section(['health', 'files'], 'files')).toEqual(['files', 'health']);
+		expect(remember_section(['c', 'b', 'a'], 'd')).toEqual(['d', 'c', 'b']);
 	});
 });
 

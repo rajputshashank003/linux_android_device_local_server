@@ -133,37 +133,8 @@
 	gap: 8px;
 }
 .ws-clip-search {
-	position: relative;
 	flex: 1 1 220px;
 	min-width: 0;
-}
-.ws-clip-search .input {
-	width: 100%;
-	min-height: 34px !important;
-	padding-left: 32px !important;
-	padding-right: 34px !important;
-}
-.ws-clip-search .input::-webkit-search-cancel-button {
-	display: none;
-}
-.ws-clip-search-icon {
-	position: absolute;
-	top: 50%;
-	left: 10px;
-	width: 15px;
-	height: 15px;
-	color: var(--muted);
-	transform: translateY(-50%);
-	pointer-events: none;
-}
-.ws-clip-search .ws-clip-search-clear {
-	position: absolute;
-	top: 50%;
-	right: 4px;
-	transform: translateY(-50%);
-}
-.ws-clip-search .ws-clip-search-clear:active {
-	transform: translateY(-50%) scale(0.97);
 }
 .ws-clip-toolbar-end {
 	display: flex;

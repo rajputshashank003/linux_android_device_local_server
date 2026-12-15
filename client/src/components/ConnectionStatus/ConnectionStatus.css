@@ -1,0 +1,45 @@
+.connection-status {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 30px;
+	padding: 0 10px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-pill);
+	background: var(--warning-soft);
+	color: var(--warning);
+	font-size: 12px;
+	font-weight: 500;
+	white-space: nowrap;
+	animation: connection-status-in var(--dur, 180ms) var(--ease, ease-out);
+}
+.connection-status[data-state='offline'] {
+	background: var(--surface-muted);
+	color: var(--muted);
+}
+.connection-status svg {
+	width: 14px;
+	height: 14px;
+	flex: none;
+}
+@media (max-width: 420px) {
+	.connection-status span {
+		display: none;
+	}
+	.connection-status {
+		width: 30px;
+		justify-content: center;
+		padding: 0;
+	}
+}
+@keyframes connection-status-in {
+	from {
+		opacity: 0;
+		transform: translateY(-2px);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.connection-status {
+		animation: none;
+	}
+}

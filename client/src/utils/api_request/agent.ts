@@ -1,4 +1,4 @@
-import { apiRequest } from './utils';
+import { apiJob, apiRequest } from './utils';
 import type { MentionRequest } from '../mentions';
 
 export type AgentProvider = 'openrouter' | 'local';
@@ -204,7 +204,7 @@ export const agenticApi = {
 		apiRequest<{ renamed: boolean }>('/api/conversations/rename', { method: 'POST', data: { owner, id, title } }),
 	remove: (owner: string, id: string) =>
 		apiRequest<{ deleted: boolean }>('/api/conversations/delete', { method: 'POST', data: { owner, id } }),
-	ask: (data: AgenticAskRequest) => apiRequest<AgentAnswer & { requestId?: string }>('/api/agentic/ask', { method: 'POST', data }),
+	ask: (data: AgenticAskRequest) => apiJob<AgentAnswer & { requestId?: string }>('/api/agentic/ask', data),
 	activity: (owner: string, after: number) =>
 		apiRequest<ActivityPage>(`/api/agentic/activity?${ownerQuery(owner)}&after=${Math.max(0, Math.floor(after))}&limit=512`),
 };
@@ -219,15 +219,14 @@ export const agentApi = {
 		history: Array<{ role: string; content: string }>;
 		model?: string;
 		mentions?: MentionRequest[];
-	}) => apiRequest<AgentAnswer>('/api/local-ai/chat', { method: 'POST', data }),
+	}) => apiJob<AgentAnswer>('/api/local-ai/chat', data),
 	ask: (data: { question: string; model: string; selected: string[]; mentions?: MentionRequest[] }) =>
-		apiRequest<AgentAnswer>('/api/agent/ask', { method: 'POST', data }),
+		apiJob<AgentAnswer>('/api/agent/ask', data),
 	localLogs: () => apiRequest<{ lines: string[] }>('/api/local-ai/logs'),
 	localStatus: (model = '') => apiRequest<LocalStatus>(`/api/local-ai/status${model ? `?model=${encodeURIComponent(model)}` : ''}`),
 	localAction: <T = Record<string, unknown>>(action: string, data: Record<string, unknown> = {}) =>
 		apiRequest<T>(`/api/local-ai/${action}`, { method: 'POST', data }),
-	summarize: (data: { path: string; task: string }) =>
-		apiRequest<AgentAnswer>('/api/local-ai/documents/summarize', { method: 'POST', data }),
+	summarize: (data: { path: string; task: string }) => apiJob<AgentAnswer>('/api/local-ai/documents/summarize', data),
 	ragStatus: () => apiRequest<RagStatus>('/api/rag/status'),
 	ragAction: (action: 'index' | 'remove', data: Record<string, unknown>) =>
 		apiRequest<Record<string, unknown>>(`/api/rag/${action}`, { method: 'POST', data }),

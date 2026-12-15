@@ -1,4 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
+import { CapabilitiesProvider } from '../../context/CapabilitiesContext';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { toast, Toaster } from 'react-hot-toast';
@@ -41,12 +42,14 @@ const LOCAL: LocalStatus = {
 
 const renderChat = () =>
 	render(
-		<MemoryRouter>
-			<DialogProvider>
-				<Toaster />
-				<AgenticChat />
-			</DialogProvider>
-		</MemoryRouter>,
+		<CapabilitiesProvider value={{ memoryOptimization: true }}>
+			<MemoryRouter>
+				<DialogProvider>
+					<Toaster />
+					<AgenticChat />
+				</DialogProvider>
+			</MemoryRouter>
+		</CapabilitiesProvider>,
 	);
 
 describe('AgenticChat', () => {
@@ -251,6 +254,53 @@ describe('AgenticChat', () => {
 		await user.click(await screen.findByRole('button', { name: 'Load model' }));
 		expect(agentApi.localAction).toHaveBeenCalledWith('models/activate', { model: 'local-a' });
 		expect(agenticApi.ask).not.toHaveBeenCalled();
+		// The toast stays with a loader, and Send waits with a spinner; the message stays in the box.
+		expect(await screen.findByRole('button', { name: 'Loading…' })).toBeDisabled();
+		const send = screen.getByRole('button', { name: 'Send (waiting for the model to load)' });
+		expect(send).toBeDisabled();
+		expect(send).toHaveAttribute('aria-busy', 'true');
+		expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('hi');
+	});
+
+	it('after the model loads, says it is ready and keeps the message for you to send', async () => {
+		window.localStorage.setItem('myforever-agentic-provider', 'local');
+		const unloaded = { ...LOCAL, activeModel: '', loaded: false, inferenceReady: false };
+		vi.mocked(agentApi.localStatus).mockResolvedValue(unloaded);
+		let finish: () => void = () => undefined;
+		vi.mocked(agentApi.localAction).mockReturnValue(new Promise((resolve) => (finish = () => resolve({}))));
+		const user = userEvent.setup();
+		renderChat();
+		await screen.findByRole('button', { name: /Model: Local A/ });
+		await user.type(screen.getByRole('textbox', { name: 'Message' }), 'hi');
+		await user.click(screen.getByRole('button', { name: 'Send' }));
+		await user.click(await screen.findByRole('button', { name: 'Load model' }));
+		vi.mocked(agentApi.localStatus).mockResolvedValue(LOCAL);
+		finish();
+		expect(await screen.findByText('Local A is ready. Press Send to send your message.')).toBeInTheDocument();
+		expect(agenticApi.ask).not.toHaveBeenCalled();
+		await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled());
+		expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('hi');
+	});
+
+	it('opens the same local model manager as the Agent tool from the header', async () => {
+		window.localStorage.setItem('myforever-agentic-provider', 'local');
+		vi.mocked(agentApi.localStatus).mockResolvedValue({ ...LOCAL, activeModel: '', loaded: false, inferenceReady: false });
+		vi.mocked(agentApi.localAction).mockReturnValue(new Promise(() => {}));
+		const user = userEvent.setup();
+		renderChat();
+		const toggle = await screen.findByRole('button', { name: /^Model manager: / });
+		await user.click(toggle);
+		expect(toggle).toHaveAttribute('aria-expanded', 'true');
+		const card = screen.getByRole('region', { name: 'Local A' });
+		await user.click(within(card).getByRole('button', { name: /Load model/ }));
+		expect(agentApi.localAction).toHaveBeenCalledWith('models/activate', { model: 'local-a' });
+	});
+
+	it('the Model panel explains cloud models instead of local controls', async () => {
+		const user = userEvent.setup();
+		renderChat();
+		await user.click(await screen.findByRole('button', { name: /^Model manager: / }));
+		expect(screen.getByText(/Switch the provider to Local/)).toBeInTheDocument();
 	});
 
 	it('shows a failed send with Retry and keeps the draft', async () => {

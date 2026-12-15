@@ -18,6 +18,7 @@ This is the concise, source-checked reference for maintainers and AI coding agen
 | Locate files/symbols | FILE_INDEX.md, FUNCTIONS_INDEX.md |
 | HTTP, WebSocket and auth | API_DOCUMENTATION.md, SECURITY.md |
 | Frontend/backend | FRONTEND.md, BACKEND.md |
+| UI/UX rules, tokens, verification checklist, lessons | [UI_UX.md](UI_UX.md) |
 | SQLite | DATABASE.md |
 | Packages and settings | DEPENDENCIES.md, CONFIGURATION.md |
 | Business rules/conventions | BUSINESS_LOGIC.md, CODING_CONVENTIONS.md |

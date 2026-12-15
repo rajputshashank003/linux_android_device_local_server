@@ -16,8 +16,10 @@ type ToolPanelProps = {
 	onOpenPage: () => void;
 	onClose: () => void;
 
-	/** Narrow screens: full-screen sheet, so swapping sides is not offered. */
+	/** Narrow screens: shown in a bottom sheet, so swapping sides is not offered. */
 	overlay?: boolean;
+	/** Shown after the tool name, for example the Tools section ("Logs"). */
+	section?: string | null;
 };
 
 /** Side panel chrome (tiny title + ghost round actions) around a screen rendered by ToolHost. */
@@ -31,6 +33,7 @@ export default function ToolPanel({
 	onOpenPage,
 	onClose,
 	overlay = false,
+	section = null,
 }: ToolPanelProps): React.JSX.Element {
 	const Icon = tool.icon;
 	const panelProps = { [TOOL_PANEL_ATTR]: tool.id };
@@ -40,6 +43,7 @@ export default function ToolPanel({
 				<span className='tool-panel-title'>
 					<Icon aria-hidden='true' />
 					{tool.label}
+					{section && <span className='tool-panel-section'>{section}</span>}
 				</span>
 				<div className='tool-panel-actions'>
 					{!overlay && (
@@ -47,7 +51,7 @@ export default function ToolPanel({
 							className='tool-panel-action'
 							type='button'
 							aria-label={side === 'end' ? 'Move panel to the left' : 'Move panel to the right'}
-							title={side === 'end' ? 'Move to the left' : 'Move to the right'}
+							data-tooltip={side === 'end' ? 'Move to the left' : 'Move to the right'}
 							onClick={onSwap}>
 							<ArrowLeftRight aria-hidden='true' />
 						</button>
@@ -56,7 +60,7 @@ export default function ToolPanel({
 						className='tool-panel-action'
 						type='button'
 						aria-label={`Open ${tool.label} as a full page`}
-						title='Open as full page'
+						data-tooltip='Open as full page'
 						onClick={onOpenPage}>
 						<Maximize2 aria-hidden='true' />
 					</button>
@@ -64,7 +68,8 @@ export default function ToolPanel({
 						className='tool-panel-action'
 						type='button'
 						aria-label={`Close ${tool.label} panel`}
-						title='Close panel'
+						data-tooltip='Close panel'
+						data-shortcut='Esc'
 						onClick={onClose}>
 						<X aria-hidden='true' />
 					</button>
