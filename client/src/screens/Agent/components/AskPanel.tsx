@@ -6,9 +6,10 @@ import LogEntry from './LogEntry';
 
 /** Ask panel: running conversation log, thinking row, composer and local PDF tools. */
 export default function AskPanel(): React.JSX.Element {
-	const { asking, provider, config, loading, features } = useAgentContext();
+	const { asking, provider, config, loading, features, localModel } = useAgentContext();
 	const logRef = useRef<HTMLDivElement>(null);
-	const blocked = loading || (provider === 'openrouter' && !config);
+	const model_loading = provider === 'local' && localModel.pending === 'activate';
+	const blocked = loading || model_loading || (provider === 'openrouter' && !config);
 	const canAsk = !blocked && !asking.thinking && Boolean(asking.question.trim());
 
 	useEffect(() => {
@@ -112,9 +113,9 @@ export default function AskPanel(): React.JSX.Element {
 				/>
 				<div className='agent-composer-foot'>
 					<span className='agent-hint mono'>↵ ask · ⇧↵ newline</span>
-					<button type='submit' className='button primary sm' disabled={!canAsk}>
-						<ArrowUp aria-hidden='true' />
-						Ask
+					<button type='submit' className='button primary sm' disabled={!canAsk} aria-busy={model_loading}>
+						{model_loading ? <span className='spinner' aria-hidden='true' /> : <ArrowUp aria-hidden='true' />}
+						{model_loading ? 'Loading model…' : 'Ask'}
 					</button>
 				</div>
 			</form>

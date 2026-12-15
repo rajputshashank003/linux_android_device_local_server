@@ -7,10 +7,12 @@ import ModelPicker from './ModelPicker';
 
 /** Translucent rounded composer: auto-growing textarea, attachment pills, model pill, counter, send. */
 export default function Composer(): React.JSX.Element {
-	const { draft, setDraft, send, sending, attachments, detach } = useAgenticContext();
+	const { draft, setDraft, send, sending, attachments, detach, models } = useAgenticContext();
 	const input = useRef<HTMLTextAreaElement>(null);
 	const over = draft.length > MAX_CHARS;
-	const disabled = Boolean(sending) || !draft.trim() || over;
+	// While the chosen local model loads, Send waits (spinner) and the message stays in the box.
+	const model_loading = models.provider === 'local' && (models.readiness.state === 'loading' || models.localModel.pending === 'activate');
+	const disabled = Boolean(sending) || model_loading || !draft.trim() || over;
 
 	useEffect(() => {
 		const node = input.current;
@@ -72,8 +74,14 @@ export default function Composer(): React.JSX.Element {
 					<span className='agentic-count mono' data-over={over || undefined} aria-live='polite'>
 						{draft.length}/{MAX_CHARS}
 					</span>
-					<button type='submit' className='agentic-send' aria-label='Send' disabled={disabled}>
-						{sending ? <span className='spinner' aria-hidden='true' /> : <ArrowUp aria-hidden='true' />}
+					<button
+						type='submit'
+						className='agentic-send'
+						aria-label={model_loading ? 'Send (waiting for the model to load)' : 'Send'}
+						data-tooltip={model_loading ? 'Loading the model…' : undefined}
+						aria-busy={model_loading || Boolean(sending)}
+						disabled={disabled}>
+						{sending || model_loading ? <span className='spinner' aria-hidden='true' /> : <ArrowUp aria-hidden='true' />}
 					</button>
 				</div>
 			</div>

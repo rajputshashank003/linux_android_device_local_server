@@ -5,6 +5,7 @@ import ChatHeader from './components/ChatHeader';
 import Composer from './components/Composer';
 import EmptyState from './components/EmptyState';
 import MemoryPanel from './components/MemoryPanel';
+import ModelPanel from './components/ModelPanel';
 import MessageList from './components/MessageList';
 import Sidebar from './components/Sidebar';
 import './AgenticChat.css';
@@ -18,6 +19,7 @@ function AgenticLayout(): React.JSX.Element {
 			<Sidebar />
 			<section className={empty ? 'agentic-main is-empty' : 'agentic-main'} aria-label='Chat'>
 				<ChatHeader />
+				{ui.modelOpen && <ModelPanel />}
 				{ui.memoryOpen && <MemoryPanel />}
 				{empty ? (
 					<>

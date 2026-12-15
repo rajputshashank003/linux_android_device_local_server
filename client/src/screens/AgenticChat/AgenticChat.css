@@ -1058,3 +1058,11 @@
 		scroll-behavior: auto;
 	}
 }
+
+.agentic-model-panel {
+	margin-bottom: 10px;
+	animation: fade-in var(--dur) var(--ease);
+}
+.agentic-model-panel .agent-card {
+	margin: 0;
+}
