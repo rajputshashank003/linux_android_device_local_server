@@ -39,7 +39,7 @@ MyForever is a Python HTTP file server. Its default UI is the React + TypeScript
 
 - Commit under the human contributor's own Git identity, never an agent or bot name, and never add AI attribution (`Co-Authored-By: <AI tool>`, "Generated with …") to commit messages. The `commit-msg` hook rejects AI attribution; in a checkout where `git config myforever.requiredAuthor` is set (the maintainer's), it also enforces that author.
 - Do not commit `client/dist`; it is build output (`bash scripts/build_client.sh`).
-- Name branches `<type>-<short-name>`: `feat-`, `fix-`, `chore-` (also `docs-`, `refactor-`, `test-`, `perf-`, `ci-`, `build-`, `revert-`), for example `feat-smart-clipboard`. Never use a slash (`feat/name`). CI checks it.
+- Name branches `<type>-<short-name>`: only `feat-`, `fix-`, `chore-` or `refactor-`, for example `feat-smart-clipboard`. Never use a slash (`feat/name`). CI checks it.
 - Client code is formatted by Prettier through the pre-commit hook (run `npm ci` in `client/` once to install it). Never use `--no-verify`.
 - Details: [skills/COMMITS_AND_FORMATTING.md](skills/COMMITS_AND_FORMATTING.md).
 

@@ -14,12 +14,13 @@ import check_pr_rules as rules  # noqa: E402
 
 class BranchNameTests(unittest.TestCase):
     def test_typed_dash_names_are_accepted(self):
-        for name in ("feat-smart-clipboard", "fix-terminal-stability", "chore-agent-rules", "docs-readme", "ci-pr-rules", "fix-v1.2_hotfix"):
+        for name in ("feat-smart-clipboard", "fix-terminal-stability", "chore-agent-rules", "refactor-terminal-socket", "fix-v1.2_hotfix"):
             with self.subTest(name=name):
                 self.assertEqual(rules.check_branch(name), [])
 
     def test_slash_style_and_other_names_are_rejected(self):
-        for name in ("feat/smart-clipboard", "fix/terminal", "chore/x", "feature-x", "Feat-x", "feat-", "feat-Upper", "my-branch", "feat-a b"):
+        for name in ("feat/smart-clipboard", "fix/terminal", "chore/x", "feature-x", "Feat-x", "feat-", "feat-Upper", "my-branch", "feat-a b",
+                     "docs-readme", "perf-terminal-smooth", "test-x", "ci-x", "build-x", "revert-x"):
             with self.subTest(name=name):
                 errors = rules.check_branch(name)
                 self.assertEqual(len(errors), 1)

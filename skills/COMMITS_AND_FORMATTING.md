@@ -20,7 +20,7 @@ Rules every human and AI agent (Codex, Claude, Cursor, Copilot, …) follows in 
 ## Branch names
 
 - Format: `<type>-<short-name>`, lowercase, with digits, `.`, `_` or `-` allowed in the name: `feat-smart-clipboard`, `fix-terminal-stability`, `chore-agent-rules`.
-- Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `perf`, `ci`, `build`, `revert`. A slash (`feat/name`, `fix/name`) is not accepted.
+- Types: only `feat`, `fix`, `chore` and `refactor`. Docs, tests and CI changes use `chore-`; performance work uses `feat-` or `fix-`. A slash (`feat/name`, `fix/name`) is not accepted.
 - Bot branches (`dependabot/…`, `renovate/…`) are exempt.
 - Enforcement: the PR rules workflow (`.github/workflows/pr-rules.yml` → `scripts/check_pr_rules.py`). Rename a branch with `git branch -m <new-name>`.
 
