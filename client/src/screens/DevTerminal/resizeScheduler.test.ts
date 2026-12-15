@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createResizeScheduler, RESIZE_SETTLE_MS, type GridSize } from './resizeScheduler';
+import { createResizeScheduler, RESIZE_SETTLE_MS, TYPING_HOLD_MS, type GridSize } from './resizeScheduler';
 
 const setup = (initial: GridSize = { cols: 80, rows: 24 }) => {
 	const frames: Array<() => void> = [];
@@ -12,6 +12,7 @@ const setup = (initial: GridSize = { cols: 80, rows: 24 }) => {
 		report,
 		requestFrame: (callback) => frames.push(callback),
 		cancelFrame: () => undefined,
+		now: () => Date.now(),
 	});
 	const runFrames = () => frames.splice(0).forEach((frame) => frame());
 	return { scheduler, state, fit, report, frames, runFrames };
@@ -83,5 +84,65 @@ describe('createResizeScheduler', () => {
 		runFrames();
 		expect(report).toHaveBeenCalledTimes(1);
 		expect(fit).toHaveBeenCalledTimes(2);
+	});
+});
+
+describe('height changes while typing (phone keyboard suggestion strip)', () => {
+	const settle = (helpers: ReturnType<typeof setup>, size: GridSize) => {
+		helpers.state.size = size;
+		helpers.scheduler.schedule();
+		helpers.runFrames();
+	};
+
+	it('holds a change of a row or two until typing pauses, then sends the final size once', () => {
+		const helpers = setup();
+		helpers.scheduler.fitNow(true);
+		helpers.report.mockClear();
+		helpers.scheduler.typed();
+		settle(helpers, { cols: 80, rows: 23 });
+		vi.advanceTimersByTime(RESIZE_SETTLE_MS);
+		expect(helpers.report).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(300);
+		helpers.scheduler.typed(); // still typing: keep holding
+		settle(helpers, { cols: 80, rows: 22 });
+		vi.advanceTimersByTime(TYPING_HOLD_MS - 1);
+		expect(helpers.report).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(helpers.report).toHaveBeenCalledTimes(1);
+		expect(helpers.report).toHaveBeenCalledWith({ cols: 80, rows: 22 });
+	});
+
+	it('sends width changes and large height changes (keyboard opening, rotation) without waiting', () => {
+		const helpers = setup();
+		helpers.scheduler.fitNow(true);
+		helpers.report.mockClear();
+		helpers.scheduler.typed();
+		settle(helpers, { cols: 60, rows: 24 });
+		vi.advanceTimersByTime(RESIZE_SETTLE_MS);
+		expect(helpers.report).toHaveBeenLastCalledWith({ cols: 60, rows: 24 });
+		helpers.scheduler.typed();
+		settle(helpers, { cols: 60, rows: 12 });
+		vi.advanceTimersByTime(RESIZE_SETTLE_MS);
+		expect(helpers.report).toHaveBeenLastCalledWith({ cols: 60, rows: 12 });
+	});
+
+	it('sends small height changes normally when the user is not typing', () => {
+		const helpers = setup();
+		helpers.scheduler.fitNow(true);
+		helpers.report.mockClear();
+		settle(helpers, { cols: 80, rows: 23 });
+		vi.advanceTimersByTime(RESIZE_SETTLE_MS);
+		expect(helpers.report).toHaveBeenCalledWith({ cols: 80, rows: 23 });
+	});
+
+	it('drops a held change when the size returns to what the shell already has', () => {
+		const helpers = setup();
+		helpers.scheduler.fitNow(true);
+		helpers.report.mockClear();
+		helpers.scheduler.typed();
+		settle(helpers, { cols: 80, rows: 23 });
+		settle(helpers, { cols: 80, rows: 24 });
+		vi.advanceTimersByTime(TYPING_HOLD_MS * 2);
+		expect(helpers.report).not.toHaveBeenCalled();
 	});
 });
