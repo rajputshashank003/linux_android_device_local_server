@@ -2,6 +2,8 @@
 
 export const XTERM_SCRIPTS = ['/assets/xterm/xterm.js', '/assets/xterm/addon-fit.js'] as const;
 export const XTERM_STYLESHEET = '/assets/xterm/xterm.css';
+/** Optional GPU renderer; the terminal works without it. */
+export const WEBGL_SCRIPT = '/assets/xterm/addon-webgl.js';
 
 /** Members of the vendored xterm 6 API used here beyond the shared global typing. */
 export type XTerm = XTermInstance & {
@@ -63,4 +65,38 @@ export const loadXterm = (): Promise<void> => {
 		});
 	}
 	return loading;
+};
+
+let webglLoading: Promise<boolean> | null = null;
+
+/** Loads the optional WebGL renderer once. Resolves false (never rejects) when it cannot be loaded. */
+export const loadWebglAddon = (): Promise<boolean> => {
+	if (window.WebglAddon) return Promise.resolve(true);
+	if (!webglLoading) {
+		webglLoading = loadScript(WEBGL_SCRIPT).then(
+			() => Boolean(window.WebglAddon),
+			() => {
+				webglLoading = null; // a later page visit may retry
+				return false;
+			},
+		);
+	}
+	return webglLoading;
+};
+
+/**
+ * True when the browser offers hardware-accelerated WebGL2. A software-emulated context (no GPU, blocklisted
+ * driver) is slower than the DOM renderer and has been buggy in Chrome, so it counts as unsupported.
+ */
+export const hasHardwareWebgl2 = (): boolean => {
+	if (typeof WebGL2RenderingContext === 'undefined') return false; // no WebGL2 at all (old browsers, jsdom)
+	try {
+		const canvas = document.createElement('canvas');
+		const context = canvas.getContext('webgl2', { failIfMajorPerformanceCaveat: true });
+		if (!context) return false;
+		context.getExtension('WEBGL_lose_context')?.loseContext(); // release the probe context at once
+		return true;
+	} catch {
+		return false;
+	}
 };

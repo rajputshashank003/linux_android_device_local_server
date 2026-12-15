@@ -18,6 +18,7 @@ export default [
 				...globals.browser,
 				XTermInstance: 'readonly',
 				XTermFitAddon: 'readonly',
+				XTermWebglAddon: 'readonly',
 				BodyInit: 'readonly',
 				HeadersInit: 'readonly',
 				window: 'readonly',

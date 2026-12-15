@@ -492,7 +492,8 @@ class FileHandler(BaseHTTPRequestHandler):
         """Serve only pinned terminal emulator files from the admin asset bundle."""
         names = {"xterm.js": "text/javascript; charset=utf-8",
                  "xterm.css": "text/css; charset=utf-8",
-                 "addon-fit.js": "text/javascript; charset=utf-8"}
+                 "addon-fit.js": "text/javascript; charset=utf-8",
+                 "addon-webgl.js": "text/javascript; charset=utf-8"}
         name = route_path.removeprefix("/assets/xterm/")
         if name not in names:
             self.reply(404, b"Not found")

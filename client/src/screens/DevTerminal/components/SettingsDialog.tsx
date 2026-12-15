@@ -1,10 +1,19 @@
 import Modal from '../../../components/Modal/Modal';
 import { useTerminalPageContext } from '../context';
-import { FONT_SIZE_MAX, FONT_SIZE_MIN, type CursorStyle, type ExtraKeysMode } from '../helpers';
-import { CURSOR_STYLES, EXTRA_KEYS_MODES, FONT_FAMILIES, SCROLLBACK_OPTIONS, TERMINAL_THEMES, type TerminalThemeId } from '../themes';
+import { FONT_SIZE_MAX, FONT_SIZE_MIN, type CursorStyle, type ExtraKeysMode, type RendererMode } from '../helpers';
+import {
+	CURSOR_STYLES,
+	EXTRA_KEYS_MODES,
+	FONT_FAMILIES,
+	RENDERER_MODES,
+	SCROLLBACK_OPTIONS,
+	TERMINAL_THEMES,
+	type TerminalThemeId,
+} from '../themes';
 
 const EXTRA_KEYS_LABELS: Record<ExtraKeysMode, string> = { auto: 'Touch devices', on: 'Always', off: 'Never' };
 const CURSOR_LABELS: Record<CursorStyle, string> = { block: 'Block', bar: 'Bar', underline: 'Underline' };
+const RENDERER_LABELS: Record<RendererMode, string> = { auto: 'Fast (GPU when available)', compatible: 'Compatibility' };
 
 /** Terminal preferences (shared by both panes); every change applies immediately and is saved. */
 export default function SettingsDialog(): React.JSX.Element {
@@ -111,6 +120,17 @@ export default function SettingsDialog(): React.JSX.Element {
 							</option>
 						))}
 					</select>
+				</label>
+				<label className='field'>
+					<span>Rendering</span>
+					<select value={settings.renderer} onChange={(event) => update({ renderer: event.target.value as RendererMode })}>
+						{RENDERER_MODES.map((value) => (
+							<option key={value} value={value}>
+								{RENDERER_LABELS[value]}
+							</option>
+						))}
+					</select>
+					<small>Use Compatibility if text looks wrong or flickers on this device.</small>
 				</label>
 			</div>
 			<label className='term-check'>
