@@ -220,7 +220,8 @@ button.agent-chip:hover {
 .agent-file-sub {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 6px;
+	align-items: center;
+	gap: 4px 6px;
 	color: var(--muted);
 	font-size: 11px;
 	font-variant-numeric: tabular-nums;
@@ -234,8 +235,10 @@ button.agent-chip:hover {
 	align-items: center;
 	gap: 2px;
 }
-.agent-file-actions .badge {
-	margin-right: 4px;
+/* The index badge sits in the meta line under the name (not beside the actions), so a narrow panel never squeezes
+   the file name down to one letter (audit L5). */
+.agent-file-sub .badge {
+	padding-block: 0;
 	font-size: 10px;
 }
 .agent-files-more {

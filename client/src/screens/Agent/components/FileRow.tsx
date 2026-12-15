@@ -31,6 +31,11 @@ export default function FileRow({ file }: { file: AgentFile }): React.JSX.Elemen
 					<span className='agent-file-name'>{file.name}</span>
 					<span className='agent-file-sub'>
 						{file.size != null && <span>{formatBytes(file.size)}</span>}
+						{features.rag && indexState && (
+							<span className={`badge ${indexState.tone}`} title={doc?.error ?? undefined}>
+								{indexState.label}
+							</span>
+						)}
 						{(file.tags ?? []).map((tag) => (
 							<span key={tag} className='agent-file-tag'>
 								#{tag}
@@ -40,11 +45,6 @@ export default function FileRow({ file }: { file: AgentFile }): React.JSX.Elemen
 				</span>
 			</label>
 			<div className='agent-file-actions'>
-				{features.rag && indexState && (
-					<span className={`badge ${indexState.tone}`} title={doc?.error ?? undefined}>
-						{indexState.label}
-					</span>
-				)}
 				<button
 					type='button'
 					className='icon-button ghost sm'

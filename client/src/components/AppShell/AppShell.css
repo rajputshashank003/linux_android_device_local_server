@@ -176,7 +176,7 @@
 }
 .tab-bar-items.pill-tabs {
 	display: grid;
-	grid-auto-columns: 1fr;
+	grid-auto-columns: minmax(0, 1fr); /* plain 1fr has an auto minimum: five tabs pushed the bar past a 280 px screen */
 	grid-auto-flow: column;
 	gap: 2px;
 	height: calc(var(--tabbar-h) - 12px);

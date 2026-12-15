@@ -76,7 +76,8 @@
 	--dur: 160ms;
 	--dur-slow: 280ms;
 	--header-h: 60px;
-	--content-w: 1200px;
+	/* 1200 px on laptops, growing with the screen to 1600 px on large monitors (audit L8). */
+	--content-w: clamp(1200px, 82vw, 1600px);
 	--tabbar-h: 64px;
 
 	/* Glass: translucent surface + blur. Solid fallbacks below for no backdrop-filter and lite mode. */
