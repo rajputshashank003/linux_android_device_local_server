@@ -8,7 +8,8 @@ import {
 	TerminalConnection,
 	type ConnectionStatus,
 } from './connection';
-import { REAUTH_INTERVAL_MS } from './keepalive';
+import { HEARTBEAT_INTERVAL_MS, REAUTH_INTERVAL_MS } from './keepalive';
+import { ACK_MIN_BYTES, closeMessage } from './protocol';
 import { INPUT_CHUNK_BYTES, utf8Length } from './helpers';
 
 class FakeSocket {
@@ -44,11 +45,11 @@ class FakeSocket {
 		bytes.set(body, 8);
 		this.onmessage?.({ data: bytes.buffer });
 	}
-	/** Server `ready` → (client attach) → `attached`. */
-	attach(sequence = 0) {
+	/** Server `ready` → (client attach) → `attached`. `flow`: the server confirms flow control. */
+	attach(sequence = 0, flow = false) {
 		this.readyState = 1;
 		this.json({ type: 'ready', session: { sequence } });
-		this.json({ type: 'attached', sequence, session: { cwd: '/home' } });
+		this.json({ type: 'attached', sequence, session: { cwd: '/home' }, ...(flow ? { flow: true } : {}) });
 	}
 	serverClose(code = 1006) {
 		this.readyState = 3;
@@ -97,7 +98,7 @@ describe('TerminalConnection handshake', () => {
 		socket.readyState = 1;
 		socket.json({ type: 'ready', session: { sequence: 0 } });
 		socket.json({ type: 'ready', session: { sequence: 0 } });
-		expect(socket.frames('attach')).toEqual([{ type: 'attach', cursor: 0 }]);
+		expect(socket.frames('attach')).toEqual([{ type: 'attach', cursor: 0, flow: true, renew: true }]);
 	});
 
 	it('drops a socket that never attaches within 20 s and reconnects', async () => {
@@ -124,7 +125,7 @@ describe('replay cursor (regression: shared cursor key caused an endless reconne
 		await flush();
 		last().readyState = 1;
 		last().json({ type: 'ready', session: { sequence: 0 } });
-		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 0 }]);
+		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 0, flow: true, renew: true }]);
 		expect(events.onReset).toHaveBeenCalledTimes(2);
 	});
 
@@ -138,7 +139,7 @@ describe('replay cursor (regression: shared cursor key caused an endless reconne
 		await vi.advanceTimersByTimeAsync(1000);
 		last().readyState = 1;
 		last().json({ type: 'ready', session: { sequence: 150 } });
-		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 120 }]);
+		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 120, flow: true, renew: true }]);
 		expect(events.onReset).toHaveBeenCalledTimes(1); // only the initial open
 	});
 
@@ -167,12 +168,12 @@ describe('replay cursor (regression: shared cursor key caused an endless reconne
 		await vi.advanceTimersByTimeAsync(1000);
 		last().readyState = 1;
 		last().json({ type: 'ready', session: {} }); // unknown sequence: client tries 900
-		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 900 }]);
+		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 900, flow: true, renew: true }]);
 		last().serverClose(1002); // "Invalid cursor"
 		await vi.advanceTimersByTimeAsync(2000);
 		last().readyState = 1;
 		last().json({ type: 'ready', session: {} });
-		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 0 }]);
+		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 0, flow: true, renew: true }]);
 		expect(events.onReset).toHaveBeenCalledTimes(2);
 		last().json({ type: 'attached', sequence: 40 });
 		expect(connection.currentStatus).toBe('connected');
@@ -188,7 +189,7 @@ describe('replay cursor (regression: shared cursor key caused an endless reconne
 		await vi.advanceTimersByTimeAsync(1000);
 		last().readyState = 1;
 		last().json({ type: 'ready', session: { sequence: 10 } });
-		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 0 }]);
+		expect(last().frames('attach')).toEqual([{ type: 'attach', cursor: 0, flow: true, renew: true }]);
 	});
 
 	it('stops after repeated pre-attach failures instead of looping forever', async () => {
@@ -458,5 +459,118 @@ describe('take over (a shell open in another tab)', () => {
 		connection.resume();
 		await flush();
 		expect(FakeSocket.all).toHaveLength(2);
+	});
+});
+
+describe('flow control acknowledgements', () => {
+	it('acknowledges processed output in steps once the server confirmed flow control', async () => {
+		const { connection, events, last } = setup();
+		connection.open('A');
+		await flush();
+		const socket = last();
+		socket.attach(0, true);
+		socket.output(ACK_MIN_BYTES - 1, 'x');
+		expect(events.onOutput).toHaveBeenLastCalledWith(expect.any(Uint8Array), ACK_MIN_BYTES - 1);
+		connection.acknowledge(ACK_MIN_BYTES - 1); // below the step: not worth a message
+		expect(socket.frames('ack')).toEqual([]);
+		socket.output(ACK_MIN_BYTES + 10, 'y');
+		connection.acknowledge(ACK_MIN_BYTES + 10);
+		expect(socket.frames('ack')).toEqual([{ type: 'ack', sequence: ACK_MIN_BYTES + 10 }]);
+		connection.acknowledge(10 * ACK_MIN_BYTES); // beyond what was received: never acknowledged
+		expect(socket.frames('ack')).toHaveLength(1);
+	});
+
+	it('never sends acks to a server that did not confirm flow control (it would close the socket)', async () => {
+		const { connection, last } = setup();
+		connection.open('A');
+		await flush();
+		const socket = last();
+		socket.attach(0);
+		socket.output(4 * ACK_MIN_BYTES, 'z');
+		connection.acknowledge(4 * ACK_MIN_BYTES);
+		expect(socket.frames('ack')).toEqual([]);
+	});
+
+	it('starts counting again on each new socket', async () => {
+		const { connection, last } = setup();
+		connection.open('A');
+		await flush();
+		last().attach(0, true);
+		last().output(2 * ACK_MIN_BYTES, 'a');
+		connection.acknowledge(2 * ACK_MIN_BYTES);
+		last().serverClose(1006);
+		await vi.advanceTimersByTimeAsync(5000);
+		const second = last();
+		second.attach(2 * ACK_MIN_BYTES, true);
+		connection.acknowledge(2 * ACK_MIN_BYTES); // already covered by the new attach cursor
+		expect(second.frames('ack')).toEqual([]);
+	});
+});
+
+describe('auth lease renewal (regression: the server closed working terminals with 1008)', () => {
+	it('renews at once when the server asks for it', async () => {
+		const { connection, ticket, last } = setup();
+		connection.open('A');
+		await flush();
+		const socket = last();
+		socket.attach(0);
+		socket.json({ type: 'renew' });
+		socket.json({ type: 'renew' }); // a second hint while the renewal is in flight does not start another
+		await flush();
+		expect(ticket).toHaveBeenLastCalledWith('A', 'reauth');
+		expect(ticket.mock.calls.filter((call) => (call as unknown[])[1] === 'reauth')).toHaveLength(1);
+		expect(socket.frames('reauth')).toHaveLength(1);
+	});
+
+	it('renews on the next heartbeat when the renewal timer was missed (Android pauses timers)', async () => {
+		const { connection, ticket, last } = setup();
+		connection.open('A');
+		await flush();
+		const socket = last();
+		socket.attach(0);
+		// The renewal timer was missed (the clock moved on, no timer ran) while the socket stayed alive.
+		vi.setSystemTime(Date.now() + REAUTH_INTERVAL_MS + 1000);
+		socket.json({ type: 'state', session: {} });
+		await vi.advanceTimersByTimeAsync(HEARTBEAT_INTERVAL_MS);
+		expect(ticket).toHaveBeenLastCalledWith('A', 'reauth');
+		expect(socket.frames('reauth').length).toBeGreaterThanOrEqual(1);
+	});
+
+	it('renews when the page comes back if the lease is due', async () => {
+		const { connection, ticket, last } = setup();
+		connection.open('A');
+		await flush();
+		const socket = last();
+		socket.attach(0);
+		vi.setSystemTime(Date.now() + REAUTH_INTERVAL_MS + 1000);
+		connection.resume();
+		await flush();
+		expect(ticket).toHaveBeenLastCalledWith('A', 'reauth');
+	});
+
+	it('explains why a socket ended in the reconnect message', () => {
+		expect(closeMessage(1006)).toMatch(/network connection dropped/);
+		expect(closeMessage(4002)).toMatch(/went quiet/);
+		expect(closeMessage(undefined)).toMatch(/shell keeps running/);
+	});
+});
+
+describe('acknowledgements are never lost (regression: output stayed paused after a reconnect)', () => {
+	it('keeps output processed before `attached` and acknowledges it on the next state message', async () => {
+		const { connection, last } = setup();
+		connection.open('A');
+		await flush();
+		const socket = last();
+		socket.readyState = 1;
+		socket.json({ type: 'ready', session: { sequence: 0 } });
+		socket.output(4 * ACK_MIN_BYTES, 'replay');
+		connection.acknowledge(4 * ACK_MIN_BYTES); // xterm finished the replay before `attached` arrived
+		expect(socket.frames('ack')).toEqual([]);
+		socket.json({ type: 'attached', sequence: 4 * ACK_MIN_BYTES, session: { cwd: '/home' }, flow: true });
+		// No more output arrives, so no write callback would ever ack again; the state message settles it.
+		socket.json({ type: 'state', session: {} });
+		expect(socket.frames('ack')).toEqual([{ type: 'ack', sequence: 4 * ACK_MIN_BYTES }]);
+		socket.json({ type: 'state', session: {} }); // nothing new: no duplicate ack
+		expect(socket.frames('ack')).toHaveLength(1);
 	});
 });

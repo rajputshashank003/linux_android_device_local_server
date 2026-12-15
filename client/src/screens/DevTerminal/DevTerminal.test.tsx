@@ -39,6 +39,9 @@ class FakeTerminal {
 		this.dataHandler = callback;
 		return { dispose() {} };
 	}
+	onRender() {
+		return { dispose: () => undefined };
+	}
 	onScroll() {
 		return { dispose() {} };
 	}
@@ -175,7 +178,7 @@ describe('DevTerminal', () => {
 		expect(socket.sent.map((frame) => frame.type)).not.toContain('attach');
 		socket.receive({ type: 'ready', session: { id: 'session-new' } });
 		socket.receive({ type: 'ready', session: { id: 'session-new' } });
-		expect(socket.sent.filter((frame) => frame.type === 'attach')).toEqual([{ type: 'attach', cursor: 0 }]);
+		expect(socket.sent.filter((frame) => frame.type === 'attach')).toEqual([{ type: 'attach', cursor: 0, flow: true, renew: true }]);
 	});
 
 	it('shows the shell-unavailable state from the status endpoint', async () => {

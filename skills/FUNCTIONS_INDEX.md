@@ -18,6 +18,7 @@ Curated high-impact entry points. Recheck exact signatures in source before chan
 | rag.start/status/retrieve/remove | Selected Shared paths/query → job/status/chunks | Safe path validation, one worker, SQLite writes and lexical retrieval. |
 | chat.Hub and handle_websocket | Socket/messages → bounded room events | In-memory chat and WebSocket framing; route is HTTP-authenticated. |
 | dev_terminal.TerminalManager.create/get/list/close/issue/status | Owner/session/purpose/origin → session/status/ticket | Real PTY and one-use ticket hashes. websocket(handler) enforces ticket/origin/controller/auth lease and streams bounded input/output. |
+| dev_terminal.flow_allowance / limit_output | sent, acked, paused / data, start, end, allowance | Output flow control for clients that attach with `flow`: bytes allowed before pausing (FLOW_HIGH/FLOW_LOW) and trimming a frame to that allowance. |
 | dev.html fitTerminal/sendPtySize/initTouchScrolling/updateScrollControl/saveTerminalSettings | Viewport/touch/settings events → xterm view and PTY resize | Keeps xterm fitted to the visual viewport; sends resize only on changed columns/rows; scrolls normal scrollback while forwarding alternate-screen touch wheel input; settings persist locally. |
 | hosting.create_application/create_node_source | Validated spec → queued deployment | Separate image/source workflows, unique ID/host port, DB metadata and worker. |
 | hosting._run_job/_run_node_source_job/_spawn/_spawn_source/_wait_ready | App/spec → runtime process/readiness | Image/source preparation, structured subprocess argv, bounded/redacted logs and HTTP readiness. |
@@ -68,5 +69,8 @@ Curated high-impact entry points. Recheck exact signatures in source before chan
 | `useHosting` | `client/src/screens/HostingOverview/useHosting.ts` | Shared hosting app/status loading and lifecycle operations. |
 | `useDatabase` | `client/src/screens/Database/useDatabase.ts` | Database explorer state, table loading, search and pagination. |
 | `useDevTerminal` | `client/src/screens/DevTerminal/useDevTerminal.ts` | Dev screen connection/session/error state. PTY and WebSocket lifecycle currently resides in `TerminalPanel.tsx`. |
+| `createWebglRenderer` | `client/src/screens/DevTerminal/webglRenderer.ts` | Turns the xterm WebGL addon on/off with hardware check, fallback on context loss and a retry limit. |
+| `createTouchScroller` | `client/src/screens/DevTerminal/touchScroller.ts` | Per-frame touch scrolling with momentum; wheel notches in the alternate screen. |
+| `createOutputBatcher` | `client/src/screens/DevTerminal/outputBatcher.ts` | One xterm write per animation frame; acknowledges output after xterm processed it. |
 
 These are current source locations, not evidence that legacy parity is complete.

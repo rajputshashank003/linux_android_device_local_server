@@ -149,6 +149,12 @@ describe('settings', () => {
 		});
 		expect(normalizeSettings(null)).toEqual(DEFAULT_SETTINGS);
 	});
+	it('defaults to GPU rendering and keeps only a known renderer value', () => {
+		expect(DEFAULT_SETTINGS.renderer).toBe('auto');
+		expect(normalizeSettings({}).renderer).toBe('auto'); // settings saved before this option existed
+		expect(normalizeSettings({ renderer: 'compatible' }).renderer).toBe('compatible');
+		expect(normalizeSettings({ renderer: 'canvas' }).renderer).toBe('auto');
+	});
 	it('reads the classic page "extraKeys: false" as off', () => {
 		expect(normalizeSettings({ extraKeys: false }).extraKeysMode).toBe('off');
 		expect(normalizeSettings({ extraKeys: false, extraKeysMode: 'on' }).extraKeysMode).toBe('on');

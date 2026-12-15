@@ -9,7 +9,8 @@ export type SessionSnapshot = { id?: string; cwd?: string | null; sequence?: num
 
 export type ConnectionEvents = {
 	onStatus: (status: ConnectionStatus, message: string) => void;
-	onOutput: (data: Uint8Array) => void;
+	/** Output bytes and the stream sequence at their end (pass it to `acknowledge` once xterm has processed them). */
+	onOutput: (data: Uint8Array, sequence: number) => void;
 	/** The terminal must be cleared because a full replay follows. */
 	onReset: () => void;
 	onSession: (session: SessionSnapshot) => void;
@@ -36,6 +37,18 @@ export const MAX_QUEUED_INPUT_BYTES = 1024 * 1024;
 
 /** dev_terminal.TAKEN_OVER_CODE: another tab of the same owner took this session over. Never auto-reconnect on it. */
 export const TAKEN_OVER_CODE = 4004;
+
+/** Acknowledge drawn output in steps of at least this many bytes (the server pauses at 256 KiB unacknowledged). */
+export const ACK_MIN_BYTES = 16 * 1024;
+
+/** Why a socket ended, for the reconnect notice (dev_terminal.py close codes; 1006 = dropped without a close). */
+export const closeMessage = (code: number | undefined): string => {
+	if (code === 1008) return 'Refreshing the sign-in for this connection. Your shell keeps running; reconnecting…';
+	if (code === 4002) return 'The connection went quiet. Your shell keeps running; reconnecting…';
+	if (code === 1002) return 'The connection was interrupted. Your shell keeps running; reconnecting…';
+	if (code === 1006) return 'The network connection dropped. Your shell keeps running; reconnecting…';
+	return 'Connection interrupted. Your shell keeps running; reconnecting…';
+};
 
 export const SOCKET_OPEN = 1;
 const SOCKET_CLOSING = 2;

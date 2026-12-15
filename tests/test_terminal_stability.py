@@ -149,12 +149,12 @@ class WebSocketReplayTests(unittest.TestCase):
         with urlopen(self.request(path, "POST", body), timeout=5) as response:
             return json.loads(response.read())
 
-    def attach(self, sid, cursor, purpose="connect"):
+    def attach(self, sid, cursor, purpose="connect", **fields):
         sock, response = self.ws_connect(self.api("/api/dev/tickets", {"sessionId": sid, "purpose": purpose})["ticket"])
         self.addCleanup(sock.close)
         self.assertIn(b"101 Switching Protocols", response)
         self.assertEqual(json.loads(self.recv_frame(sock)[1])["type"], "ready")
-        sock.sendall(self.client_frame(1, json.dumps({"type": "attach", "cursor": cursor}).encode()))
+        sock.sendall(self.client_frame(1, json.dumps({"type": "attach", "cursor": cursor, **fields}).encode()))
         notices, output = [], bytearray()
         while True:
             opcode, payload = self.recv_frame(sock)
@@ -163,6 +163,7 @@ class WebSocketReplayTests(unittest.TestCase):
             elif opcode == 1:
                 message = json.loads(payload)
                 if message["type"] == "attached":
+                    self.attached_message = message
                     return sock, notices, bytes(output), message["sequence"]
                 if message["type"] == "notice":
                     notices.append(message)
@@ -303,6 +304,194 @@ class WebSocketReplayTests(unittest.TestCase):
         # The loop used to poll every 100 ms; output now wakes it at once.
         self.assertLess(sorted(latencies)[2], 0.08, latencies)
 
+
+    # ---------- Flow control ----------
+
+    def send_json(self, sock, message):
+        sock.sendall(self.client_frame(1, json.dumps(message).encode()))
+
+    def read_output(self, sock, seconds, until=None, ack=False):
+        """Reads frames for up to `seconds` (or until `until` appears). Returns (output, last sequence, frame ends,
+        texts). With `ack`, acknowledges every output frame like the React client."""
+        output, ends, texts, last = bytearray(), [], [], None
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline and not (until and until in output):
+            try:
+                opcode, payload = self.recv_frame(sock)
+            except (TimeoutError, socket.timeout, EOFError):
+                continue
+            if opcode == 2:
+                last = struct.unpack("!Q", payload[:8])[0]
+                ends.append((last, len(payload) - 8))
+                output.extend(payload[8:])
+                if ack:
+                    self.send_json(sock, {"type": "ack", "sequence": last})
+            elif opcode == 1:
+                texts.append(json.loads(payload))
+            elif opcode == 8:
+                texts.append({"type": "closed", "code": struct.unpack("!H", payload[:2])[0] if len(payload) >= 2 else None})
+                break
+        return bytes(output), last, ends, texts
+
+    def flow_session(self):
+        sid = self.api("/api/dev/sessions", {})["id"]
+        self.addCleanup(dev_terminal.MANAGER.close, "admin", sid)
+        for name, value in (("FLOW_HIGH", 16 * 1024), ("FLOW_LOW", 4 * 1024)):
+            patcher = patch.object(dev_terminal, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        return sid, dev_terminal.MANAGER.get("admin", sid)
+
+    def test_flow_control_pauses_output_until_the_client_acknowledges_it(self):
+        sid, session = self.flow_session()
+        sock, _, _, start = self.attach(sid, 0, flow=True)
+        self.assertIs(self.attached_message.get("flow"), True)
+        self.send_json(sock, {"type": "ack", "sequence": start})
+        session.write(b"i=0; while [ $i -lt 3000 ]; do echo flow-line-$i-padding-padding-padding; i=$((i+1)); done; echo FLOW''DONE\n")
+        # Without acks the server stops at the window, although the shell keeps producing output.
+        unacked, last, _, _ = self.read_output(sock, 1.5)
+        self.assertGreater(session.sequence - start, 64 * 1024)
+        self.assertLessEqual(last - start, dev_terminal.FLOW_HIGH)
+        # The socket stays fully alive while paused: heartbeats are answered and input is accepted.
+        self.send_json(sock, {"type": "heartbeat", "at": 7})
+        _, _, _, texts = self.read_output(sock, 1.0, until=None)
+        self.assertIn({"type": "heartbeat", "at": 7}, [t for t in texts if t.get("type") == "heartbeat"])
+        # Acknowledging resumes; everything arrives in order, with no gap and nothing lost.
+        self.send_json(sock, {"type": "ack", "sequence": last})
+        rest, end, ends, _ = self.read_output(sock, 15, until=b"FLOWDONE", ack=True)
+        self.assertIn(b"FLOWDONE", rest)
+        previous = last
+        for frame_end, size in ends:
+            self.assertEqual(frame_end - size, previous)
+            previous = frame_end
+        self.assertEqual(len(unacked) + len(rest), end - start)
+
+    def test_clients_without_flow_control_are_not_throttled(self):
+        sid, session = self.flow_session()
+        sock, _, _, start = self.attach(sid, 0)  # the classic page and older tabs never ask for flow control
+        self.assertNotIn("flow", self.attached_message)
+        session.write(b"i=0; while [ $i -lt 2000 ]; do echo plain-line-$i-padding-padding; i=$((i+1)); done; echo PLAIN''DONE\n")
+        output, end, _, _ = self.read_output(sock, 15, until=b"PLAINDONE")
+        self.assertIn(b"PLAINDONE", output)
+        self.assertGreater(end - start, dev_terminal.FLOW_HIGH)
+
+    def test_invalid_acknowledgements_are_ignored_and_never_close_the_terminal(self):
+        sid, session = self.flow_session()
+        sock, _, _, start = self.attach(sid, 0, flow=True)
+        for bad in ("12", True, -5, 1.5, None, 10**12, start - 1):
+            self.send_json(sock, {"type": "ack", "sequence": bad})
+        self.send_json(sock, {"type": "input", "data": "echo STILL''_OPEN\n"})
+        output, _, _, texts = self.read_output(sock, 5, until=b"STILL_OPEN", ack=True)
+        self.assertIn(b"STILL_OPEN", output)
+        self.assertNotIn("closed", [text.get("type") for text in texts])
+        # A client that did not ask for flow control may send an ack without being disconnected either.
+        self.detach(sid, sock)
+        plain, _, _, _ = self.attach(sid, 0)
+        self.send_json(plain, {"type": "ack", "sequence": 1})
+        self.send_json(plain, {"type": "input", "data": "echo PLAIN''_OPEN\n"})
+        output, _, _, texts = self.read_output(plain, 5, until=b"PLAIN_OPEN")
+        self.assertIn(b"PLAIN_OPEN", output)
+
+    def test_flow_window_helpers(self):
+        high, low = dev_terminal.FLOW_HIGH, dev_terminal.FLOW_LOW
+        self.assertEqual(dev_terminal.flow_allowance(100, 100, False), (high, False))
+        self.assertEqual(dev_terminal.flow_allowance(high, 0, False), (0, True))
+        self.assertEqual(dev_terminal.flow_allowance(low + 1, 0, True), (0, True))  # stays paused until LOW
+        self.assertEqual(dev_terminal.flow_allowance(low, 0, True), (high - low, False))
+        self.assertEqual(dev_terminal.limit_output(b"\x1b[?2004habcdef", 10, 16, 4), (b"\x1b[?2004habcd", 14))
+        self.assertEqual(dev_terminal.limit_output(b"abc", 0, 3, None), (b"abc", 3))
+
+    def test_flow_control_blocks_the_shell_instead_of_trimming_output_away(self):
+        # Regression (review): a paused viewer used to fall behind the 1 MiB buffer, and the server then reset the
+        # screen with a "Reconnected" notice although nothing had disconnected.
+        sid, session = self.flow_session()
+        sock, _, _, start = self.attach(sid, 0, flow=True)
+        session.write(b"i=0; while [ $i -lt 40000 ]; do echo backpressure-line-$i-padding-padding-padding; i=$((i+1)); done; echo BACK''DONE\n")
+        time.sleep(2.0)  # no acks: the shell must block rather than run ahead by more than the buffer
+        self.assertLess(session.sequence - start, dev_terminal.MAX_BUFFER + 64 * 1024)
+        output, end, ends, texts = self.read_output(sock, 60, until=b"BACKDONE", ack=True)
+        self.assertIn(b"BACKDONE", output)
+        self.assertNotIn(True, [text.get("reset") for text in texts], [t for t in texts if t.get("type") == "notice"])
+        self.assertGreater(end - start, dev_terminal.MAX_BUFFER)  # more than the buffer went through, nothing lost
+        previous = start
+        for frame_end, size in ends:
+            self.assertEqual(frame_end - size, previous)
+            previous = frame_end
+
+    def test_a_large_attach_replay_does_not_leave_output_paused(self):
+        # Regression (review): acks for the replay are sent before the client sees `attached` and were dropped.
+        sid, session = self.flow_session()
+        session.write(b"i=0; while [ $i -lt 2000 ]; do echo replay-line-$i-padding-padding-padding; i=$((i+1)); done\n")
+        deadline = time.monotonic() + 10
+        while session.sequence < 3 * dev_terminal.FLOW_HIGH and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertGreater(session.sequence, dev_terminal.FLOW_HIGH)
+        sock, _, replay, _ = self.attach(sid, 0, flow=True)  # this client never acks
+        self.assertGreater(len(replay), dev_terminal.FLOW_HIGH)
+        session.write(b"echo AFTER''_REPLAY\n")
+        output, _, _, _ = self.read_output(sock, 5, until=b"AFTER_REPLAY")
+        self.assertIn(b"AFTER_REPLAY", output)
+
+    def test_takeover_reaches_a_paused_viewer_at_once(self):
+        sid, session = self.flow_session()
+        sock, _, _, _ = self.attach(sid, 0, flow=True)
+        session.write(b"i=0; while [ $i -lt 4000 ]; do echo paused-line-$i-padding-padding; i=$((i+1)); done\n")
+        self.read_output(sock, 1.0)  # now paused (no acks)
+        started = time.monotonic()
+        self.attach(sid, 0, purpose="takeover")
+        _, _, _, texts = self.read_output(sock, 3.0, until=None)
+        closes = [text for text in texts if text.get("type") == "closed"]
+        self.assertEqual(closes and closes[0]["code"], dev_terminal.TAKEN_OVER_CODE if hasattr(dev_terminal, "TAKEN_OVER_CODE") else 4004)
+        self.assertLess(time.monotonic() - started, 0.8)  # without watching the wake pipe it waited for the 1 s select
+
+    # ---------- Auth lease renewal (regression: working terminals were closed with 1008) ----------
+
+    def test_renewal_tickets_are_not_starved_by_reconnect_bursts(self):
+        store = dev_terminal.TicketStore()
+        sid = "D" * 32
+        for _ in range(30):
+            store.issue("admin", sid, "connect", "https://files.example")
+        with self.assertRaises(RuntimeError):
+            store.issue("admin", sid, "takeover", "https://files.example")  # connect and takeover share a budget
+        self.assertTrue(store.issue("admin", sid, "reauth", "https://files.example"))
+
+    def test_server_asks_an_opted_in_client_to_renew_before_the_lease_ends(self):
+        sid = self.api("/api/dev/sessions", {})["id"]
+        self.addCleanup(dev_terminal.MANAGER.close, "admin", sid)
+        lease = 8
+        for name, value in (("AUTH_LEASE", lease), ("RENEW_HINT", lease - 1)):
+            patcher = patch.object(dev_terminal, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        sock, _, _, _ = self.attach(sid, 0, renew=True)
+        attached_at = time.monotonic()
+        _, _, _, texts = self.read_output(sock, 2.0)
+        self.assertEqual(texts.count({"type": "renew"}), 1)  # asked once per lease, not on every loop
+        ticket = self.api("/api/dev/tickets", {"sessionId": sid, "purpose": "reauth"})["ticket"]
+        self.send_json(sock, {"type": "reauth", "ticket": ticket})
+        # Half a second after the original lease would have ended, the socket still answers.
+        time.sleep(max(0.0, attached_at + lease + 0.5 - time.monotonic()))
+        self.send_json(sock, {"type": "heartbeat", "at": 99})
+        seen = []
+        while {"type": "heartbeat", "at": 99} not in seen and "closed" not in [text.get("type") for text in seen]:
+            seen.extend(self.read_output(sock, 0.5)[3])
+        self.assertIn({"type": "authorized"}, seen)
+        self.assertIn({"type": "heartbeat", "at": 99}, seen)
+        types = [text.get("type") for text in seen]
+        # (A read can block past the renewed lease too; only a close before the answer would be a failure.)
+        if "closed" in types:
+            self.assertLess(seen.index({"type": "heartbeat", "at": 99}), types.index("closed"), seen)
+
+    def test_clients_that_did_not_opt_in_get_no_renewal_hint(self):
+        sid = self.api("/api/dev/sessions", {})["id"]
+        self.addCleanup(dev_terminal.MANAGER.close, "admin", sid)
+        for name, value in (("AUTH_LEASE", 30), ("RENEW_HINT", 29)):
+            patcher = patch.object(dev_terminal, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        sock, _, _, _ = self.attach(sid, 0)
+        _, _, _, texts = self.read_output(sock, 2.0)
+        self.assertNotIn({"type": "renew"}, texts)
 
 if __name__ == "__main__":
     unittest.main()

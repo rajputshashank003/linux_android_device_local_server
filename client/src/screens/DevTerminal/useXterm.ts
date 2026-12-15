@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
-import { touchScrollStep, type TerminalSettings } from './helpers';
+import type { TerminalSettings } from './helpers';
 import { createResizeScheduler, type ResizeScheduler } from './resizeScheduler';
+import { createTouchScroller } from './touchScroller';
 import { TERMINAL_THEMES } from './themes';
+import { createWebglRenderer, type WebglRenderer } from './webglRenderer';
 import { loadXterm, type XTerm } from './xtermAssets';
 
 export type XtermHandlers = {
@@ -18,7 +20,8 @@ export type XtermApi = {
 	error: string;
 	scrolledUp: boolean;
 	hasSelection: boolean;
-	write: (data: Uint8Array | string) => void;
+	/** `done` runs once xterm has processed the data (used to acknowledge output to the server). */
+	write: (data: Uint8Array | string, done?: () => void) => void;
 	reset: () => void;
 	clear: () => void;
 	focus: () => void;
@@ -32,6 +35,10 @@ export type XtermApi = {
 const LONG_PRESS_MS = 480;
 /** Upper bound for waiting on web fonts before the first fit (a wrong cell width would mis-size the PTY). */
 const FONTS_TIMEOUT_MS = 1500;
+/** How long after the renderer changes to fit and repaint once more (the GPU renderer measures cells late). */
+const RENDERER_SETTLE_MS = 300;
+/** At most this often, a paint re-checks that the grid still fits (cell size can change after load). */
+const RENDER_FIT_INTERVAL_MS = 1000;
 
 const terminalOptions = (settings: TerminalSettings): Record<string, unknown> => ({
 	fontSize: settings.fontSize,
@@ -64,6 +71,7 @@ const useXterm = (hostRef: RefObject<HTMLDivElement | null>, settings: TerminalS
 	const handlersRef = useRef(handlers);
 	const settingsRef = useRef(settings);
 	const schedulerRef = useRef<ResizeScheduler | null>(null);
+	const rendererRef = useRef<WebglRenderer | null>(null);
 	handlersRef.current = handlers;
 	settingsRef.current = settings;
 
@@ -121,8 +129,44 @@ const useXterm = (hostRef: RefObject<HTMLDivElement | null>, settings: TerminalS
 				report: ({ cols, rows }) => handlersRef.current.onResize(cols, rows),
 			});
 			disposers.push(() => schedulerRef.current?.dispose());
+			// GPU rendering (optional): a renderer change can change the cell size, so it refits.
+			// The GPU renderer measures its cells itself, sometimes well after it attaches (fonts, a throttled page).
+			// The grid must follow, or the shell keeps the old column count and output is drawn for the wrong width:
+			// fit again shortly after the renderer changes, and re-check after painting at most once per
+			// RENDER_FIT_INTERVAL_MS (a no-op when nothing changed).
+			let settleTimer = 0;
+			let lastRenderFit = 0;
+			const renderer = createWebglRenderer(term, {
+				onChange: () => {
+					schedulerRef.current?.schedule();
+					window.clearTimeout(settleTimer);
+					settleTimer = window.setTimeout(() => {
+						if (termRef.current !== term) return;
+						schedulerRef.current?.schedule();
+						term.refresh(0, term.rows - 1);
+					}, RENDERER_SETTLE_MS);
+				},
+			});
+			const renderFit = term.onRender(() => {
+				const now = performance.now();
+				if (now - lastRenderFit < RENDER_FIT_INTERVAL_MS) return;
+				lastRenderFit = now;
+				schedulerRef.current?.schedule();
+			});
+			disposers.push(() => {
+				window.clearTimeout(settleTimer);
+				renderFit.dispose();
+			});
+			rendererRef.current = renderer;
+			disposers.push(() => {
+				renderer.dispose();
+				rendererRef.current = null;
+			});
 			const subscriptions = [
-				term.onData((data) => handlersRef.current.onData(data)),
+				term.onData((data) => {
+					schedulerRef.current?.typed();
+					handlersRef.current.onData(data);
+				}),
 				term.onScroll(() => updateScroll()),
 				term.onWriteParsed?.(() => updateScroll()),
 				term.onSelectionChange?.(() => setHasSelection(Boolean(term.hasSelection?.() ?? term.getSelection()))),
@@ -188,6 +232,7 @@ const useXterm = (hostRef: RefObject<HTMLDivElement | null>, settings: TerminalS
 			await fontsReady();
 			if (!active) return;
 			schedulerRef.current?.fitNow(true);
+			renderer.setEnabled(settingsRef.current.renderer === 'auto');
 			setReady(true);
 			term.focus();
 		})();
@@ -207,10 +252,11 @@ const useXterm = (hostRef: RefObject<HTMLDivElement | null>, settings: TerminalS
 		const term = termRef.current;
 		if (!term || !ready) return;
 		Object.assign(term.options, terminalOptions(settings));
+		rendererRef.current?.setEnabled(settings.renderer === 'auto');
 		scheduleFit();
 	}, [ready, settings, scheduleFit]);
 
-	const write = useCallback((data: Uint8Array | string) => termRef.current?.write(data), []);
+	const write = useCallback((data: Uint8Array | string, done?: () => void) => termRef.current?.write(data, done), []);
 	const reset = useCallback(() => {
 		termRef.current?.reset();
 		setScrolledUp(false);
@@ -257,36 +303,61 @@ type TouchOptions = {
 	onCopy: () => void;
 };
 
+const prefersReducedMotion = (): boolean => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
 const initTouch = (host: HTMLElement, term: XTerm, options: TouchOptions): void => {
 	const { disposers, listen, updateScroll, setHasSelection, touch: pressState, onCopy } = options;
-	let gesture: { x: number; y: number; lastY: number; carry: number; moved: boolean; long: boolean } | null = null;
+	// `caught`: this touch only stopped a fling, so its tap must not focus the keyboard or click the program.
+	let gesture: { x: number; y: number; lastY: number; moved: boolean; long: boolean; caught: boolean } | null = null;
 	let pressTimer = 0;
+	// Measured once per gesture (a layout read inside touchmove forced a reflow on every finger move).
+	// `.xterm-screen` exists with both the DOM and the WebGL renderer.
 	const rowHeight = () => {
-		const rows = host.querySelector('.xterm-rows');
-		const measured = rows && term.rows ? rows.getBoundingClientRect().height / term.rows : 0;
+		const screen = host.querySelector('.xterm-screen');
+		const measured = screen && term.rows ? screen.getBoundingClientRect().height / term.rows : 0;
 		return measured > 0 ? measured : Number(term.options.fontSize ?? 14) * 1.2;
 	};
+	let row = rowHeight();
+	const scroller = createTouchScroller(
+		{
+			scrollLines: (lines) => term.scrollLines(lines),
+			// Full-screen apps: xterm turns a wheel event into mouse-wheel reports (or arrow keys) for the app.
+			wheel: (lines) =>
+				host
+					.querySelector('.xterm-viewport')
+					?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: lines * row, deltaMode: 0 })),
+			isAlternate: () => term.buffer.active.type === 'alternate',
+			onScrolled: updateScroll,
+		},
+		{ reducedMotion: prefersReducedMotion },
+	);
 	const end = () => {
 		window.clearTimeout(pressTimer);
 		gesture = null;
 	};
-	disposers.push(end);
+	disposers.push(() => {
+		end();
+		scroller.stop();
+	});
 	listen(
 		host,
 		'touchstart',
 		(event) => {
 			end();
+			const caught = scroller.coasting();
+			scroller.stop(); // a new touch catches a fling, like native scrolling
 			const touches = (event as TouchEvent).touches;
 			if (touches.length !== 1) return;
 			const touch = touches[0];
-			gesture = { x: touch.clientX, y: touch.clientY, lastY: touch.clientY, carry: 0, moved: false, long: false };
+			row = rowHeight();
+			scroller.begin(row);
+			gesture = { x: touch.clientX, y: touch.clientY, lastY: touch.clientY, moved: false, long: false, caught };
 			pressTimer = window.setTimeout(() => {
 				if (!gesture || gesture.moved || !term.selectLines) return;
 				gesture.long = true;
 				const screen = host.querySelector('.xterm-screen')?.getBoundingClientRect();
 				if (!screen) return;
-				const row = Math.floor((gesture.y - screen.top) / rowHeight());
-				const line = (term.buffer.active.viewportY ?? 0) + Math.max(0, Math.min(term.rows - 1, row));
+				const line = (term.buffer.active.viewportY ?? 0) + Math.max(0, Math.min(term.rows - 1, Math.floor((gesture.y - screen.top) / row)));
 				term.selectLines(line, line);
 				setHasSelection(true);
 				pressState.longPressAt = Date.now();
@@ -304,27 +375,37 @@ const initTouch = (host: HTMLElement, term: XTerm, options: TouchOptions): void 
 			if (!gesture || gesture.long || touches.length !== 1) return;
 			const touch = touches[0];
 			if (!gesture.moved && Math.abs(touch.clientY - gesture.y) < 9) return;
-			if (Math.abs(touch.clientX - gesture.x) > Math.abs(touch.clientY - gesture.y) * 1.25) return;
+			// Horizontal swipes go to the browser; once a vertical scroll started it keeps the axis, so sideways drift
+			// neither stalls it nor makes it jump later.
+			if (!gesture.moved && Math.abs(touch.clientX - gesture.x) > Math.abs(touch.clientY - gesture.y) * 1.25) return;
 			gesture.moved = true;
 			window.clearTimeout(pressTimer);
 			event.preventDefault();
-			const row = rowHeight();
-			// Finger moving down reveals older output, like native scrolling.
-			const step = touchScrollStep(gesture.lastY - touch.clientY, gesture.carry, row);
+			// Finger moving down reveals older output, like native scrolling. Applied once per frame by the scroller.
+			scroller.move(gesture.lastY - touch.clientY, event.timeStamp);
 			gesture.lastY = touch.clientY;
-			gesture.carry = step.remaining;
-			if (!step.lines) return;
-			if (term.buffer.active.type === 'alternate') {
-				host
-					.querySelector('.xterm-viewport')
-					?.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: step.lines * row, deltaMode: 0 }));
-			} else term.scrollLines(step.lines);
-			updateScroll();
 		},
 		{ passive: false },
 	);
-	listen(host, 'touchend', end, { passive: true });
-	listen(host, 'touchcancel', end, { passive: true });
+	listen(
+		host,
+		'touchend',
+		(event) => {
+			if (gesture?.moved && !gesture.long) scroller.release(event.timeStamp);
+			else if (gesture?.caught && !gesture.moved && event.cancelable) event.preventDefault();
+			end();
+		},
+		{ passive: false },
+	);
+	listen(
+		host,
+		'touchcancel',
+		() => {
+			scroller.stop();
+			end();
+		},
+		{ passive: true },
+	);
 };
 
 export default useXterm;

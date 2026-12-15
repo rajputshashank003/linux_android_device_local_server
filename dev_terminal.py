@@ -13,6 +13,9 @@ MAX_INPUT=64*1024
 MAX_PENDING_INPUT=64*1024*1024
 TICKET_TTL=45
 AUTH_LEASE=360
+# A client that attaches with "renew": true is asked to renew this long before its auth lease expires, so a missed
+# client timer (Android pauses timers of a page in the background) does not end in a forced close.
+RENEW_HINT=90
 CONTROLLER_LEASE=45
 # Close code sent to a socket whose session was taken over by another tab of the same owner ("takeover" ticket).
 # Clients must not reconnect on it automatically, or two tabs would fight over the shell.
@@ -49,6 +52,14 @@ FRAME_DEADLINE=8
 # link no longer drops the connection in the middle of a large replay (it used to allow one second).
 REPLAY_CHUNK=32*1024
 SEND_TIMEOUT=10
+# Flow control (xterm.js flow control guide, extended over the socket). A client that attaches with "flow": true
+# acknowledges output after xterm has processed it ({"type":"ack","sequence":N}). Output stops while more than
+# FLOW_HIGH bytes are unacknowledged and resumes at FLOW_LOW, so a slow phone never falls minutes behind the shell;
+# meanwhile the shell's output waits in the session buffer, as it would in a real terminal.
+FLOW_READ=16384
+FLOW_STALE=3.0
+FLOW_HIGH=256*1024
+FLOW_LOW=64*1024
 # How far past the trim point to look for a clean place (line start or escape) to begin the buffer.
 SAFE_CUT_WINDOW=64*1024
 # DEC private modes that change how the browser terminal behaves (cursor keys, cursor visibility,
@@ -135,14 +146,16 @@ class ControllerBusy(RuntimeError):
 
 class TicketStore:
     """Short-lived, single-use WebSocket tickets; retain only token hashes."""
-    def __init__(self):self.lock=threading.RLock();self.items={};self.issued=deque()
+    # Renewals have their own budget: a burst of reconnects or busy retries (which share the connect budget) used to
+    # starve them, and the server then closed a working terminal when its auth lease ran out.
+    def __init__(self):self.lock=threading.RLock();self.items={};self.issued={"connect":deque(),"reauth":deque()}
     def issue(self,owner,sid,purpose,origin):
         if purpose not in TICKET_PURPOSES or not ID_RE.fullmatch(sid or ""):raise ValueError
-        now=time.monotonic()
+        now=time.monotonic();issued=self.issued["reauth" if purpose=="reauth" else "connect"]
         with self.lock:
-            while self.issued and now-self.issued[0]>60:self.issued.popleft()
-            if len(self.issued)>=30:raise RuntimeError("Too many terminal authorization requests; wait and retry")
-            self.issued.append(now)
+            while issued and now-issued[0]>60:issued.popleft()
+            if len(issued)>=30:raise RuntimeError("Too many terminal authorization requests; wait and retry")
+            issued.append(now)
             if len(self.items)>512:self.items={k:v for k,v in self.items.items() if v[4]>now}
             token=secrets.token_urlsafe(32)
             self.items[hashlib.sha256(token.encode()).digest()]=(owner,sid,purpose,origin,now+TICKET_TTL)
@@ -159,6 +172,8 @@ class TicketStore:
             return item
 
 class Session:
+    # Backpressure state (see hold_output); class defaults so sessions built without __init__ in tests work too.
+    flow_owner=None;flow_cursor=0;flow_seen=0.0
     def __init__(self,owner,shell,cwd):
         self.id=secrets.token_urlsafe(24);self.owner=owner;self.created=time.time();self.born=time.monotonic()
         self.activity=self.born;self.detached=self.born;self.lock=threading.RLock();self.buffer=bytearray()
@@ -169,6 +184,9 @@ class Session:
         self.base_modes={};self.modes={};self._mode_tail=b"";self.rows=24;self.cols=80
         # The reader thread writes a byte here whenever output arrives, so the WebSocket loop can wait on
         # it with select() and forward keystroke echoes immediately instead of polling.
+        # Backpressure for a flow-controlled viewer (`hold_output`): while it is this far behind, the reader stops
+        # reading the PTY so the shell blocks on write, like a real terminal, instead of output being trimmed away.
+        self.flow_go=threading.Event()
         self.wake_r,self.wake_w=os.pipe()
         for wake_fd in (self.wake_r,self.wake_w):
             fcntl.fcntl(wake_fd,fcntl.F_SETFL,fcntl.fcntl(wake_fd,fcntl.F_GETFL)|os.O_NONBLOCK)
@@ -183,16 +201,29 @@ class Session:
         fcntl.fcntl(fd,fcntl.F_SETFL,fcntl.fcntl(fd,fcntl.F_GETFL)|os.O_NONBLOCK)
         self.resize(24,80)
         self.reader=threading.Thread(target=self._pump,name="myforever-pty-output",daemon=True);self.reader.start()
+    def _flow_blocked(self):
+        # Only a live viewer counts (its loop refreshes flow_seen at least every second), so a vanished one never
+        # blocks the shell for longer than FLOW_STALE.
+        return self.flow_owner is not None and time.monotonic()-self.flow_seen<FLOW_STALE and self.sequence-self.flow_cursor>=MAX_BUFFER-FLOW_READ
+    def hold_output(self,owner,cursor):
+        self.flow_owner=owner;self.flow_cursor=cursor;self.flow_seen=time.monotonic();self.flow_go.set()
+    def release_output(self,owner):
+        if self.flow_owner==owner:self.flow_owner=None
+        self.flow_go.set()
     def _pump(self):
         while not self.closed:
             try:
+                if self._flow_blocked():
+                    self.flow_go.clear()
+                    if self._flow_blocked():self.flow_go.wait(0.5)
+                    continue
                 ready,_,_=select.select([self.fd],[],[],0.5)
                 if not ready:
                     got,status=os.waitpid(self.pid,os.WNOHANG)
                     if got:
                         with self.lock:self.exit_code=os.waitstatus_to_exitcode(status);self.reaped=True;self.closed=True
                     continue
-                try:data=os.read(self.fd,16384)
+                try:data=os.read(self.fd,FLOW_READ)
                 except (BlockingIOError,InterruptedError):continue
                 if not data:break
                 with self.lock:
@@ -476,6 +507,20 @@ def _read(sock):
     mask=_exact(sock,4,deadline)
     return op,unmask(_exact(sock,n,deadline),mask)
 
+def flow_allowance(sent,acked,paused):
+    """(bytes that may be sent now, paused) for a flow-controlled socket; None means no limit."""
+    inflight=max(0,sent-acked)
+    if paused and inflight>FLOW_LOW:return 0,True
+    if inflight>=FLOW_HIGH:return 0,True
+    return FLOW_HIGH-inflight,False
+
+def limit_output(data,start,end,allowance):
+    """Cut replay data (which may begin with a mode prefix outside the stream) to `allowance` stream bytes.
+    Returns (data, new end). The client's terminal parses a stream, so a cut inside a character is harmless."""
+    if allowance is None or end-start<=allowance:return data,end
+    prefix=len(data)-(end-start)
+    return data[:prefix+allowance],start+allowance
+
 def _send_output(sock,data,end):
     """Binary frames of at most REPLAY_CHUNK bytes, each prefixed with the sequence at its end. The first
     frame may carry a mode prefix that is not part of the output stream; sequences still end at `end`."""
@@ -522,7 +567,7 @@ def websocket(handler):
     accept=base64.b64encode(hashlib.sha1((key+GUID).encode("ascii")).digest()).decode("ascii")
     server_logs.record("terminal.websocket_opened",handler.client_address[0],outcome="authorized",auth_result="authorized",session_ref=session_ref,connection_state="CONNECTING")
     handler.protocol_version="HTTP/1.1"
-    reason="transport_closed";close_code=1006
+    reason="transport_closed";close_code=1006;flow=False
     try:
         handler.send_response(101,"Switching Protocols")
         for name,value in (("Upgrade","websocket"),("Connection","Upgrade"),("Sec-WebSocket-Accept",accept),("Sec-WebSocket-Protocol","myforever-dev-v1"),("Cache-Control","no-store")):handler.send_header(name,value)
@@ -534,27 +579,44 @@ def websocket(handler):
         if opcode!=1 or not isinstance(initial,dict) or initial.get("type")!="attach":raise ValueError("Attach required")
         cursor=initial.get("cursor",0)
         if not isinstance(cursor,int) or cursor<0 or cursor>session.sequence:raise ValueError("Invalid cursor")
+        # Only clients that ask for flow control get it; older pages (dev.html, an old React tab) never send acks.
+        flow=initial.get("flow") is True
+        renew_hint=initial.get("renew") is True;hinted=False
         # A fresh page (cursor 0) simply gets the newest output; only a client that already showed output
         # and missed some is told, and asked to clear first so old and new output do not run together.
-        replay,sequence,_,gap=session.replay(cursor);cursor=sequence
+        replay,sequence,start,gap=session.replay(cursor);cursor=sequence
+        # The attach replay (at most MAX_BUFFER) counts as acknowledged: the client only starts acking once it has the
+        # `attached` message, so acks for the replay itself could be lost and leave the output paused for good.
+        acked=sequence;paused=False
         if gap:_send(handler.connection,1,GAP_NOTICE)
         _send_output(handler.connection,replay,sequence)
         if in_alt_screen(session.modes):session.redraw()
         auth_until=time.monotonic()+AUTH_LEASE;ping_at=time.monotonic()+25;last_pong=time.monotonic();last_state=0
-        _send(handler.connection,1,json.dumps({"type":"attached","session":session.state(),"sequence":cursor},separators=(",",":")).encode())
+        attached={"type":"attached","session":session.state(),"sequence":cursor}
+        if flow:attached["flow"]=True  # confirms the client may send acks
+        _send(handler.connection,1,json.dumps(attached,separators=(",",":")).encode())
         while not session.closed:
             if not session.is_controller(control):
                 reason,close_code=_lost_control(handler.connection,session,control);break
-            now=time.monotonic();data,end,_,gap=session.replay(cursor)
-            if gap:_send(handler.connection,1,GAP_NOTICE)
-            if data:_send_output(handler.connection,data,end);cursor=end
+            now=time.monotonic();allowance=None
+            if flow:allowance,paused=flow_allowance(cursor,acked,paused);session.hold_output(control,cursor)
+            if allowance!=0 and session.sequence>cursor:
+                data,end,start,gap=session.replay(cursor)
+                if gap:
+                    _send(handler.connection,1,GAP_NOTICE)
+                    acked=start  # the client clears its screen; older output will never be acknowledged
+                data,end=limit_output(data,start,end,allowance)
+                if data:_send_output(handler.connection,data,end);cursor=end
             if now>=auth_until:
                 reason="auth_lease_expired";close_code=1008;_send(handler.connection,8,struct.pack("!H",close_code));break
+            if renew_hint and not hinted and auth_until-now<=RENEW_HINT:
+                _send(handler.connection,1,b'{"type":"renew"}');hinted=True
             if now>=ping_at:
                 _send(handler.connection,9,struct.pack("!I",int(now)&0xffffffff));ping_at=now+25
                 if now-last_pong>75:reason="heartbeat_timeout";close_code=4002;break
             if now-last_state>=2:
                 _send(handler.connection,1,json.dumps({"type":"state","session":session.state(),"sequence":cursor},separators=(",",":")).encode());last_state=now
+            # The wake pipe is watched even while paused, so a takeover or the shell exiting is seen at once.
             wake=session.wake_r
             try:
                 readable,_,_=select.select([handler.connection]+([wake] if wake>=0 else []),[],[],1.0)
@@ -591,6 +653,10 @@ def websocket(handler):
                 rows,cols=message.get("rows"),message.get("cols")
                 if not isinstance(rows,int) or not isinstance(cols,int):raise ValueError("Invalid terminal size")
                 session.resize(rows,cols)
+            elif kind=="ack":
+                # Invalid, stale or future acks are ignored: they must never close a working terminal.
+                value=message.get("sequence")
+                if flow and isinstance(value,int) and not isinstance(value,bool) and acked<value<=cursor:acked=value
             elif kind=="heartbeat":
                 _send(handler.connection,1,json.dumps({"type":"heartbeat","at":message.get("at")},separators=(",",":")).encode())
             elif kind=="reauth":
@@ -598,7 +664,7 @@ def websocket(handler):
                 if not renewed or renewed[0]!=session.owner:
                     reason="reauth_rejected";close_code=1008;server_logs.record("terminal.auth_refresh",handler.client_address[0],outcome="rejected",auth_result="rejected",session_ref=session_ref,connection_state="CONNECTED",disconnect_reason=reason)
                     _send(handler.connection,8,struct.pack("!H",close_code));break
-                auth_until=time.monotonic()+AUTH_LEASE
+                auth_until=time.monotonic()+AUTH_LEASE;hinted=False
                 server_logs.record("terminal.auth_refresh",handler.client_address[0],outcome="success",auth_result="authorized",session_ref=session_ref,connection_state="CONNECTED")
                 _send(handler.connection,1,b'{"type":"authorized"}')
             else:raise ValueError("Unsupported terminal message")
@@ -612,6 +678,7 @@ def websocket(handler):
     except (OSError,EOFError,TimeoutError):reason="transport_error"
     except (ValueError,UnicodeError,json.JSONDecodeError):reason="invalid_protocol_message";close_code=1002
     finally:
+        if flow:session.release_output(control)
         session.detach(control);handler.close_connection=True
         server_logs.record("terminal.websocket_closed",handler.client_address[0],outcome="closed",session_ref=session_ref,connection_state="RECONNECTING",disconnect_reason=reason,close_code=close_code)
 

@@ -147,3 +147,5 @@ export const FONT_FAMILIES = [
 export const SCROLLBACK_OPTIONS = [5000, 10000, 20000, 50000] as const;
 export const CURSOR_STYLES = ['block', 'bar', 'underline'] as const;
 export const EXTRA_KEYS_MODES = ['auto', 'on', 'off'] as const;
+/** `auto`: GPU (WebGL) rendering when the device supports it; `compatible`: always xterm's DOM renderer. */
+export const RENDERER_MODES = ['auto', 'compatible'] as const;

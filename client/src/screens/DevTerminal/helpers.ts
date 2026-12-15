@@ -1,5 +1,13 @@
 import type { TerminalSession } from '../../utils/api_request/terminal';
-import { CURSOR_STYLES, EXTRA_KEYS_MODES, FONT_FAMILIES, SCROLLBACK_OPTIONS, TERMINAL_THEMES, type TerminalThemeId } from './themes';
+import {
+	CURSOR_STYLES,
+	EXTRA_KEYS_MODES,
+	FONT_FAMILIES,
+	RENDERER_MODES,
+	SCROLLBACK_OPTIONS,
+	TERMINAL_THEMES,
+	type TerminalThemeId,
+} from './themes';
 
 /* ---------- Keys ---------- */
 
@@ -204,6 +212,7 @@ export const nextSessionAfterRemoval = (remaining: TerminalSession[], heldByOthe
 
 export type CursorStyle = (typeof CURSOR_STYLES)[number];
 export type ExtraKeysMode = (typeof EXTRA_KEYS_MODES)[number];
+export type RendererMode = (typeof RENDERER_MODES)[number];
 export type TerminalSettings = {
 	fontSize: number;
 	fontFamily: string;
@@ -212,6 +221,7 @@ export type TerminalSettings = {
 	cursorStyle: CursorStyle;
 	theme: TerminalThemeId;
 	extraKeysMode: ExtraKeysMode;
+	renderer: RendererMode;
 };
 
 export const FONT_SIZE_MIN = 10;
@@ -226,6 +236,7 @@ export const DEFAULT_SETTINGS: TerminalSettings = {
 	cursorStyle: 'block',
 	theme: 'midnight',
 	extraKeysMode: 'auto',
+	renderer: 'auto',
 };
 
 export const clampFontSize = (value: number): number =>
@@ -250,6 +261,7 @@ export const normalizeSettings = (raw: unknown): TerminalSettings => {
 		theme: pick(Object.keys(TERMINAL_THEMES) as TerminalThemeId[], value.theme, DEFAULT_SETTINGS.theme),
 		// The classic Dev page stores a boolean `extraKeys`; honour an explicit "off" from it.
 		extraKeysMode: pick(EXTRA_KEYS_MODES, value.extraKeysMode, value.extraKeys === false ? 'off' : DEFAULT_SETTINGS.extraKeysMode),
+		renderer: pick(RENDERER_MODES, value.renderer, DEFAULT_SETTINGS.renderer),
 	};
 };
 

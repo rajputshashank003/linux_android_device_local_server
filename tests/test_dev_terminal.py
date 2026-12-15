@@ -128,6 +128,13 @@ class DevTerminalTests(unittest.TestCase):
         status, asset = self.api('/assets/xterm/xterm.js')
         self.assertEqual(status, 200)
         self.assertGreater(len(asset), 300000)
+        # The optional GPU renderer is served from the same pinned allowlist, and also needs authentication.
+        status, webgl = self.api('/assets/xterm/addon-webgl.js')
+        self.assertEqual(status, 200)
+        self.assertIn(b'WebglAddon', webgl[:400])
+        with self.assertRaises(HTTPError) as denied_webgl:
+            urlopen(self.request('/assets/xterm/addon-webgl.js', auth=False), timeout=3)
+        self.assertEqual(denied_webgl.exception.code, 401)
         with self.assertRaises(HTTPError) as missing:
             urlopen(self.request('/assets/xterm/not-a-file.js'), timeout=3)
         self.assertEqual(missing.exception.code, 404)
