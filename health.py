@@ -147,6 +147,8 @@ def _reliability_snapshot(model_info=None):
             'processes': processes,
             'recoveryAttemptsExceeded': persisted.get('recoveryAttemptsExceeded',[])[-5:],
             'recentEvents': persisted.get('events',[])[-12:],
+            'lastHeartbeat': persisted.get('lastHeartbeat'),
+            'outages': persisted.get('outages',[])[-10:],
         }
     except Exception as exc:
         return {'state':'unavailable','error':type(exc).__name__}

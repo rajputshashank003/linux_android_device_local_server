@@ -30,12 +30,12 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 | /api/conversations?owner= and /api/conversations/<id>?owner= | Owner-scoped persistent conversations. |
 | /api/agentic/activity?owner=&after=&limit=&requestId=&conversationId= | Bounded owner-scoped in-memory activity. |
 | /api/rag/status | Index job/doc status. |
-| /api/health/live, /api/health/ready, /api/health?probe= | Liveness, DB readiness, broader health; authenticated. |
+| /api/health/live, /api/health/ready, /api/health?probe= | Liveness, DB readiness, broader health; authenticated. `reliability` includes `lastHeartbeat` and the newest 10 `outages`. |
 | /api/agentic/metrics/memory | Measured memory, nullable if unavailable. |
 | /api/database/overview and /api/database/table?name=&page=&limit=&search=&sort=&direction= | Read-only schema/table data; maximum 100 rows per page. |
 | /api/hosting/status, /api/hosting/apps, /api/hosting/apps/<id>, /api/hosting/apps/<id>/logs | Runtime inventory, deployments, diagnostics/log tail. |
 | /api/direct-hosting/status and /api/direct-hosting/logs | Optional direct-host status/logs. |
-| /api/logs?limit= | Redacted bounded events. |
+| /api/logs?limit= | Redacted bounded events plus component tails: `outages`, `reliability` (supervisor journal), `supervisor` (`~/.local/state/myforever/supervisor.log`), `android-watchdog`, `cloudflared`, `local-ai`, `direct-proxy`, `dns-updater`, and `manual-start` when `myserver.log` exists. |
 | /api/dev/status and /api/dev/sessions | PTY capability and sessions. |
 
 ## Mutations
