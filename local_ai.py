@@ -109,10 +109,15 @@ def _minimum_available_mb(model_id=None):
 
 
 def _parse_llama_build(*values):
-    """Extract an official llama.cpp bNNNNN build number when the runtime exposes one."""
+    """Extract the llama.cpp build number: a release tag (b11960) or `--version` output (version: 11960 (abc1234))."""
     for value in values:
-        match = re.search(r"\bb(\d{4,6})\b", str(value or ""), re.IGNORECASE)
+        text = str(value or "")
+        match = re.search(r"\bb(\d{4,6})\b", text, re.IGNORECASE)
         if match:
+            return int(match.group(1))
+        # Upstream builds print the number without the "b"; Termux prints "version: 0 (unknown)", which is not a build.
+        match = re.search(r"\bversion:\s*(\d{1,6})\s*\(", text, re.IGNORECASE)
+        if match and int(match.group(1)) > 0:
             return int(match.group(1))
     return None
 

@@ -33,6 +33,17 @@ class LocalAITests(unittest.TestCase):
         self.assertEqual(local_ai._parse_llama_build('llama.cpp b11960'), 11960)
         self.assertIsNone(local_ai._parse_llama_build('version: 0 (unknown)', 'unknown'))
 
+    def test_llama_build_parser_reads_upstream_version_output(self):
+        # Upstream llama-server --version prints the build without the "b" prefix.
+        self.assertEqual(local_ai._parse_llama_build('version: 11960 (3e8d6b1d)\nbuilt with cc'), 11960)
+        self.assertEqual(local_ai._parse_llama_build('version: 9590 (abc1234)'), 9590)
+        # Termux's unknown build must still fall through to the dpkg package version.
+        self.assertEqual(local_ai._parse_llama_build('version: 0 (unknown)', '0.0.0-b12001'), 12001)
+        compatibility = local_ai._runtime_compatibility(local_ai.MODEL_LFM3_ID, {
+            'available': True, 'version': 'version: 12000 (abc1234)',
+            'build': local_ai._parse_llama_build('version: 12000 (abc1234)')})
+        self.assertIs(compatibility['compatible'], True)
+
     def test_runtime_info_uses_termux_package_build_when_binary_version_is_unknown(self):
         import subprocess
         calls = []
