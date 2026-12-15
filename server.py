@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import zipfile
+import gzip
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlsplit, parse_qs
@@ -180,9 +181,49 @@ def _guarded(method):
 ASYNC_ROUTES = frozenset(("/api/agentic/ask", "/api/agent/ask", "/api/local-ai/chat", "/api/local-ai/documents/summarize"))
 
 
+# Replies of at least this size are gzipped for clients that accept it (JSON, HTML, JS, CSS, SVG). Over the tunnel
+# this cuts the React bundle and large API lists to about a quarter. Downloads and file streams are never compressed.
+GZIP_MIN_BYTES = 1024
+_COMPRESSIBLE = ("application/json", "text/html", "text/css", "text/plain", "text/javascript",
+                 "application/javascript", "image/svg+xml", "application/manifest+json")
+_GZIP_CACHE = {}          # immutable build assets: path -> (mtime_ns, size, gzipped bytes)
+_GZIP_CACHE_LOCK = threading.Lock()
+GZIP_CACHE_ENTRIES = 64
+
+
+def _gzipped(body, cache_key=None):
+    if cache_key is not None:
+        with _GZIP_CACHE_LOCK:
+            hit = _GZIP_CACHE.get(cache_key[0])
+            if hit and hit[:2] == cache_key[1:]:
+                return hit[2]
+    data = gzip.compress(body, compresslevel=6, mtime=0)
+    if cache_key is not None:
+        with _GZIP_CACHE_LOCK:
+            if len(_GZIP_CACHE) >= GZIP_CACHE_ENTRIES:
+                _GZIP_CACHE.pop(next(iter(_GZIP_CACHE)))
+            _GZIP_CACHE[cache_key[0]] = (*cache_key[1:], data)
+    return data
+
+
+REQUEST_QUEUE_SIZE = 64
+
+
+def MyForeverHTTPServer(address, handler):
+    """The module's ThreadingHTTPServer with a deeper accept queue: a page load opens many parallel requests, and the
+    default queue of 5 can refuse some. Looked up by name at call time, so tests can still replace that class."""
+    base = ThreadingHTTPServer
+    if isinstance(base, type):
+        base = type("MyForeverHTTPServer", (base,), {"request_queue_size": REQUEST_QUEUE_SIZE})
+    return base(address, handler)
+
+
 class FileHandler(BaseHTTPRequestHandler):
     server_version = "TermuxFileServer/1.2"
     sys_version = ""
+    # A client that stops sending or reading for this long is dropped instead of holding a thread forever.
+    # WebSocket handlers set their own socket timeouts after the upgrade.
+    timeout = 60
 
     def authenticate(self):
         try:
@@ -231,13 +272,23 @@ class FileHandler(BaseHTTPRequestHandler):
         self.json_reply(403, {"error":"Cross-origin state-changing requests are not allowed."})
         return False
 
-    def reply(self, status, body=b"", content_type="text/plain; charset=utf-8", headers=()):
+    def _accepts_gzip(self):
+        accepted = (self.headers.get("Accept-Encoding", "") if getattr(self, "headers", None) else "").lower()
+        return any(part.split(";")[0].strip() == "gzip" and not part.replace(" ", "").endswith("q=0")
+                   for part in accepted.split(","))
+
+    def reply(self, status, body=b"", content_type="text/plain; charset=utf-8", headers=(), cache_key=None):
         try:
+            extra = tuple(headers)
+            names = {key.lower() for key, _ in extra}
+            if (body and len(body) >= GZIP_MIN_BYTES and "content-encoding" not in names
+                    and content_type.split(";")[0].strip().lower() in _COMPRESSIBLE and self._accepts_gzip()):
+                body = _gzipped(body, cache_key)
+                extra += (("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding"))
+                names |= {"content-encoding", "vary"}
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
-            extra = tuple(headers)
-            names = {key.lower() for key, _ in extra}
             self.send_header("X-Content-Type-Options", "nosniff")
             if "cache-control" not in names:
                 self.send_header("Cache-Control", "no-store")
@@ -306,10 +357,11 @@ class FileHandler(BaseHTTPRequestHandler):
             if asset is None:
                 self.reply(404, b"Not found")
                 return
+            info = asset.stat()
             self.reply(200, asset.read_bytes(), frontend_serving.asset_content_type(asset), (
                 ("Cache-Control", "private, max-age=31536000, immutable"),
                 ("Content-Security-Policy", "default-src 'none'"),
-            ))
+            ), cache_key=(str(asset), info.st_mtime_ns, info.st_size))
             return
         # Keep the previous authenticated Agentic Chat query URL working while
         # the bare root becomes the static public landing page.
@@ -406,7 +458,7 @@ class FileHandler(BaseHTTPRequestHandler):
         elif route.path == "/api/health/ready":
             try:
                 import app_db
-                database=app_db.health()
+                database=app_db.ready()
                 self.json_reply(200 if database.get("state")=="healthy" else 503, {"state":"ready" if database.get("state")=="healthy" else "degraded","database":database.get("state")})
             except Exception as exc:self.json_reply(503,{"state":"degraded","database":"unavailable","error":type(exc).__name__})
         elif route.path == "/api/health":
@@ -1464,7 +1516,7 @@ def main():
     if notice:
         print(f"[WARN] {notice}", flush=True)
     try:
-        server = ThreadingHTTPServer((args.host, args.port), FileHandler)
+        server = MyForeverHTTPServer((args.host, args.port), FileHandler)
     except OSError as exc:
         raise SystemExit(f"Could not bind server: {exc}")
     server.password = password

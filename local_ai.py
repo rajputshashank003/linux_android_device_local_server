@@ -348,8 +348,32 @@ def optimize_memory():
             "message": "Measured supported RAM, process, runtime, CPU, and storage values before and after. Android system caches were not cleared."}
 
 
+# status() is polled every few seconds by several screens. Finding the runtime (PID file, or a /proc scan when the PID
+# file is gone) and its /health call are reused for a short time; any load, unload or PID-file change gets a fresh probe.
+STATUS_PROBE_TTL = 2.0
+STATUS_MISSING_TTL = 10.0
+_probe_cache = {'key': None, 'at': 0.0, 'pid': None, 'loaded': False}
+
+
+def _runtime_probe():
+    try: pid_mtime = PID_FILE.stat().st_mtime_ns
+    except OSError: pid_mtime = None
+    with _load_state_lock: state_key = (_load_state.get('loading'), _load_state.get('updatedAt'))
+    key = (_active_model_id(), pid_mtime, state_key)
+    now = time.monotonic(); cached = _probe_cache
+    if cached['key'] == key and now - cached['at'] < (STATUS_PROBE_TTL if cached['pid'] else STATUS_MISSING_TTL):
+        return cached['pid'], cached['loaded']
+    pid = _pid(); loaded = bool(pid and _health())
+    cached.update(key=key, at=now, pid=pid, loaded=loaded)
+    return pid, loaded
+
+
+def _forget_probe():
+    _probe_cache.update(key=None)
+
+
 def status(model_id=None):
-    _mkdirs();active=_active_model_id();pid=_pid();loaded=bool(pid and _health());available=_memory()
+    _mkdirs();active=_active_model_id();pid,loaded=_runtime_probe();available=_memory()
     selected=model_id if model_id in MODELS else active
     if selected not in MODELS:
         try:selected=json.loads(STATE_FILE.read_text(encoding='utf-8')).get('preferredModel',MODEL_ID)
@@ -542,6 +566,7 @@ def activate(model_id):
         raise
     finally:
         with _load_state_lock: _load_state.update(loading=False, model=model_id, startedAt=None, updatedAt=time.time())
+        _forget_probe()
         _task_lock.release()
 
 def unload():
@@ -549,7 +574,7 @@ def unload():
     try:
         if not _active_job.acquire(blocking=False):raise RuntimeError('Local inference is running. Wait for it to finish before unloading.')
         try:
-            stopped=_stop(_pid());_save_model_state(active=None)
+            stopped=_stop(_pid());_save_model_state(active=None);_forget_probe()
             return {'loaded':False,'stopped':stopped}
         finally:_active_job.release()
     finally:_task_lock.release()
@@ -890,5 +915,10 @@ def _merge(batch):
 
 
 def logs():
-    try: return {'lines':[line[:400] for line in LOG_FILE.read_text(encoding='utf-8',errors='replace').splitlines()[-80:]]}
+    """The last 80 lines; reads only the end of the file, which llama-server can grow to many megabytes."""
+    try:
+        with LOG_FILE.open('rb') as stream:
+            stream.seek(max(0, LOG_FILE.stat().st_size - 64 * 1024))
+            text = stream.read().decode('utf-8', 'replace')
+        return {'lines':[line[:400] for line in text.splitlines()[-80:]]}
     except OSError: return {'lines':[]}

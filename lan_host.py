@@ -57,7 +57,10 @@ def _safe_public_probe_url(value):
 
 PUBLIC_PROBE_URL = _safe_public_probe_url(os.environ.get("MYFOREVER_PUBLIC_URL", ""))
 HEALTH_CHECK_INTERVAL_SECONDS = _int_setting("MYFOREVER_HEALTH_INTERVAL_SECONDS", 30, 10, 300)
-HEALTH_FAILURE_THRESHOLD = _int_setting("MYFOREVER_HEALTH_FAILURE_THRESHOLD", 3, 2, 10)
+# Five failed readiness probes (5 s timeout each) before a restart, since a restart ends every open terminal. While the
+# liveness endpoint still answers, the server is busy rather than stuck, so it gets twice as many probes.
+HEALTH_FAILURE_THRESHOLD = _int_setting("MYFOREVER_HEALTH_FAILURE_THRESHOLD", 5, 2, 10)
+READINESS_TIMEOUT_SECONDS = 5
 RESOURCE_CHECK_INTERVAL_SECONDS = 60
 DEFAULT_LOW_MEMORY_WARNING_BYTES = 256 * 1024 * 1024
 LOW_MEMORY_WARNING_BYTES = _int_setting(
@@ -352,8 +355,36 @@ def health_recovery_decision(state, consecutive_failures, threshold=HEALTH_FAILU
     return ("restart" if failures >= max(1, int(threshold)) else "wait"), failures
 
 
-def server_readiness(password_file=None, timeout=3):
-    """Probe authenticated local readiness without logging credentials or response data."""
+def restart_allowed(failures, alive, threshold=HEALTH_FAILURE_THRESHOLD):
+    """A server that fails readiness but still answers liveness is busy: restart only after twice the threshold."""
+    return not alive or failures >= 2 * max(1, int(threshold))
+
+
+def server_alive(password_file=None, timeout=READINESS_TIMEOUT_SECONDS):
+    """True when the authenticated liveness endpoint answers 200 (no database or other work behind it)."""
+    credential = _probe_credential(password_file)
+    if credential is None:
+        return False
+    conn = http.client.HTTPConnection("127.0.0.1", 8000, timeout=timeout)
+    try:
+        conn.request("GET", "/api/health/live", headers={"Authorization": "Basic " + credential})
+        response = conn.getresponse()
+        response.read(1024)
+        return response.status == 200
+    except (OSError, http.client.HTTPException, TimeoutError):
+        return False
+    finally:
+        conn.close()
+
+
+def _probe_credential(password_file=None):
+    try:
+        return _probe_credential_or_reason(password_file)[0]
+    except (OSError, UnicodeError):
+        return None
+
+
+def _probe_credential_or_reason(password_file=None):
     path = Path(password_file or os.environ.get(
         "TERMUX_SERVER_PASSWORD_FILE",
         str(Path.home() / ".config" / "myforever" / "server_password"),
@@ -362,14 +393,20 @@ def server_readiness(password_file=None, timeout=3):
         info = path.lstat()
         if (not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode)
                 or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077):
-            return "unverified", "private password file permissions are invalid"
+            return None, "private password file permissions are invalid"
         password = path.read_text(encoding="utf-8").rstrip("\r\n")
         if not password or "\x00" in password:
-            return "unverified", "private password file is empty or invalid"
+            return None, "private password file is empty or invalid"
     except (OSError, UnicodeError):
-        return "unverified", "private password file is unavailable or invalid"
+        return None, "private password file is unavailable or invalid"
+    return base64.b64encode(("admin:" + password).encode("utf-8")).decode("ascii"), ""
 
-    credential = base64.b64encode(("admin:" + password).encode("utf-8")).decode("ascii")
+
+def server_readiness(password_file=None, timeout=READINESS_TIMEOUT_SECONDS):
+    """Probe authenticated local readiness without logging credentials or response data."""
+    credential, reason = _probe_credential_or_reason(password_file)
+    if credential is None:
+        return "unverified", reason
     conn = http.client.HTTPConnection("127.0.0.1", 8000, timeout=timeout)
     try:
         conn.request("GET", "/api/health/ready", headers={"Authorization": "Basic " + credential})
@@ -883,6 +920,10 @@ def main():
                     journal.update(serviceState={"overall": "RECOVERING", "backend": "unhealthy", "database": "unknown", "tunnel": "unchanged"})
                     journal.record_event("WARN", "backend", "readiness_failed", f"Local readiness failed ({health_failures}/{HEALTH_FAILURE_THRESHOLD}); backend recovery threshold is enforced.")
                     print(f"Backend readiness check failed ({health_failures}/{HEALTH_FAILURE_THRESHOLD}): {detail}.", flush=True)
+                    if action == "restart" and not restart_allowed(health_failures, server_alive()):
+                        action = "wait"
+                        journal.record_event("WARN", "backend", "readiness_busy", f"Readiness failed {health_failures} times but the server still answers liveness; treating it as busy, not restarting yet.")
+                        print("Backend is busy (liveness answers); not restarting yet.", flush=True)
                     if action == "restart":
                         delay = jittered_restart_delay(restart_count)
                         print(f"Backend process is alive but repeatedly unhealthy; restarting only its managed server child after {delay}s.", flush=True)
