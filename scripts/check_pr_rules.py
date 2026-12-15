@@ -24,7 +24,7 @@ import sys
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[1]
-BRANCH_TYPES = ("feat", "fix", "chore", "docs", "refactor", "test", "perf", "ci", "build", "revert")
+BRANCH_TYPES = ("feat", "fix", "chore", "refactor")
 BRANCH_RE = re.compile(r"^(?:%s)-[a-z0-9][a-z0-9._-]{0,79}$" % "|".join(BRANCH_TYPES))
 # Branches made by bots or by the release process, not by contributors.
 EXEMPT_BRANCH_RE = re.compile(r"^(?:main|dependabot/.+|renovate/.+)$")

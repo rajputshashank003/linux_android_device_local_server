@@ -71,7 +71,7 @@ npm run e2e                      # Playwright; needs `npx playwright install chr
 
 ## Commits and pull requests
 
-- Name branches `<type>-<short-name>` with a dash, never a slash: `feat-smart-clipboard`, `fix-terminal-reconnect`, `chore-update-deps` (types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `perf`, `ci`, `build`, `revert`). CI rejects other names, including `feat/…`.
+- Name branches `<type>-<short-name>` with a dash, never a slash: `feat-smart-clipboard`, `fix-terminal-reconnect`, `chore-update-deps` (types: only `feat`, `fix`, `chore` and `refactor`). CI rejects other names, including `feat/…`.
 
 - Write clear commit messages in the imperative mood (`fix: keep clipboard edits during polling`). Conventional prefixes (`feat`, `fix`, `docs`, `test`, `chore`, `build`) are preferred.
 - The `commit-msg` hook rejects AI-tool attribution trailers (`Co-Authored-By: <AI tool>`, "Generated with …"). Human co-authors are fine.
