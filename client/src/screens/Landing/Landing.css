@@ -55,10 +55,10 @@
 	position: sticky;
 	top: 0;
 	z-index: 30;
-	border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
-	background: color-mix(in srgb, var(--bg) 78%, transparent);
-	backdrop-filter: saturate(1.6) blur(14px);
-	-webkit-backdrop-filter: saturate(1.6) blur(14px);
+	border-bottom: 1px solid var(--glass-border);
+	background: color-mix(in srgb, var(--bg) 74%, transparent);
+	-webkit-backdrop-filter: var(--glass-blur);
+	backdrop-filter: var(--glass-blur);
 }
 .land-header-inner {
 	display: flex;
@@ -510,17 +510,50 @@
 	gap: 16px;
 	min-height: 200px;
 	padding: 22px;
+	position: relative;
+	overflow: hidden;
 	border: 1px solid var(--line);
 	border-radius: var(--radius-lg);
 	background: var(--surface);
-	box-shadow: var(--shadow-xs);
+	box-shadow: var(--shadow-xs), var(--glass-highlight);
 	transition:
 		border-color var(--dur) var(--ease),
-		box-shadow var(--dur) var(--ease);
+		box-shadow var(--dur) var(--ease),
+		transform var(--dur) var(--ease-out);
 }
-.land-card:hover {
-	border-color: var(--line-strong);
-	box-shadow: var(--shadow);
+/* A soft accent light that follows the card on hover (static, cheap: no pointer tracking). */
+.land-card::after {
+	position: absolute;
+	inset: -40% -40% auto auto;
+	width: 70%;
+	aspect-ratio: 1;
+	border-radius: 50%;
+	background: radial-gradient(circle, var(--mesh-1), transparent 70%);
+	content: '';
+	opacity: 0;
+	transition: opacity var(--dur-slow) var(--ease);
+	pointer-events: none;
+}
+@media (hover: hover) {
+	.land-card:hover {
+		transform: translateY(-2px);
+		border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+		box-shadow: var(--shadow), var(--glass-highlight);
+	}
+	.land-card:hover::after {
+		opacity: 1;
+	}
+}
+[data-lite='true'] .land-card::after {
+	display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.land-card {
+		transition: none;
+	}
+	.land-card:hover {
+		transform: none;
+	}
 }
 .land-card.is-wide {
 	grid-column: span 2;

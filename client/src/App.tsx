@@ -6,7 +6,7 @@ import { DialogProvider } from './components/Dialog/DialogContext';
 import AppShell from './components/AppShell/AppShell';
 import TooltipLayer from './components/Tooltip/TooltipLayer';
 import Workspace from './screens/Workspace/Workspace';
-import { AgenticChat, DevTerminal, HostingDetails, HostingExisting, HostingNew, HostingOverview } from './routes/lazy_pages';
+import { AgenticChat, DevTerminal, Home, HostingDetails, HostingExisting, HostingNew, HostingOverview } from './routes/lazy_pages';
 /** Screen routes, shared by the page and by the tool side panel (which renders them in its own MemoryRouter). */
 const SCREEN_ROUTES = (
 	<>
@@ -34,6 +34,7 @@ export default function App(): React.JSX.Element {
 						<Routes>
 							<Route element={<AppShell panelRoutes={SCREEN_ROUTES} />}>
 								<Route path='/' element={<RootRoute />} />
+								<Route path='/home' element={<Home />} />
 								{SCREEN_ROUTES}
 								<Route path='*' element={<Navigate to='/admin' replace />} />
 							</Route>

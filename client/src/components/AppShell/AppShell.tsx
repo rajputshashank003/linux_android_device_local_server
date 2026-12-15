@@ -1,6 +1,6 @@
 import { Suspense, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
-import { LayoutGrid, PanelsTopLeft, Server, Sparkles, TerminalSquare } from 'lucide-react';
+import { House, LayoutGrid, PanelsTopLeft, Server, Sparkles, TerminalSquare } from 'lucide-react';
 import { CapabilitiesContext } from '../../context/CapabilitiesContext';
 import { readStorage, writeStorage } from '../../utils/storage';
 import ConnectionStatus from '../ConnectionStatus/ConnectionStatus';
@@ -17,10 +17,12 @@ import AppLink from './AppLink';
 import { routes_in_app } from './navigation';
 import MobileTabBar from './MobileTabBar';
 import { useTyping } from './useTyping';
+import { ShellNavigationContext } from './ShellNavigation';
 import { prefetch_when_idle } from '../../routes/lazy_pages';
 import './AppShell.css';
 
 export const PRIMARY_NAV = [
+	{ href: '/home', label: 'Home', icon: House, match: (path: string) => path === '/home' },
 	{ href: '/admin', label: 'Tools', icon: LayoutGrid, match: (path: string) => path === '/admin' || path === '/admin/login' },
 	{ href: '/agentic', label: 'Agentic', icon: Sparkles, match: (path: string) => path === '/agentic' },
 	{ href: '/host', label: 'Hosting', icon: Server, match: (path: string) => path.startsWith('/host') || path.startsWith('/deployed/') },
@@ -28,6 +30,7 @@ export const PRIMARY_NAV = [
 ] as const;
 
 const TITLES: Array<[(path: string) => boolean, string]> = [
+	[(path) => path === '/home', 'Home'],
 	[(path) => path === '/agentic', 'Agentic Chat'],
 	[(path) => path === '/host', 'Hosting'],
 	[(path) => path === '/host/new', 'New deployment · Hosting'],
@@ -191,10 +194,10 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 			</a>
 			<header className='app-header'>
 				<div className='app-header-inner'>
-					<a className='app-brand' href='/admin' aria-label='MyFile home'>
+					<AppLink className='app-brand' href='/home' label='MyFile home' onNavigate={go}>
 						<BrandMark />
 						<span>MyFile</span>
-					</a>
+					</AppLink>
 					{!narrow && (
 						<nav className='app-nav' aria-label='Primary'>
 							{navItems.map(({ href, label, icon: Icon, current }) => (
@@ -247,9 +250,11 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 				<SidePanelSplit split={split} className='app-split' paneId={PANEL_ID} label='Resize tool panel' pane={narrow ? null : toolPanel}>
 					{/* Keyed by path: each page mounts fresh. The panel lives outside it and survives in-app navigation. */}
 					<main id='main' className='app-main' key={location.pathname}>
-						<Suspense fallback={<PageLoading />}>
-							<Outlet />
-						</Suspense>
+						<ShellNavigationContext.Provider value={go}>
+							<Suspense fallback={<PageLoading />}>
+								<Outlet />
+							</Suspense>
+						</ShellNavigationContext.Provider>
 					</main>
 				</SidePanelSplit>
 				{narrow && drawerOpen && (

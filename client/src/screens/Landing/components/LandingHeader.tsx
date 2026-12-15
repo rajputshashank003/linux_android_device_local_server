@@ -31,7 +31,7 @@ export default function LandingHeader(): React.JSX.Element {
 						<Star aria-hidden='true' className='land-gh-star' />
 					</a>
 					<ThemeToggle />
-					<a className='button primary land-header-cta' href='/admin'>
+					<a className='button primary land-header-cta' href='/home'>
 						Open workspace
 						<ArrowRight aria-hidden='true' />
 					</a>

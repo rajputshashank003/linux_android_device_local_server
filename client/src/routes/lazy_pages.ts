@@ -6,6 +6,7 @@ import { is_lite } from '../utils/lite_mode';
  * prefetched when its link is hovered or focused, and once the browser is idle (not in lite mode).
  */
 const LOADERS = {
+	home: () => import('../screens/Home/Home'),
 	agentic: () => import('../screens/AgenticChat/AgenticChat'),
 	terminal: () => import('../screens/DevTerminal/DevTerminal'),
 	hostingOverview: () => import('../screens/HostingOverview/HostingOverview'),
@@ -14,6 +15,7 @@ const LOADERS = {
 	hostingDetails: () => import('../screens/HostingDetails/HostingDetails'),
 };
 
+export const Home = lazy(LOADERS.home);
 export const AgenticChat = lazy(LOADERS.agentic);
 export const DevTerminal = lazy(LOADERS.terminal);
 export const HostingOverview = lazy(LOADERS.hostingOverview);
@@ -31,7 +33,8 @@ const start = (key: keyof typeof LOADERS) => {
 /** Starts downloading the code of the page at `href` (no-op for pages already loaded or not split out). */
 export const prefetch_page = (href: string): void => {
 	const pathname = href.split(/[?#]/)[0];
-	if (pathname === '/agentic') start('agentic');
+	if (pathname === '/home') start('home');
+	else if (pathname === '/agentic') start('agentic');
 	else if (pathname === '/dev') start('terminal');
 	else if (pathname === '/host') start('hostingOverview');
 	else if (pathname === '/host/new') start('hostingNew');
@@ -42,7 +45,7 @@ export const prefetch_page = (href: string): void => {
 /** Once the page is idle, fetch the main pages so the first visit to each is instant. Skipped in lite mode. */
 export const prefetch_when_idle = (): (() => void) => {
 	if (is_lite()) return () => undefined;
-	const run = () => ['/agentic', '/dev', '/host'].forEach(prefetch_page);
+	const run = () => ['/home', '/agentic', '/dev', '/host'].forEach(prefetch_page);
 	const idle = (window as Window & { requestIdleCallback?: (fn: () => void, options?: { timeout: number }) => number }).requestIdleCallback;
 	if (idle) {
 		const id = idle(run, { timeout: 4000 });

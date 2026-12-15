@@ -20,7 +20,7 @@ export default function LandingHero(): React.JSX.Element {
 					control.
 				</p>
 				<div className='land-cta-row'>
-					<a className='button primary lg land-cta' href='/admin'>
+					<a className='button primary lg land-cta' href='/home'>
 						Open workspace
 						<ArrowRight aria-hidden='true' />
 					</a>
