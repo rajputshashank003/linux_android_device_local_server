@@ -4,7 +4,8 @@ import { toast, Toaster } from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { CapabilitiesProvider } from '../../context/CapabilitiesContext';
 import { DialogProvider } from '../../components/Dialog/DialogContext';
-import { agentApi, type LocalStatus } from '../../utils/api_request/agent';
+import { agentApi, contextApi, type LocalStatus } from '../../utils/api_request/agent';
+import { clipboardApi } from '../../utils/api_request/clipboard';
 import Agent from './Agent';
 
 vi.mock('../../utils/api_request/agent', () => ({
@@ -21,7 +22,9 @@ vi.mock('../../utils/api_request/agent', () => ({
 		tags: vi.fn(),
 		ragAction: vi.fn(),
 	},
+	contextApi: { preview: vi.fn() },
 }));
+vi.mock('../../utils/api_request/clipboard', () => ({ clipboardApi: { folders: vi.fn() } }));
 
 const ALL_ON = { localAI: true, rag: true, memoryOptimization: true, agent: true };
 const READY: LocalStatus = {
@@ -60,6 +63,7 @@ describe('Agent', () => {
 		vi.mocked(agentApi.ask).mockResolvedValue({ answer: 'Answer text', sources: [{ path: 'notes.txt' }] });
 		vi.mocked(agentApi.localAction).mockResolvedValue({});
 		vi.mocked(agentApi.localLogs).mockResolvedValue({ lines: ['llama: ready'] });
+		vi.mocked(clipboardApi.folders).mockResolvedValue({ folders: [], maxFolders: 100 });
 	});
 
 	it('keeps a running log of questions and answers', async () => {
@@ -256,5 +260,43 @@ describe('Agent', () => {
 		expect(screen.getByText('Close other apps.')).toBeInTheDocument();
 		await user.click(screen.getByRole('button', { name: 'Retry loading' }));
 		expect(agentApi.localAction).toHaveBeenLastCalledWith('models/activate', { model: 'local-model' });
+	});
+	it('sends @clipboard mentions from the Agent composer, with a preview only for OpenRouter', async () => {
+		vi.mocked(contextApi.preview).mockResolvedValue({ items: [{ id: 2, title: 'Notes', pinned: true, secrets: 0 }], matched: 1 });
+		vi.mocked(agentApi.ask).mockResolvedValueOnce({
+			answer: 'From the clipboard',
+			sources: [{ kind: 'clipboard', id: 2, name: 'Notes' }],
+		});
+		const user = userEvent.setup();
+		renderAgent();
+		const box = await screen.findByRole('textbox', { name: 'Ask the agent' });
+		await user.type(box, 'summarise @');
+		await user.click(await screen.findByRole('option', { name: 'Clipboard · Pinned' }));
+		await user.type(box, 'please');
+		await user.click(screen.getByRole('button', { name: 'Ask' }));
+		const dialog = await screen.findByRole('dialog', { name: 'Send clipboard text to OpenRouter?' });
+		await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+		expect(await screen.findByText('From the clipboard')).toBeInTheDocument();
+		expect(agentApi.ask).toHaveBeenCalledWith({
+			question: 'summarise please',
+			model: 'remote',
+			selected: [],
+			mentions: [{ source: 'clipboard', scope: 'pinned' }],
+		});
+		expect(screen.getByText('Clipboard: Notes')).toBeInTheDocument();
+	});
+
+	it('sends @clipboard mentions to the local model without a preview', async () => {
+		useLocal();
+		vi.mocked(agentApi.localChat).mockResolvedValue({ answer: 'Local answer', sources: [] });
+		const user = userEvent.setup();
+		renderAgent();
+		const box = await screen.findByRole('textbox', { name: 'Ask the agent' });
+		await user.type(box, '@clip');
+		await user.keyboard('{Enter}');
+		await user.type(box, 'what is new?{Enter}');
+		expect(await screen.findByText('Local answer')).toBeInTheDocument();
+		expect(agentApi.localChat).toHaveBeenCalledWith(expect.objectContaining({ mentions: [{ source: 'clipboard', scope: 'all' }] }));
+		expect(contextApi.preview).not.toHaveBeenCalled();
 	});
 });

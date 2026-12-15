@@ -4,7 +4,8 @@ import { MemoryRouter } from 'react-router-dom';
 import { toast, Toaster } from 'react-hot-toast';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { DialogProvider } from '../../components/Dialog/DialogContext';
-import { agentApi, agenticApi, type AgentConfig, type LocalStatus } from '../../utils/api_request/agent';
+import { agentApi, agenticApi, contextApi, type AgentConfig, type LocalStatus } from '../../utils/api_request/agent';
+import { clipboardApi } from '../../utils/api_request/clipboard';
 import AgenticChat from './AgenticChat';
 
 vi.mock('../../utils/api_request/agent', () => ({
@@ -25,7 +26,9 @@ vi.mock('../../utils/api_request/agent', () => ({
 		ask: vi.fn(),
 		activity: vi.fn(),
 	},
+	contextApi: { preview: vi.fn() },
 }));
+vi.mock('../../utils/api_request/clipboard', () => ({ clipboardApi: { folders: vi.fn() } }));
 
 const CONFIG: AgentConfig = { configured: true, models: [{ id: 'remote-a', label: 'Remote A' }] };
 const LOCAL: LocalStatus = {
@@ -62,6 +65,7 @@ describe('AgenticChat', () => {
 		vi.mocked(agenticApi.conversation).mockResolvedValue({ id: 'c1', title: 'New chat', messages: [] });
 		vi.mocked(agenticApi.create).mockResolvedValue({ id: 'c1', title: 'New chat', updated_at: Date.now() / 1000 });
 		vi.mocked(agenticApi.ask).mockResolvedValue({ answer: 'world' });
+		vi.mocked(clipboardApi.folders).mockResolvedValue({ folders: [{ id: 7, name: 'Work', count: 1, created: null }], maxFolders: 100 });
 		vi.mocked(agenticApi.activity).mockResolvedValue({ events: [], cursor: 0, state: 'available', retained: 0 });
 	});
 
@@ -260,5 +264,78 @@ describe('AgenticChat', () => {
 		expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('hello');
 		await user.click(screen.getByRole('button', { name: 'Retry' }));
 		await waitFor(() => expect(agenticApi.ask).toHaveBeenCalledTimes(2));
+	});
+	it('adds @clipboard context from the menu and sends it as structured mentions after the cloud preview', async () => {
+		vi.mocked(contextApi.preview).mockResolvedValue({
+			items: [{ id: 4, title: 'Wi-Fi notes', folder: 'Work', pinned: false, secrets: 1 }],
+			matched: 1,
+		});
+		const user = userEvent.setup();
+		renderChat();
+		await screen.findByText('No saved conversations yet.');
+		const box = screen.getByRole('textbox', { name: 'Message' });
+		await user.type(box, 'wifi password? @wo');
+		const menu = await screen.findByRole('listbox', { name: 'Context sources' });
+		expect(
+			within(menu)
+				.getAllByRole('option')
+				.map((option) => option.textContent),
+		).toEqual(['Clipboard · Work']);
+		await user.keyboard('{Enter}');
+		expect(screen.queryByRole('listbox', { name: 'Context sources' })).not.toBeInTheDocument();
+		expect(box).toHaveValue('wifi password? ');
+		expect(screen.getByRole('list', { name: 'Added context' })).toHaveTextContent('Clipboard · Work');
+		expect(agenticApi.ask).not.toHaveBeenCalled();
+		await user.click(screen.getByRole('button', { name: 'Send' }));
+		const dialog = await screen.findByRole('dialog', { name: 'Send clipboard text to OpenRouter?' });
+		expect(dialog).toHaveTextContent('Wi-Fi notes');
+		expect(dialog).toHaveTextContent('1 secret-looking value(s) will be hidden');
+		await user.click(within(dialog).getByRole('button', { name: 'Send' }));
+		await waitFor(() =>
+			expect(agenticApi.ask).toHaveBeenCalledWith(
+				expect.objectContaining({ question: 'wifi password?', mentions: [{ source: 'clipboard', scope: 'folder', folderId: 7 }] }),
+			),
+		);
+		expect(screen.queryByRole('list', { name: 'Added context' })).not.toBeInTheDocument();
+	});
+
+	it('cancelling the cloud preview keeps the draft and mentions and sends nothing', async () => {
+		vi.mocked(contextApi.preview).mockResolvedValue({ items: [], matched: 0 });
+		const user = userEvent.setup();
+		renderChat();
+		await screen.findByText('No saved conversations yet.');
+		const box = screen.getByRole('textbox', { name: 'Message' });
+		await user.type(box, '@');
+		await user.click(await screen.findByRole('option', { name: 'Clipboard' }));
+		await user.type(box, 'anything new?');
+		await user.click(screen.getByRole('button', { name: 'Send' }));
+		const dialog = await screen.findByRole('dialog', { name: 'No clipboard entries match' });
+		await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+		expect(agenticApi.ask).not.toHaveBeenCalled();
+		expect(agenticApi.create).not.toHaveBeenCalled();
+		expect(box).toHaveValue('anything new?');
+		expect(screen.getByRole('list', { name: 'Added context' })).toHaveTextContent('Clipboard');
+	});
+
+	it('the local provider sends mentions without a preview, and Escape closes the menu', async () => {
+		window.localStorage.setItem('myforever-agentic-provider', 'local');
+		const user = userEvent.setup();
+		renderChat();
+		await screen.findByText('No saved conversations yet.');
+		const box = screen.getByRole('textbox', { name: 'Message' });
+		await user.type(box, '@pin');
+		expect(await screen.findByRole('option', { name: 'Clipboard · Pinned' })).toBeInTheDocument();
+		await user.keyboard('{Escape}');
+		expect(screen.queryByRole('listbox', { name: 'Context sources' })).not.toBeInTheDocument();
+		await user.clear(box);
+		await user.type(box, 'what is pinned @pin');
+		await user.keyboard('{Tab}');
+		await user.type(box, '{Enter}');
+		await waitFor(() =>
+			expect(agenticApi.ask).toHaveBeenCalledWith(
+				expect.objectContaining({ provider: 'local', mentions: [{ source: 'clipboard', scope: 'pinned' }] }),
+			),
+		);
+		expect(contextApi.preview).not.toHaveBeenCalled();
 	});
 });

@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, type FormEvent, type KeyboardEvent } from 'react';
 import { ArrowUp, X } from 'lucide-react';
+import MentionChips from '../../../components/MentionMenu/MentionChips';
+import MentionMenu from '../../../components/MentionMenu/MentionMenu';
 import { useAgenticContext } from '../context';
 import { MAX_CHARS } from '../helpers';
 import AttachMenu from './AttachMenu';
@@ -7,8 +9,7 @@ import ModelPicker from './ModelPicker';
 
 /** Translucent rounded composer: auto-growing textarea, attachment pills, model pill, counter, send. */
 export default function Composer(): React.JSX.Element {
-	const { draft, setDraft, send, sending, attachments, detach } = useAgenticContext();
-	const input = useRef<HTMLTextAreaElement>(null);
+	const { draft, send, sending, attachments, detach, composerInput: input, mentions, models } = useAgenticContext();
 	const over = draft.length > MAX_CHARS;
 	const disabled = Boolean(sending) || !draft.trim() || over;
 
@@ -17,7 +18,7 @@ export default function Composer(): React.JSX.Element {
 		if (!node) return;
 		node.style.height = 'auto';
 		node.style.height = `${Math.min(node.scrollHeight, 240)}px`;
-	}, [draft]);
+	}, [draft, input]);
 
 	const onSubmit = useCallback(
 		(event: FormEvent) => {
@@ -28,16 +29,19 @@ export default function Composer(): React.JSX.Element {
 	);
 	const onKeyDown = useCallback(
 		(event: KeyboardEvent<HTMLTextAreaElement>) => {
+			if (mentions.on_key_down(event)) return;
 			if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
 				event.preventDefault();
 				if (!disabled) void send();
 			}
 		},
-		[disabled, send],
+		[disabled, send, mentions],
 	);
 
 	return (
 		<form className='agentic-composer' onSubmit={onSubmit} aria-busy={Boolean(sending)}>
+			<MentionMenu mentions={mentions} id='agentic-mention-menu' cloud={models.provider === 'openrouter'} />
+			<MentionChips mentions={mentions} disabled={Boolean(sending)} />
 			{attachments.length > 0 && (
 				<ul className='agentic-attachments' aria-label='Attached files'>
 					{attachments.map((file) => (
@@ -54,10 +58,16 @@ export default function Composer(): React.JSX.Element {
 				ref={input}
 				className='agentic-input'
 				aria-label='Message'
-				placeholder='Ask anything…'
+				placeholder='Ask anything… Type @ to add clipboard context'
 				rows={1}
 				value={draft}
-				onChange={(event) => setDraft(event.target.value)}
+				aria-autocomplete='list'
+				aria-expanded={mentions.open}
+				aria-controls={mentions.open ? 'agentic-mention-menu' : undefined}
+				aria-activedescendant={mentions.open && mentions.options.length ? `agentic-mention-menu-${mentions.active}` : undefined}
+				onChange={mentions.on_change}
+				onSelect={mentions.on_select_caret}
+				onBlur={mentions.close}
 				onKeyDown={onKeyDown}
 			/>
 			<div className='agentic-composer-bar'>

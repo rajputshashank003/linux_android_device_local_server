@@ -1,9 +1,13 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
+import { useDialog } from '../../components/Dialog/DialogContext';
+import { confirm_cloud_context } from '../../components/MentionMenu/confirmCloudContext';
+import useMentions from '../../components/MentionMenu/useMentions';
 import { agentApi, type AgentConfig, type AgentFile, type AgentProvider, type LocalStatus } from '../../utils/api_request/agent';
 import { promptLocalModel } from './components/ModelToast';
 import type { AgentLogEntry } from './context';
 import { errorText, isLocalReady, isPdf, MAX_SELECTED_FILES, MAX_SELECTED_IMAGES, PDF_TASKS, type AgentModel } from './helpers';
 import type { LocalModelApi } from './useLocalModel';
+import { to_mention_requests } from '../../utils/mentions';
 
 type Options = {
 	provider: AgentProvider;
@@ -26,7 +30,11 @@ export default function useAgentAsk({ provider, model, models, config, local, ch
 		[pdfTarget, setPdfTarget] = useState(''),
 		[pdfTask, setPdfTask] = useState<string>(PDF_TASKS[0].value);
 	const nextId = useRef(0),
-		history = useRef<Array<{ role: string; content: string }>>([]);
+		history = useRef<Array<{ role: string; content: string }>>([]),
+		composerInput = useRef<HTMLTextAreaElement>(null),
+		sendLock = useRef(false);
+	const mentions = useMentions({ draft: question, setDraft: setQuestion, input: composerInput });
+	const dialog = useDialog();
 	const { activate, download } = localModel;
 
 	const push = useCallback((entry: Omit<AgentLogEntry, 'id' | 'at'>) => {
@@ -59,8 +67,25 @@ export default function useAgentAsk({ provider, model, models, config, local, ch
 			return;
 		}
 		if (provider === 'local' && localBlocker()) return;
-		push({ kind: 'user', text });
+		if (sendLock.current) return;
+		const picked = mentions.picked;
+		if (provider === 'openrouter' && picked.length) {
+			// Clipboard text leaves this device with OpenRouter: show what matches and ask first.
+			sendLock.current = true;
+			let accepted = false;
+			try {
+				accepted = await confirm_cloud_context(dialog.confirm, picked, text);
+			} catch (error) {
+				push({ kind: 'error', text: errorText(error, 'Could not check the mentioned clipboard entries.') });
+			} finally {
+				sendLock.current = false;
+			}
+			if (!accepted) return;
+		}
+		const mentionRequests = picked.length ? { mentions: to_mention_requests(picked) } : {};
+		push({ kind: 'user', text: picked.length ? `${text}\n\n@ ${picked.map((item) => item.label).join(', ')}` : text });
 		setQuestion('');
+		mentions.clear();
 		setThinking(
 			provider === 'local'
 				? selected.length
@@ -74,12 +99,18 @@ export default function useAgentAsk({ provider, model, models, config, local, ch
 		);
 		try {
 			if (provider === 'local') {
-				const result = await agentApi.localChat({ question: text, selected, history: history.current.slice(-4), model });
+				const result = await agentApi.localChat({
+					question: text,
+					selected,
+					history: history.current.slice(-4),
+					model,
+					...mentionRequests,
+				});
 				const answer = String(result.answer ?? '');
 				history.current = [...history.current, { role: 'user', content: text }, { role: 'assistant', content: answer }].slice(-4);
 				push({ kind: 'answer', text: answer, sources: result.sources ?? [], meta: spec?.label ?? 'Local model' });
 			} else {
-				const result = await agentApi.ask({ question: text, model, selected });
+				const result = await agentApi.ask({ question: text, model, selected, ...mentionRequests });
 				const warnings = result.indexWarnings?.length ? result.indexWarnings.join(' ') : '';
 				push({
 					kind: 'answer',
@@ -91,10 +122,11 @@ export default function useAgentAsk({ provider, model, models, config, local, ch
 		} catch (error) {
 			push({ kind: 'error', text: errorText(error, 'Agent request failed.') });
 			setQuestion((current) => current || text);
+			mentions.restore(picked);
 		} finally {
 			setThinking(null);
 		}
-	}, [question, thinking, chosenFiles, provider, config, model, push, localBlocker, spec]);
+	}, [question, thinking, chosenFiles, provider, config, model, push, localBlocker, spec, mentions, dialog]);
 
 	const summarize = useCallback(async () => {
 		if (thinking) return;
@@ -134,6 +166,8 @@ export default function useAgentAsk({ provider, model, models, config, local, ch
 		log,
 		question,
 		setQuestion,
+		composerInput,
+		mentions,
 		thinking,
 		ask,
 		summarize,

@@ -1,4 +1,5 @@
 import { apiRequest } from './utils';
+import type { MentionRequest } from '../mentions';
 
 export type AgentProvider = 'openrouter' | 'local';
 
@@ -129,8 +130,17 @@ export type RagJob = {
 };
 export type RagStatus = { job?: RagJob; documents?: RagDocument[]; state?: string; error?: string };
 
-export type AgentSource = { path?: string; name?: string };
-export type AgentAnswer = { answer?: string; sources?: AgentSource[]; indexWarnings?: string[]; chunks?: number; model?: string };
+export type AgentSource = { path?: string; name?: string; kind?: 'clipboard'; id?: number; folder?: string | null };
+/** What mentioned context added to an answer (context_mentions.summary). */
+export type MentionSummary = { kind: 'clipboard'; matched: number; used: number; masked: number; limited: boolean };
+export type AgentAnswer = {
+	answer?: string;
+	sources?: AgentSource[];
+	indexWarnings?: string[];
+	chunks?: number;
+	model?: string;
+	context?: MentionSummary;
+};
 
 /** `/api/agentic/metrics/memory` (health.py `memory_snapshot`). Unsupported values are null. */
 export type MemorySnapshot = {
@@ -148,7 +158,7 @@ export type ConversationMessage = {
 	content: string;
 	model?: string;
 	created_at?: number;
-	metadata?: { sources?: AgentSource[] } & Record<string, unknown>;
+	metadata?: { sources?: AgentSource[]; mentions?: MentionRequest[]; context?: MentionSummary } & Record<string, unknown>;
 };
 export type ConversationDetail = Conversation & { messages?: ConversationMessage[] };
 
@@ -178,6 +188,7 @@ export type AgenticAskRequest = {
 	provider: AgentProvider;
 	model: string;
 	selected: string[];
+	mentions?: MentionRequest[];
 };
 
 const ownerQuery = (owner: string) => `owner=${encodeURIComponent(owner)}`;
@@ -202,9 +213,14 @@ export const agentApi = {
 	status: () => apiRequest<AgentConfig>('/api/agent/status'),
 	files: () => apiRequest<{ items: AgentFile[] }>('/api/agent/files'),
 	tags: (data: { path: string; tags: string[] }) => apiRequest('/api/agent/tags', { method: 'PUT', data }),
-	localChat: (data: { question: string; selected: string[]; history: Array<{ role: string; content: string }>; model?: string }) =>
-		apiRequest<AgentAnswer>('/api/local-ai/chat', { method: 'POST', data }),
-	ask: (data: { question: string; model: string; selected: string[] }) =>
+	localChat: (data: {
+		question: string;
+		selected: string[];
+		history: Array<{ role: string; content: string }>;
+		model?: string;
+		mentions?: MentionRequest[];
+	}) => apiRequest<AgentAnswer>('/api/local-ai/chat', { method: 'POST', data }),
+	ask: (data: { question: string; model: string; selected: string[]; mentions?: MentionRequest[] }) =>
 		apiRequest<AgentAnswer>('/api/agent/ask', { method: 'POST', data }),
 	localLogs: () => apiRequest<{ lines: string[] }>('/api/local-ai/logs'),
 	localStatus: (model = '') => apiRequest<LocalStatus>(`/api/local-ai/status${model ? `?model=${encodeURIComponent(model)}` : ''}`),
@@ -216,4 +232,11 @@ export const agentApi = {
 	ragAction: (action: 'index' | 'remove', data: Record<string, unknown>) =>
 		apiRequest<Record<string, unknown>>(`/api/rag/${action}`, { method: 'POST', data }),
 	memoryMetrics: () => apiRequest<MemorySnapshot>('/api/agentic/metrics/memory'),
+};
+
+export type ContextPreviewItem = { id: number; title: string; folder?: string | null; pinned: boolean; secrets: number };
+/** Titles of the clipboard entries a question would use (`POST /api/context/preview`). Never returns entry text. */
+export const contextApi = {
+	preview: (data: { mentions: MentionRequest[]; question: string }) =>
+		apiRequest<{ items: ContextPreviewItem[]; matched: number }>('/api/context/preview', { method: 'POST', data }),
 };

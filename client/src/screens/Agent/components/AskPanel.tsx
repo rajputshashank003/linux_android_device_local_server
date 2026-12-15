@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, type FormEvent, type KeyboardEvent } from 'react';
 import { ArrowUp, Eraser } from 'lucide-react';
+import MentionChips from '../../../components/MentionMenu/MentionChips';
+import MentionMenu from '../../../components/MentionMenu/MentionMenu';
 import { useAgentContext } from '../context';
 import { PDF_TASKS } from '../helpers';
 import LogEntry from './LogEntry';
@@ -25,6 +27,7 @@ export default function AskPanel(): React.JSX.Element {
 	);
 	const onKeyDown = useCallback(
 		(event: KeyboardEvent<HTMLTextAreaElement>) => {
+			if (asking.mentions.on_key_down(event)) return;
 			if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
 				event.preventDefault();
 				if (canAsk) void asking.ask();
@@ -101,13 +104,24 @@ export default function AskPanel(): React.JSX.Element {
 				</div>
 			)}
 			<form className='agent-composer' onSubmit={onSubmit}>
+				<MentionMenu mentions={asking.mentions} id='agent-mention-menu' cloud={provider === 'openrouter'} />
+				<MentionChips mentions={asking.mentions} disabled={Boolean(asking.thinking)} />
 				<textarea
+					ref={asking.composerInput}
 					className='agent-composer-input'
 					aria-label='Ask the agent'
-					placeholder='Ask something about your files…'
+					placeholder='Ask something about your files… Type @ for clipboard'
 					rows={2}
 					value={asking.question}
-					onChange={(event) => asking.setQuestion(event.target.value)}
+					aria-autocomplete='list'
+					aria-expanded={asking.mentions.open}
+					aria-controls={asking.mentions.open ? 'agent-mention-menu' : undefined}
+					aria-activedescendant={
+						asking.mentions.open && asking.mentions.options.length ? `agent-mention-menu-${asking.mentions.active}` : undefined
+					}
+					onChange={asking.mentions.on_change}
+					onSelect={asking.mentions.on_select_caret}
+					onBlur={asking.mentions.close}
 					onKeyDown={onKeyDown}
 				/>
 				<div className='agent-composer-foot'>

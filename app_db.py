@@ -586,6 +586,71 @@ def clipboard_history(limit=MAX_CLIPBOARD_HISTORY):
     return clipboard_list(limit=limit)['items']
 
 
+CLIPBOARD_SCOPES = ('all', 'pinned', 'unfiled', 'folder')
+# Only the start of each entry is scanned and returned for agent context, so one 10 MiB entry cannot stall a request.
+CLIPBOARD_CONTEXT_SCAN_CHARS = 200_000
+MAX_CLIPBOARD_CONTEXT_TERMS = 16
+
+
+def clipboard_terms(question):
+    """Distinct case-folded search terms of two or more word characters, as used by the document index."""
+    if not isinstance(question, str): return []
+    return list(dict.fromkeys(re.findall(r'[\w-]{2,}', question.casefold())))[:MAX_CLIPBOARD_CONTEXT_TERMS]
+
+
+def clipboard_candidates(scope='all', folder_id=None, terms=(), limit=20):
+    """Clipboard entries ranked for agent context, best first.
+
+    Each term found in the title scores 4 and each occurrence in the scanned text scores 1 (at most 5 per term);
+    pinned entries get 2 extra points and newer entries win ties. Without terms, entries are ordered pinned first,
+    then newest. With terms, entries matching none of them are left out. Returns dicts with id, title (custom or
+    automatic), folder, created, pinned, score, chars (full length) and text (the first CLIPBOARD_CONTEXT_SCAN_CHARS
+    characters). A folder that no longer exists simply matches nothing."""
+    if scope not in CLIPBOARD_SCOPES: raise ValueError('Unknown clipboard scope.')
+    terms = [t for t in (terms or ()) if isinstance(t, str) and t][:MAX_CLIPBOARD_CONTEXT_TERMS]
+    limit = max(1, min(50, int(limit)))
+    where, args = [], []
+    if scope == 'pinned': where.append('i.pinned_at IS NOT NULL')
+    elif scope == 'unfiled': where.append('i.folder_id IS NULL')
+    elif scope == 'folder':
+        where.append('i.folder_id=?'); args.append(_clip_id(folder_id, 'folder'))
+    clause = ('WHERE ' + ' AND '.join(where)) if where else ''
+
+    def score(head, title):
+        body = (head or '').casefold(); name = (title or '').casefold(); total = 0
+        for term in terms:
+            if term in name: total += 4
+            total += min(5, body.count(term))
+        return total
+
+    with _clip_connect() as db:
+        db.create_function('clip_score', 2, score, deterministic=True)
+        score_sql = 'clip_score(substr(i.text,1,?),i.title)' if terms else '0'
+        score_args = (CLIPBOARD_CONTEXT_SCAN_CHARS,) if terms else ()
+        rows = db.execute(
+            f"SELECT i.id,i.title,i.created_at,i.pinned_at,f.name AS folder_name,length(i.text) AS chars,"
+            f"{score_sql} AS raw FROM clipboard_items i LEFT JOIN clipboard_folders f ON f.id=i.folder_id {clause}",
+            (*score_args, *args)).fetchall()
+        ranked = []
+        for row in rows:
+            raw = row['raw'] or 0
+            if terms and not raw: continue
+            ranked.append(((raw + (2 if row['pinned_at'] is not None else 0)) if terms else 0, row))
+        ranked.sort(key=lambda pair: (-pair[0], pair[1]['pinned_at'] is None, -(pair[1]['created_at'] or 0), -pair[1]['id']))
+        ranked = ranked[:limit]
+        heads = {}
+        for value, row in ranked:
+            heads[row['id']] = db.execute('SELECT substr(text,1,?) FROM clipboard_items WHERE id=?',
+                                          (CLIPBOARD_CONTEXT_SCAN_CHARS, row['id'])).fetchone()[0]
+    out = []
+    for value, row in ranked:
+        head = heads.get(row['id']) or ''
+        out.append({'id': row['id'], 'title': row['title'] or clipboard_auto_title(head), 'folder': row['folder_name'],
+                    'created': _iso(row['created_at']), 'pinned': row['pinned_at'] is not None, 'score': value,
+                    'chars': row['chars'], 'text': head})
+    return out
+
+
 def clipboard_item(item_id):
     with _connect() as db:
         row=db.execute('SELECT i.id,i.text,i.size,i.created_at,i.updated_at,i.title,i.pinned_at,i.folder_id,f.name AS folder_name '

@@ -1053,6 +1053,16 @@ class FileHandler(BaseHTTPRequestHandler):
             except ValueError as exc:self.json_reply(400,{"error":str(exc)})
             except Exception as exc:self.json_reply(503,{"error":"Index removal failed: "+type(exc).__name__})
             return
+        if route.path == "/api/context/preview":
+            try:
+                import context_mentions
+                mentions = context_mentions.parse_mentions(data.get("mentions"))
+                question = data.get("question", "")
+                if not isinstance(question, str) or len(question) > 1800: raise ValueError("Enter a message up to 1,800 characters.")
+                self.json_reply(200, context_mentions.preview(mentions, question))
+            except ValueError as exc:
+                self.json_reply(400, {"error": str(exc)})
+            return
         if route.path == "/api/agentic/ask":
             owner=data.get("owner"); cid=data.get("conversationId"); question=data.get("question"); provider=data.get("provider")
             request_id=data.get("requestId")
@@ -1071,19 +1081,21 @@ class FileHandler(BaseHTTPRequestHandler):
                 selected=data.get("selected",[])
                 if not isinstance(selected,list) or len(selected)>6: raise ValueError("Select up to six shared files.")
                 model=data.get("model","")
-                activity("Request schema and input validated",stage="validation",overview=True,metadata={"promptCharacters":len(question),"selectedFileCount":len(data.get("selected",[])) if isinstance(data.get("selected",[]),list) else None})
+                import context_mentions
+                mentions=context_mentions.parse_mentions(data.get("mentions"))
+                activity("Request schema and input validated",stage="validation",overview=True,metadata={"promptCharacters":len(question),"selectedFileCount":len(data.get("selected",[])) if isinstance(data.get("selected",[]),list) else None,"mentionCount":len(mentions)})
                 if provider=="local":
                     import local_ai
                     spec=local_ai.MODELS.get(model)
                     if spec: activity("Using "+spec["name"],source="model",stage="model-selection",overview=True,metadata={"model":model})
                     activity("Request sent to local inference","working",source="local-ai",stage="inference",overview=True)
                     history=[m for m in conversation["messages"] if m["role"] in ("user","assistant")][-4:]
-                    result=local_ai.chat(question,selected,history,model,cid,owner,activity=activity)
+                    result=local_ai.chat(question,selected,history,model,cid,owner,activity=activity,mentions=mentions)
                 elif provider=="openrouter":
                     from agent import ask
                     activity("Request sent to OpenRouter","working",source="openrouter",stage="inference",overview=True)
                     history=[m for m in conversation["messages"] if m["role"] in ("user","assistant")][-12:]
-                    result=ask(question,self.client_address[0],model or "openrouter/free",selected,history)
+                    result=ask(question,self.client_address[0],model or "openrouter/free",selected,history,mentions)
                     answer=result.get("answer") if isinstance(result,dict) else None
                     if not isinstance(answer,str) or not answer.strip():
                         raise RuntimeError("The selected provider returned an empty answer.")
@@ -1091,8 +1103,8 @@ class FileHandler(BaseHTTPRequestHandler):
                         marker="\n\n[Answer shortened to fit the 30,000-character conversation history limit.]"
                         answer=answer[:app_db.MAX_MESSAGE-len(marker)].rstrip()+marker
                         result["answer"]=answer
-                    app_db.add_message(owner,cid,"user",question,model)
-                    app_db.add_message(owner,cid,"assistant",answer,model,{"sources":result.get("sources",[])})
+                    app_db.add_message(owner,cid,"user",question,model,{"mentions":mentions} if mentions else None)
+                    app_db.add_message(owner,cid,"assistant",answer,model,{"sources":result.get("sources",[]),**({"context":result["context"]} if result.get("context") else {})})
                 else: raise ValueError("Select a supported provider.")
                 sources=result.get("sources",[]) if isinstance(result,dict) else []
                 if sources: activity(f"Used {len(sources)} selected or indexed source(s)")
@@ -1120,8 +1132,11 @@ class FileHandler(BaseHTTPRequestHandler):
                             "query_chars": len(question) if isinstance(question, str) else 0}
             server_logs.record("agent.request.started", self.client_address[0], **event_fields)
             try:
+                import context_mentions
                 from agent import ask
-                result = ask(question, self.client_address[0], model, selected)
+                mentions = context_mentions.parse_mentions(data.get("mentions"))
+                event_fields["mention_count"] = len(mentions)
+                result = ask(question, self.client_address[0], model, selected, mentions=mentions)
             except (ValueError, RuntimeError) as exc:
                 server_logs.record("agent.request.finished", self.client_address[0], **event_fields,
                                    outcome="error", error_type=type(exc).__name__,
@@ -1155,7 +1170,11 @@ class FileHandler(BaseHTTPRequestHandler):
                 elif action == "models/unload": result = local_ai.unload()
                 elif action == "memory/optimize": result = local_ai.optimize_memory()
                 elif action == "models/delete": result = local_ai.delete_model(data.get("model"), data.get("confirm"))
-                elif action == "chat": result = local_ai.chat(question, selected, data.get("history", []), data.get("model"), data.get("conversationId"), data.get("owner"))
+                elif action == "chat":
+                    import context_mentions
+                    mentions = context_mentions.parse_mentions(data.get("mentions"))
+                    fields["mention_count"] = len(mentions)
+                    result = local_ai.chat(question, selected, data.get("history", []), data.get("model"), data.get("conversationId"), data.get("owner"), mentions=mentions)
                 elif action == "documents/summarize": result = local_ai.summarize_pdf(data.get("path"), data.get("task", "summary"))
                 else:
                     server_logs.record("agent.local.finished", self.client_address[0], **fields, outcome="not_found")
