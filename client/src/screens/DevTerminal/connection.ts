@@ -6,6 +6,7 @@ import {
 	MAX_BUSY_ATTEMPTS,
 	MAX_HANDSHAKE_FAILURES,
 	MAX_QUEUED_INPUT_BYTES,
+	ACK_MIN_BYTES,
 	PROTOCOL,
 	AUTH_MESSAGE,
 	BUSY_MESSAGE,
@@ -13,6 +14,7 @@ import {
 	SOCKET_OPEN,
 	TAKEN_OVER_CODE,
 	TAKEN_OVER_MESSAGE,
+	closeMessage,
 	messageOf,
 	silenceSocket,
 	type ConnectionDeps,
@@ -51,6 +53,9 @@ export class TerminalConnection {
 	private busyAttempts = 0;
 	private handshakeFailures = 0;
 	private attached = false;
+	/** The server confirmed flow control for this socket: drawn output must be acknowledged. */
+	private flow = false;
+	private acked = 0;
 	private attachCursor = -1;
 	private forceFullReplay = false;
 	private fatal = false;
@@ -171,6 +176,18 @@ export class TerminalConnection {
 		return true;
 	}
 
+	/**
+	 * xterm has processed output up to `sequence`. With flow control the server stops sending while too much is
+	 * unacknowledged, so the screen never falls far behind the shell. Acks are sent in ≥16 KiB steps.
+	 */
+	acknowledge(sequence: number): void {
+		const socket = this.socket;
+		if (!this.flow || !socket || !this.attached || socket.readyState !== SOCKET_OPEN) return;
+		if (sequence - this.acked < ACK_MIN_BYTES || sequence > this.rendered.sequence) return;
+		this.acked = sequence;
+		socket.send(JSON.stringify({ type: 'ack', sequence }));
+	}
+
 	/** Records the size and sends it if it changed (de-duplicated). */
 	resize(cols: number, rows: number, force = false): void {
 		if (cols < 1 || rows < 1) return;
@@ -212,6 +229,7 @@ export class TerminalConnection {
 		silenceSocket(socket);
 		if (this.socket === socket) this.socket = null;
 		this.attached = false;
+		this.flow = false;
 		this.keepalive?.stop();
 		this.keepalive = null;
 		window.clearTimeout(this.handshakeTimer);
@@ -316,7 +334,7 @@ export class TerminalConnection {
 			const sequence = readFrameSequence(bytes);
 			if (sequence === null) return;
 			this.rendered.sequence = sequence;
-			if (bytes.length > 8) this.events.onOutput(bytes.subarray(8));
+			if (bytes.length > 8) this.events.onOutput(bytes.subarray(8), sequence);
 			return;
 		}
 		let message: Record<string, unknown>;
@@ -332,7 +350,9 @@ export class TerminalConnection {
 			if (cursor === 0 && this.rendered.sequence > 0) this.events.onReset();
 			this.rendered.sequence = cursor;
 			this.attachCursor = cursor;
-			socket.send(JSON.stringify({ type: 'attach', cursor }));
+			this.acked = cursor;
+			// `flow`: acknowledge drawn output; `renew`: the server asks before the auth lease ends. Older servers ignore both.
+			socket.send(JSON.stringify({ type: 'attach', cursor, flow: true, renew: true }));
 		} else if (message.type === 'attached') this.onAttached(socket, message, session);
 		else if (message.type === 'state' && session) this.events.onSession(session);
 		else if (message.type === 'notice' || message.type === 'error') {
@@ -340,11 +360,14 @@ export class TerminalConnection {
 			if (message.type === 'notice' && message.reset === true) this.events.onReset();
 			this.events.onNotice(String(message.message || 'Terminal notice.'));
 		} else if (message.type === 'authorized') this.keepalive?.authorized();
+		else if (message.type === 'renew') this.keepalive?.renewNow();
 	}
 
 	private onAttached(socket: WebSocket, message: Record<string, unknown>, session: SessionSnapshot | null): void {
 		window.clearTimeout(this.handshakeTimer);
 		this.attached = true;
+		// Only a server that confirms flow control accepts `ack` messages (an older one closes on unknown types).
+		this.flow = message.flow === true;
 		this.attempt = 0;
 		this.busyAttempts = 0;
 		this.handshakeFailures = 0;
@@ -398,6 +421,6 @@ export class TerminalConnection {
 			return;
 		}
 		// 1008 = auth lease expired: a fresh ticket fixes it, so reconnect right away.
-		this.schedule(code === 1008 ? 0 : undefined, message || 'Connection interrupted. Your shell keeps running; reconnecting…');
+		this.schedule(code === 1008 ? 0 : undefined, message || closeMessage(code));
 	}
 }
