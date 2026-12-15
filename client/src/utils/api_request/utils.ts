@@ -135,3 +135,42 @@ export function uploadFile(
 		request.send(file);
 	});
 }
+
+export const JOB_POLL_MS = 1500;
+/** Local inference is bounded by the server (about 5 minutes); this only stops a client waiting forever. */
+export const JOB_MAX_WAIT_MS = 15 * 60_000;
+type JobState = { state: 'running' } | { state: 'done'; status: number; result: unknown };
+const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+/**
+ * POSTs a slow request as a background job (`async: true`, server jobs.py) and polls until it finishes, so answers
+ * that take longer than the proxy's 100 s limit still arrive. A server without job support answers directly, which is
+ * returned as is. Polling survives short outages: a failed poll is retried until JOB_MAX_WAIT_MS.
+ */
+export async function apiJob<T>(path: string, data: Record<string, unknown>): Promise<T> {
+	const started = Date.now();
+	const reply = await apiRequest<T & { jobId?: string }>(path, { method: 'POST', data: { ...data, async: true } });
+	const job_id = reply && typeof reply === 'object' ? reply.jobId : undefined;
+	if (!job_id) return reply;
+	for (;;) {
+		await wait(JOB_POLL_MS);
+		let job: JobState | null = null;
+		try {
+			job = await apiRequest<JobState>(`/api/jobs/${encodeURIComponent(job_id)}`);
+		} catch (error) {
+			const status = (error as ApiFailure).status;
+			if (status === 404 || status === 401) throw error;
+		}
+		if (job?.state === 'done') {
+			if (job.status >= 400) {
+				const body = job.result as { error?: string } | null;
+				const failure = new Error(body?.error || `Request failed (${job.status})`) as ApiFailure;
+				failure.status = job.status;
+				failure.payload = body;
+				throw failure;
+			}
+			return job.result as T;
+		}
+		if (Date.now() - started > JOB_MAX_WAIT_MS) throw new Error('The request took too long. Try again.');
+	}
+}

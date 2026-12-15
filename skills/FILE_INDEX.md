@@ -13,7 +13,8 @@
 | app_db.py | SQLite connection/migrations (v1–v5), conversations/messages, index jobs/chunks, hosted metadata and the smart clipboard (entries, folders). |
 | agent.py, agent_activity.py | OpenRouter file agent and bounded in-memory Agentic activity. |
 | local_ai.py, rag.py | Fixed local model lifecycle/inference and local document indexing/retrieval. |
-| chat.py | Authenticated in-memory WebSocket chat. |
+| chat.py | Authenticated in-memory WebSocket chat; server pings every 25 s and drops dead or stalled peers. |
+| jobs.py | In-memory background jobs for slow POSTs (`"async": true`, GET /api/jobs/<id>), so AI answers outlast the proxy's 100 s limit. |
 | dev_terminal.py | PTY, ticket/session manager, WebSocket protocol and cleanup. |
 | hosting.py, hosting_registry.py, hosting_runtimes.py | Validation, Docker Hub manifest preflight, runtime adapter, app lifecycle and proxy. |
 | db_explorer.py | Read-only redacted SQLite inspection. |
@@ -39,7 +40,9 @@
 | client/src/components/SidePanelSplit/ | Side panel split (px-sized pane beside the page, collapse, swap side) + `useSidePanelDrag` WAI-ARIA window splitter (pointer capture, rAF CSS-variable writes, keyboard, snap-collapse, persisted size). No dependency. |
 | client/src/components/ToolPanel/ | Tool side panel: `tools.ts` registry, `useToolPanel` (persisted tool/side/path), `ToolHost` (separate React root + MemoryRouter, bridged Theme/Capabilities), `embedded.ts` (`useIsEmbedded`, `ownsShortcut`). |
 | client/src/components/ToolRail/ | Chrome-style vertical tool rail: collapsed icons, hover/keyboard peek overlay, pin (persisted), drawer variant for narrow screens. |
-| client/src/utils/api_request/ | Same-origin typed client API modules and upload request boundary. |
+| client/src/utils/api_request/ | Same-origin typed client API modules and upload request boundary; maps proxy/HTML errors to short messages, default GET timeout, `apiJob` for background jobs. |
+| client/src/utils/connection_state.ts | App-wide reachability, shared poll backoff (`poll_delay`) used by `usePolling`. |
+| client/src/components/ConnectionStatus/ | Header pill shown only while offline or the server is unreachable. |
 | client/dist/ | Local Vite build output (git-ignored). Served when a React page is selected; missing → classic pages. |
 | frontend_serving.py | Opt-in Vite manifest asset allowlist and public/admin entry closure. |
 | skills/migration/ | Generated source inventory, parity matrix, test/divergence ledgers and lessons. |

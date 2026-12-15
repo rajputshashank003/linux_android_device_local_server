@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { apiRequest, type ApiFailure } from './utils';
+import { apiJob, apiRequest, JOB_POLL_MS, type ApiFailure } from './utils';
 
 function respond(status: number, body: string, type = 'application/json') {
 	const fetchMock = vi.fn().mockResolvedValue(new Response(status === 204 ? null : body, { status, headers: { 'Content-Type': type } }));
@@ -105,5 +105,58 @@ describe('apiRequest', () => {
 		vi.stubGlobal('fetch', fetchMock);
 		expect((await failure(apiRequest('/api/x', { timeoutMs: 5 }))).message).toBe('Request timed out.');
 		expect((fetchMock.mock.calls[0] as [string, RequestInit])[1].signal).toBeInstanceOf(AbortSignal);
+	});
+});
+
+describe('apiJob', () => {
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
+	});
+	const json = (status: number, body: unknown) =>
+		Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+
+	it('starts a job, polls until done and returns the result', async () => {
+		vi.useFakeTimers();
+		const fetchMock = vi
+			.fn()
+			.mockImplementationOnce(() => json(202, { jobId: 'j1' }))
+			.mockImplementationOnce(() => json(200, { state: 'running' }))
+			.mockImplementationOnce(() => Promise.reject(new TypeError('offline')))
+			.mockImplementationOnce(() => json(200, { state: 'done', status: 200, result: { answer: 'hi' } }));
+		vi.stubGlobal('fetch', fetchMock);
+		const pending = apiJob<{ answer: string }>('/api/local-ai/chat', { question: 'q' });
+		await vi.advanceTimersByTimeAsync(JOB_POLL_MS * 3);
+		await expect(pending).resolves.toEqual({ answer: 'hi' });
+		expect(JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string)).toEqual({ question: 'q', async: true });
+		expect(fetchMock.mock.calls[1][0]).toBe('/api/jobs/j1');
+	});
+
+	it('turns a failed job into an error with the server message and status', async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal(
+			'fetch',
+			vi
+				.fn()
+				.mockImplementationOnce(() => json(202, { jobId: 'j2' }))
+				.mockImplementationOnce(() => json(200, { state: 'done', status: 503, result: { error: 'Model is not loaded.' } })),
+		);
+		const pending = apiJob('/api/agent/ask', {});
+		const caught = pending.then(
+			() => null,
+			(error: unknown) => error as ApiFailure,
+		);
+		await vi.advanceTimersByTimeAsync(JOB_POLL_MS);
+		const error = (await caught) as ApiFailure;
+		expect(error.message).toBe('Model is not loaded.');
+		expect(error.status).toBe(503);
+	});
+
+	it('returns a direct answer from a server without job support', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(() => json(200, { answer: 'direct' })),
+		);
+		await expect(apiJob('/api/agent/ask', {})).resolves.toEqual({ answer: 'direct' });
 	});
 });

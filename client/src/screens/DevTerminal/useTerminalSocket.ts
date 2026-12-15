@@ -26,7 +26,7 @@ export type SocketApi = {
 /** A brief blip while connected is not worth a badge flash; show "Reconnecting" only if it lasts. */
 export const RECONNECT_GRACE_MS = 1500;
 
-/** The `state` message arrives every 2 s; re-render only when something shown actually changed. */
+/** The `state` message arrives when the session changes (at most every 2 s); re-render only when something shown changed. */
 export const sameSnapshot = (previous: SessionSnapshot | null, next: SessionSnapshot): boolean =>
 	Boolean(previous) &&
 	previous?.id === next.id &&

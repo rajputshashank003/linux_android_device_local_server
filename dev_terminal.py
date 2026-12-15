@@ -16,7 +16,15 @@ AUTH_LEASE=360
 # A client that attaches with "renew": true is asked to renew this long before its auth lease expires, so a missed
 # client timer (Android pauses timers of a page in the background) does not end in a forced close.
 RENEW_HINT=90
-CONTROLLER_LEASE=45
+# Every client frame renews the controller lease, including the browser's automatic pong to the server ping every
+# PING_INTERVAL seconds, so a live tab (even a throttled background one) always renews in time. A phone that drops
+# off the network without closing the socket stops renewing and frees the terminal within CONTROLLER_LEASE.
+PING_INTERVAL=10
+CONTROLLER_LEASE=25
+# Without a pong for this long the socket is half-open and is closed (4002).
+PONG_TIMEOUT=35
+# The `state` message is sent when it changes, and at least this often as a keepalive.
+STATE_KEEPALIVE=20
 # Close code sent to a socket whose session was taken over by another tab of the same owner ("takeover" ticket).
 # Clients must not reconnect on it automatically, or two tabs would fight over the shell.
 TAKEN_OVER_CODE=4004
@@ -591,7 +599,7 @@ def websocket(handler):
         if gap:_send(handler.connection,1,GAP_NOTICE)
         _send_output(handler.connection,replay,sequence)
         if in_alt_screen(session.modes):session.redraw()
-        auth_until=time.monotonic()+AUTH_LEASE;ping_at=time.monotonic()+25;last_pong=time.monotonic();last_state=0
+        auth_until=time.monotonic()+AUTH_LEASE;ping_at=time.monotonic()+PING_INTERVAL;last_pong=time.monotonic();last_state=0;sent_state=None
         attached={"type":"attached","session":session.state(),"sequence":cursor}
         if flow:attached["flow"]=True  # confirms the client may send acks
         _send(handler.connection,1,json.dumps(attached,separators=(",",":")).encode())
@@ -612,10 +620,14 @@ def websocket(handler):
             if renew_hint and not hinted and auth_until-now<=RENEW_HINT:
                 _send(handler.connection,1,b'{"type":"renew"}');hinted=True
             if now>=ping_at:
-                _send(handler.connection,9,struct.pack("!I",int(now)&0xffffffff));ping_at=now+25
-                if now-last_pong>75:reason="heartbeat_timeout";close_code=4002;break
+                if now-last_pong>PONG_TIMEOUT:
+                    reason="heartbeat_timeout";close_code=4002;_try_close(handler.connection,close_code);break
+                _send(handler.connection,9,struct.pack("!I",int(now)&0xffffffff));ping_at=now+PING_INTERVAL
             if now-last_state>=2:
-                _send(handler.connection,1,json.dumps({"type":"state","session":session.state(),"sequence":cursor},separators=(",",":")).encode());last_state=now
+                current=session.state()
+                if state_due(sent_state,current,last_state,now):
+                    _send(handler.connection,1,json.dumps({"type":"state","session":current,"sequence":cursor},separators=(",",":")).encode());sent_state=current;last_state=now
+                elif not sent_state:last_state=now
             # The wake pipe is watched even while paused, so a takeover or the shell exiting is seen at once.
             wake=session.wake_r
             try:
@@ -675,12 +687,25 @@ def websocket(handler):
             _send_output(handler.connection,data,end)
             _send(handler.connection,1,json.dumps({"type":"state","session":session.state(),"sequence":end},separators=(",",":")).encode())
             reason="session_exited";close_code=1000;_send(handler.connection,8,struct.pack("!H",close_code))
-    except (OSError,EOFError,TimeoutError):reason="transport_error"
+    except TimeoutError:
+        # A send that could not finish in SEND_TIMEOUT: the client stopped reading. Tell it why, if it still can.
+        reason="send_timeout";close_code=1011;_try_close(handler.connection,close_code)
+    except (OSError,EOFError):reason="transport_error"
     except (ValueError,UnicodeError,json.JSONDecodeError):reason="invalid_protocol_message";close_code=1002
     finally:
         if flow:session.release_output(control)
         session.detach(control);handler.close_connection=True
         server_logs.record("terminal.websocket_closed",handler.client_address[0],outcome="closed",session_ref=session_ref,connection_state="RECONNECTING",disconnect_reason=reason,close_code=close_code)
+
+def state_due(previous,current,last_sent,now):
+    """True when the `state` message must go out: it changed, or STATE_KEEPALIVE passed since the last one."""
+    return previous!=current or now-last_sent>=STATE_KEEPALIVE
+
+def _try_close(connection,code):
+    """Best-effort close frame on a socket that may be stalled; never blocks for more than a second."""
+    try:
+        connection.settimeout(1);_send(connection,8,struct.pack("!H",code))
+    except OSError:pass
 
 def api_status(handler):handler.json_reply(200,MANAGER.status())
 def api_sessions(handler,owner="admin"):handler.json_reply(200,{"sessions":MANAGER.list(owner)})

@@ -54,13 +54,14 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 - POST /api/hosting/apps/<id>: start/stop/restart/redeploy/publish/delete; delete requires confirmation ID.
 - POST /api/conversations, /api/conversations/message, /rename, /delete: owner-scoped CRUD.
 - POST /api/agentic/ask and /api/agent/ask: conversation-aware or file-grounded assistant.
+- Background jobs (`jobs.py`): POST /api/agentic/ask, /api/agent/ask, /api/local-ai/chat and /api/local-ai/documents/summarize accept `"async": true` and then answer `202 {"jobId"}` at once (503 when 32 jobs are running). GET /api/jobs/<id> returns `{"state":"running","elapsedSeconds"}` or `{"state":"done","status":<the HTTP status the request would have had>,"result":<its JSON body>}`; 404 once unknown or expired (10 min after it finished). The job runs the same handler code, so validation and errors are unchanged. Without `async` the endpoints behave as before. Why: Cloudflare ends a request after 100 s, and local inference on the tablet can take longer. The React client always uses jobs (`apiJob` in utils/api_request/utils.ts, polls every 1.5 s, keeps polling through short outages).
 - POST /api/rag/index and /api/rag/remove: selected Shared file indexing.
 - POST /api/local-ai/models/download, /models/activate, /models/unload, /models/delete, /memory/optimize, /chat, /documents/summarize: fixed local model workflows.
 - POST /api/direct-hosting/<action>: optional diagnostics/config/start/stop/DNS operations. Review direct_host.py before operational use.
 
 ## WebSockets
 
-/ws/chat is reached after the HTTP auth gate and carries in-memory chat. Display names are not verified identities.
+/ws/chat is reached after the HTTP auth gate and carries in-memory chat. Display names are not verified identities. The server pings every 25 s (`PING_INTERVAL`) so proxies keep the socket, drops a peer silent for 75 s (`DEAD_AFTER`), and a send that cannot finish in 10 s (`SEND_TIMEOUT`) drops only that peer.
 
 /ws/dev performs its own security check: authenticated ticket issuance, one-use ticket in Sec-WebSocket-Protocol, same-origin match, correct protocol, live owner/session match, a single-controller lease and renewable auth lease. PTY output replay is bounded (1 MiB per session): a fresh attach (`cursor` 0) gets the newest output, prefixed with the terminal modes active where it starts; a client whose cursor fell out of the buffer first receives `{"type":"notice","reset":true,"message":…}` and must clear its screen before the replay frames. A socket opened with a `takeover` ticket replaces a live controller; the replaced connection is sent a close frame with code **4004** (`TAKEN_OVER_CODE`, reason `taken over`) within about a second, and clients must not reconnect automatically on 4004 (they offer "Take back" instead). Other server close codes: 1000 shell exited / client close, 1002 protocol or frame timeout, 1008 auth lease expired, 4001 (log only) stale lease reclaimed, 4002 (log only) heartbeat timeout. Terminal access equals Termux-user shell access.
 

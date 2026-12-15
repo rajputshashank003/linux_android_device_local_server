@@ -56,3 +56,9 @@ React is the default for every page. `MYFOREVER_FRONTEND=legacy` makes the legac
 - Do not delete source-coupled tests before behavior-level replacements are implemented and recorded in `skills/migration/TEST_LEDGER.md`.
 - `scripts/inventory_frontend.py` is a static locator, not proof of functional parity. The current `PARITY_MATRIX.md` contains unmapped rows; do not call the matrix complete.
 - Browser/mobile behavior has not been verified on Android in this environment. Do not infer device parity from typecheck/build.
+
+## Connection handling
+
+- `utils/api_request/utils.ts` (`apiRequest`, `uploadFile`) is the only fetch boundary. Proxy and tunnel statuses (502, 503, 504, 520-524, 530) and any HTML error body become a short message (`failure_message`); the raw body stays in `error.payload.body`. Never show `error.payload` to users. GET requests time out after `DEFAULT_GET_TIMEOUT_MS` (15 s) unless they pass `timeoutMs` (0 disables it); blob downloads have no default timeout.
+- `utils/connection_state.ts` tracks reachability from every response (`report_success`/`report_unreachable`, browser online/offline). `usePolling` uses `poll_delay`, so every poller backs off together (exponential, jittered, up to 60 s) during an outage and polls at once when the server answers again. The header `ConnectionStatus` pill shows "Reconnecting…" or "Offline" only while something is wrong; screens should not add their own outage banners.
+- Slow AI calls use `apiJob` (server `jobs.py`), never a plain long POST, because Cloudflare ends requests after 100 s.

@@ -176,6 +176,10 @@ def _guarded(method):
     return run
 
 
+# Slow POST routes that accept `"async": true` (jobs.py): AI answers can take longer than the proxy's 100 s limit.
+ASYNC_ROUTES = frozenset(("/api/agentic/ask", "/api/agent/ask", "/api/local-ai/chat", "/api/local-ai/documents/summarize"))
+
+
 class FileHandler(BaseHTTPRequestHandler):
     server_version = "TermuxFileServer/1.2"
     sys_version = ""
@@ -447,6 +451,11 @@ class FileHandler(BaseHTTPRequestHandler):
         elif route.path == "/api/agent/status":
             from agent import status as agent_status
             self.json_reply(200, agent_status())
+        elif route.path.startswith("/api/jobs/"):
+            import jobs
+            job = jobs.get(route.path.removeprefix("/api/jobs/"))
+            if job is None: self.json_reply(404, {"error": "This request is no longer available. Send it again."})
+            else: self.json_reply(200, job)
         elif route.path == "/api/agent/files":
             from agent import scan_files
             self.json_reply(200, {"items": scan_files()})
@@ -943,6 +952,30 @@ class FileHandler(BaseHTTPRequestHandler):
         if data is None:
             self.json_reply(400, {"error": "Invalid JSON request"})
             return
+        if data.get("async") is True and route.path in ASYNC_ROUTES:
+            self.start_job(route, data)
+            return
+        self.handle_post(route, data)
+
+    def start_job(self, route, data):
+        """Runs a slow POST in the background and answers 202 with a job id (see jobs.py)."""
+        import copy
+        import jobs
+        worker = copy.copy(self)
+
+        def work():
+            captured = {}
+            worker.json_reply = lambda status, obj: captured.update(status=status, body=obj)
+            worker.handle_post(route, {key: value for key, value in data.items() if key != "async"})
+            return captured.get("status", 500), captured.get("body", {"error": "The request finished without a reply."})
+
+        job_id = jobs.start(work)
+        if job_id is None:
+            self.json_reply(503, {"error": "Too many requests are running. Try again shortly."})
+            return
+        self.json_reply(202, {"jobId": job_id})
+
+    def handle_post(self, route, data):
         if route.path in ("/api/clipboard/folders", "/api/clipboard/history/bulk"):
             self.clipboard_organize("POST", route, data)
             return
