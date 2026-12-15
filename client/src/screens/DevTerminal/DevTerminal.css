@@ -516,7 +516,7 @@
 @media (max-width: 760px) {
 	.term-page {
 		gap: 0;
-		height: calc(var(--term-vh, 100dvh) - var(--term-top, 104px));
+		height: calc(var(--term-vh, 100dvh) - var(--term-top, 104px) - var(--tabbar-space, 0px));
 	}
 	/* One pane at a time: both stay mounted and connected; the hidden one is never fitted (zero size). */
 	.term-split[data-show] > .split-separator,

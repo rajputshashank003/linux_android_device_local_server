@@ -18,7 +18,7 @@ export default function MobileTabBar({ items, hidden, onNavigate }: MobileTabBar
 		<nav className='tab-bar' aria-label='Primary' data-hidden={hidden || undefined}>
 			<div ref={ref} className='tab-bar-items pill-tabs'>
 				{items.map(({ href, label, icon: Icon, current: here }) => (
-					<AppLink key={href} className='tab-bar-item' href={href} current={here} onNavigate={onNavigate}>
+					<AppLink key={href} className='tab-bar-item' href={href} current={here} label={label} onNavigate={onNavigate}>
 						<Icon aria-hidden='true' />
 						<span>{label}</span>
 					</AppLink>

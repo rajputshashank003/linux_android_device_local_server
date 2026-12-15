@@ -86,6 +86,8 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 	});
 	const drawerButton = useRef<HTMLButtonElement>(null);
 	const isTerminal = location.pathname === '/dev';
+	// Pages that fill the screen height themselves (they subtract the tab bar instead of padding below it).
+	const fillsScreen = isTerminal || location.pathname === '/agentic';
 
 	const tools = useMemo<RailTool[]>(() => {
 		const enabled = (feature?: string) => !feature || !capabilities?.loaded || capabilities.capabilities[feature] === true;
@@ -188,7 +190,10 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 	);
 
 	return (
-		<div className={isTerminal ? 'app-shell is-terminal' : 'app-shell'} data-narrow={narrow || undefined}>
+		<div
+			className={['app-shell', isTerminal && 'is-terminal', fillsScreen && 'is-fill'].filter(Boolean).join(' ')}
+			data-narrow={narrow || undefined}
+			data-tabbar-hidden={narrow && (typing || Boolean(toolPanel)) ? true : undefined}>
 			<a className='skip-link' href='#main'>
 				Skip to content
 			</a>
@@ -216,7 +221,7 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 								className='icon-button ghost'
 								type='button'
 								aria-label='Open a tool beside this page'
-								data-tooltip='Open beside'
+								data-tooltip='Open a tool'
 								aria-expanded={drawerOpen}
 								onClick={toggleDrawer}>
 								<PanelsTopLeft aria-hidden='true' />

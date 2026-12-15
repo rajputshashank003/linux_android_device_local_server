@@ -244,8 +244,8 @@ describe('AppShell on narrow screens', () => {
 		expect(toggle).toHaveAttribute('aria-expanded', 'true');
 		await userEvent.click(railButton('Open Terminal beside this page'));
 		expect(screen.queryByRole('navigation', { name: 'Open beside' })).not.toBeInTheDocument(); // drawer dismissed
-		expect(toggle).toHaveFocus();
 		const region = await panel('Terminal');
+		expect(screen.getByRole('dialog', { name: 'Terminal sheet' })).toHaveFocus(); // keyboard users land in the sheet
 		expect(region).toHaveAttribute('data-overlay');
 		expect(screen.getByRole('dialog', { name: 'Terminal sheet' })).toHaveAttribute('data-snap', 'half');
 		expect(screen.getByText('agentic screen')).toBeInTheDocument(); // the page stays above the half-height sheet
@@ -253,6 +253,7 @@ describe('AppShell on narrow screens', () => {
 		expect(within(region).queryByRole('button', { name: /Move panel/ })).not.toBeInTheDocument();
 		await userEvent.click(within(region).getByRole('button', { name: 'Close Terminal panel' }));
 		expect(screen.queryByRole('region', { name: 'Terminal panel' })).not.toBeInTheDocument();
+		expect(toggle).toHaveFocus(); // and back where they came from
 	});
 
 	it('does not cover a freshly loaded page with the sheet saved from another page, and keeps it for desktop', () => {

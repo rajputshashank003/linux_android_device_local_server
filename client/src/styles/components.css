@@ -148,7 +148,7 @@
 	width: 100%;
 	min-height: 36px;
 	padding: 7px 11px;
-	border: 1px solid var(--line);
+	border: 1px solid var(--field-line);
 	border-radius: var(--radius);
 	background: var(--surface);
 	color: var(--ink);
@@ -175,7 +175,7 @@
 .app-main input:not(.search-field-input):hover,
 .app-main select:hover,
 .app-main textarea:hover {
-	border-color: var(--line-strong);
+	border-color: var(--muted);
 }
 .input:focus,
 .select:focus,
@@ -341,6 +341,15 @@ input[type='radio'] {
 }
 .pill-tabs[data-indicator='still']::before {
 	transition: none;
+}
+/* The highlight slides under the other tabs, so they must not paint an opaque chip over it. */
+.pill-tabs[data-indicator] > a,
+.pill-tabs[data-indicator] > button {
+	background: transparent;
+}
+.pill-tabs[data-indicator] > a:hover,
+.pill-tabs[data-indicator] > button:hover {
+	background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
 .pill-tabs[data-indicator] > [aria-current='page'],
 .pill-tabs[data-indicator] > [aria-selected='true'] {
@@ -659,4 +668,31 @@ kbd {
 .pill-tabs > [aria-pressed='true'] {
 	background: var(--ink);
 	color: var(--bg);
+}
+
+/* Touch screens: small controls get an invisible hit area of at least 44 px (WCAG 2.5.5) without changing the
+   layout. Neighbours are at least 2 px apart, so the extended areas never take each other's taps. */
+@media (pointer: coarse) {
+	.icon-button,
+	.search-field-clear,
+	.agent-toast-close,
+	.agentic-pill,
+	.pill-tabs > a,
+	.pill-tabs > button {
+		position: relative;
+	}
+	.icon-button::after,
+	.search-field-clear::after,
+	.agent-toast-close::after {
+		content: '';
+		position: absolute;
+		inset: max(-8px, calc((100% - 44px) / 2));
+	}
+	.agentic-pill::after,
+	.pill-tabs > a::after,
+	.pill-tabs > button::after {
+		content: '';
+		position: absolute;
+		inset: -6px -2px;
+	}
 }

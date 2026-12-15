@@ -42,3 +42,10 @@
 .tooltip-bubble kbd[hidden] {
 	display: none;
 }
+
+/* Touch: a long press shows our tooltip, so iOS must not also open its link/copy callout on the same press. */
+@media (pointer: coarse) {
+	[data-tooltip] {
+		-webkit-touch-callout: none;
+	}
+}

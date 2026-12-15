@@ -253,8 +253,10 @@ describe('AgenticChat', () => {
 		// The toast stays with a loader, and Send waits with a spinner; the message stays in the box.
 		expect(await screen.findByRole('button', { name: 'Loading…' })).toBeDisabled();
 		const send = screen.getByRole('button', { name: 'Send (waiting for the model to load)' });
-		expect(send).toBeDisabled();
+		expect(send).toHaveAttribute('aria-disabled', 'true'); // focusable, so its label and tooltip explain the wait
 		expect(send).toHaveAttribute('aria-busy', 'true');
+		await user.click(send);
+		expect(agenticApi.ask).not.toHaveBeenCalled();
 		expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('hi');
 	});
 

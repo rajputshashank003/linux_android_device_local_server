@@ -116,7 +116,7 @@ export default function ToolRail({
 				onKeyDown={onKeyDown}>
 				<div className='tool-rail-surface'>
 					{drawer ? (
-						<p className='tool-rail-heading'>Open beside this page</p>
+						<p className='tool-rail-heading'>Open a tool over this page</p>
 					) : (
 						<button
 							className='tool-rail-item tool-rail-pin'

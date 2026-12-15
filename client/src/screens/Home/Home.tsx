@@ -10,7 +10,7 @@ import './Home.css';
 
 /** Signed-in home: greeting, live device status, the four areas, recent clipboard and quick actions. */
 export default function Home(): React.JSX.Element {
-	const { health, sessions, apps, clips, loaded } = useHomeData();
+	const { health, sessions, apps, clips, loaded, clipsFailed, refresh } = useHomeData();
 	const clipboard = useFeature('clipboard');
 	const now = useMemo(() => new Date(), []);
 	const date = useMemo(() => now.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' }), [now]);
@@ -25,7 +25,7 @@ export default function Home(): React.JSX.Element {
 			</header>
 			<LaunchGrid sessions={sessions} apps={apps} />
 			<div className='home-row'>
-				{clipboard && <RecentClips clips={clips ?? []} />}
+				{clipboard && <RecentClips clips={clips} loading={!loaded} failed={clipsFailed} onRetry={refresh} />}
 				<QuickActions />
 			</div>
 		</div>

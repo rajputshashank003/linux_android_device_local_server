@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+
 import './Sheet.css';
+
+const FOCUSABLE =
+	'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export type SheetSnap = 'half' | 'full';
 
@@ -48,16 +52,50 @@ export default function Sheet({
 	const [keyboard, setKeyboard] = useState(0);
 	const start = useRef<{ y: number; t: number; id: number } | null>(null);
 	const last = useRef<{ y: number; t: number }>({ y: 0, t: 0 });
+	const section = useRef<HTMLElement>(null);
 	const show_scrim = modal ?? snap === 'full';
+
+	// Focus moves into the sheet when it opens and back to where it was when it closes (keyboard and screen readers
+	// would otherwise have to walk the whole page to reach it, and land on <body> after it closes).
+	useEffect(() => {
+		if (!open) return;
+		const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+		const node = section.current;
+		node?.focus({ preventScroll: true });
+		return () => {
+			const inside = !document.activeElement || document.activeElement === document.body || node?.contains(document.activeElement);
+			if (inside && before?.isConnected) before.focus({ preventScroll: true });
+		};
+	}, [open]);
 
 	useEffect(() => {
 		if (!open) return;
 		const key = (event: KeyboardEvent) => {
-			if (event.key === 'Escape' && !event.defaultPrevented) onClose();
+			const target = event.target instanceof Element ? event.target : null;
+			// A menu or list inside (or outside) the sheet closes first; Escape there is not for the sheet.
+			if (event.key === 'Escape' && !event.defaultPrevented && !target?.closest('[role="menu"], [role="listbox"]')) onClose();
+			// Full height is modal: Tab stays inside the sheet.
+			if (event.key === 'Tab' && show_scrim && section.current) {
+				const items = Array.from(section.current.querySelectorAll<HTMLElement>(FOCUSABLE)).filter((item) => !item.closest('[hidden]'));
+				if (!items.length) return;
+				const first = items[0];
+				const end = items[items.length - 1];
+				const active = document.activeElement;
+				if (event.shiftKey && (active === first || active === section.current)) {
+					event.preventDefault();
+					end.focus();
+				} else if (!event.shiftKey && active === end) {
+					event.preventDefault();
+					first.focus();
+				} else if (!section.current.contains(active)) {
+					event.preventDefault();
+					first.focus();
+				}
+			}
 		};
 		document.addEventListener('keydown', key);
 		return () => document.removeEventListener('keydown', key);
-	}, [onClose, open]);
+	}, [onClose, open, show_scrim]);
 
 	useEffect(() => {
 		const view = window.visualViewport;
@@ -107,6 +145,8 @@ export default function Sheet({
 		<>
 			{show_scrim && <div className='sheet-scrim' aria-hidden='true' onClick={onClose} />}
 			<section
+				ref={section}
+				tabIndex={-1}
 				className='sheet'
 				data-snap={snap}
 				data-dragging={drag !== 0 ? 'true' : undefined}

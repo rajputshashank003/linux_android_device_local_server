@@ -23,10 +23,17 @@
 	flex: none;
 }
 @media (max-width: 420px) {
+	/* Icon only, but the status text stays readable to screen readers (role=status announces it). */
 	.connection-status span {
-		display: none;
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 	.connection-status {
+		position: relative;
 		width: 30px;
 		justify-content: center;
 		padding: 0;

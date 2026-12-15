@@ -118,6 +118,43 @@ describe('Home', () => {
 		expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
 	});
 
+	it('starts the clipboard write during the tap where ClipboardItem exists (iOS Safari)', async () => {
+		const write = vi.fn().mockResolvedValue(undefined);
+		const items: Array<Record<string, Promise<Blob>>> = [];
+		class FakeItem {
+			constructor(data: Record<string, Promise<Blob>>) {
+				items.push(data);
+			}
+		}
+		vi.stubGlobal('ClipboardItem', FakeItem);
+		Object.defineProperty(navigator, 'clipboard', { value: { write, writeText: vi.fn() }, configurable: true });
+		renderHome();
+		await userEvent.click(await screen.findByRole('button', { name: 'Copy "Wi-Fi password"' }));
+		expect(write).toHaveBeenCalledTimes(1);
+		const blob = await items[0]['text/plain'];
+		const text = await new Promise<string>((resolve) => {
+			const reader = new FileReader();
+			reader.onload = () => resolve(String(reader.result));
+			reader.readAsText(blob);
+		});
+		expect(text).toBe('secret-text');
+		expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
+		vi.unstubAllGlobals();
+	});
+
+	it('shows a loader, not the empty state, while the clipboard loads; then an error with Retry', async () => {
+		let fail: (error: Error) => void = () => undefined;
+		api.history.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+		renderHome();
+		expect(screen.getByRole('list', { name: 'Loading recent clipboard' })).toBeInTheDocument();
+		expect(screen.queryByText(/Copied text you save shows up here/)).not.toBeInTheDocument();
+		fail(new Error('offline'));
+		expect(await screen.findByRole('alert')).toHaveTextContent('Could not load the clipboard.');
+		await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+		expect(await screen.findByRole('button', { name: 'Copy "Wi-Fi password"' })).toBeInTheDocument();
+		expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+	});
+
 	it('leaves out areas whose feature is off and does not call their APIs', async () => {
 		renderHome({ ...ALL, devTerminal: false, hosting: false, clipboard: false });
 		await waitFor(() => expect(api.snapshot).toHaveBeenCalled());
@@ -138,7 +175,7 @@ describe('Home', () => {
 		const status = screen.getByRole('list', { name: 'Device status' });
 		await waitFor(() => expect(status).toHaveAttribute('aria-busy', 'false'));
 		expect(screen.getByRole('link', { name: 'Terminal: Shells on this device' })).toBeInTheDocument();
-		expect(screen.getByText(/Copied text you save shows up here/)).toBeInTheDocument();
+		expect(screen.getByRole('alert')).toHaveTextContent('Could not load the clipboard.'); // not a misleading empty state
 	});
 });
 
