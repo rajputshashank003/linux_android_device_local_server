@@ -655,3 +655,13 @@
 .term-settings-note[data-persistent] {
 	background: var(--accent-soft);
 }
+
+.term-link-toast {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+.term-link-toast strong {
+	overflow-wrap: anywhere;
+}

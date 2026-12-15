@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { find_links, open_link, register_terminal_links } from './terminalLinks';
+import { find_links, link_action, open_link, register_terminal_links } from './terminalLinks';
 
 describe('find_links', () => {
 	it('finds http and https links with 1-based inclusive columns', () => {
@@ -32,6 +32,15 @@ describe('open_link', () => {
 	});
 });
 
+describe('link_action', () => {
+	it('opens only on Ctrl/Cmd-click with a mouse, and asks first on touch', () => {
+		expect(link_action({ ctrlKey: false, metaKey: false }, false)).toBe('none');
+		expect(link_action({ ctrlKey: true, metaKey: false }, false)).toBe('open');
+		expect(link_action({ ctrlKey: false, metaKey: true }, false)).toBe('open');
+		expect(link_action({ ctrlKey: false, metaKey: false }, true)).toBe('confirm');
+	});
+});
+
 describe('register_terminal_links', () => {
 	it('provides links for a buffer line and disposes', () => {
 		const dispose = vi.fn();
@@ -43,17 +52,21 @@ describe('register_terminal_links', () => {
 				return { dispose };
 			},
 		};
-		const stop = register_terminal_links(term as never);
+		const confirm = vi.fn();
+		const stop = register_terminal_links(term as never, { confirm, touch: () => true });
 		const seen: unknown[][] = [];
 		provider?.provideLinks(1, (links) => seen.push(links ?? []));
 		provider?.provideLinks(2, (links) => seen.push(links ?? []));
 		expect(seen[0]).toEqual([expect.objectContaining({ text: 'https://a.io', range: { start: { x: 4, y: 1 }, end: { x: 15, y: 1 } } })]);
 		expect(seen[1]).toEqual([]);
+		const link = seen[0][0] as { activate: (event: Partial<MouseEvent>) => void };
+		link.activate({ ctrlKey: false, metaKey: false, preventDefault: vi.fn() });
+		expect(confirm).toHaveBeenCalledWith('https://a.io');
 		stop();
 		expect(dispose).toHaveBeenCalled();
 	});
 
 	it('is a no-op on an xterm without the link API', () => {
-		expect(() => register_terminal_links({ buffer: { active: { getLine: () => undefined } } })()).not.toThrow();
+		expect(() => register_terminal_links({ buffer: { active: { getLine: () => undefined } } }, { confirm: vi.fn() })()).not.toThrow();
 	});
 });

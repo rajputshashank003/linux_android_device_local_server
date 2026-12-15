@@ -431,6 +431,7 @@ class RemoteSession(Session):
         self.exit_code=None;self.reaped=True;self.fd=-1;self.pid=host_state.get("pid",-1)
         self.base_modes={};self.modes={};self._mode_tail=b"";self.rows=host_state.get("rows",24);self.cols=host_state.get("cols",80)
         self.host_state=dict(host_state);self.channel=channel;self._snapshot=None;self._flow_sent=(None,0.0)
+        self.lost=False  # the host connection dropped while the shell was still running
         self.wake_r,self.wake_w=os.pipe()
         for wake_fd in (self.wake_r,self.wake_w):
             fcntl.fcntl(wake_fd,fcntl.F_SETFL,fcntl.fcntl(wake_fd,fcntl.F_GETFL)|os.O_NONBLOCK)
@@ -461,7 +462,10 @@ class RemoteSession(Session):
                 elif message.get("type")=="missing":
                     break
                 self._wake()
-        except (OSError,EOFError,ValueError):pass
+        except (OSError,EOFError,ValueError):
+            # The host connection dropped without the shell exiting: the host restarted, or another client took the
+            # subscription. Stop mirroring, but never ask the host to close a shell that may still be running.
+            with self.lock:self.lost=self.exit_code is None
         with self.lock:self.closed=True
         self.ready.set();self._wake()
     def _apply_output(self,start,data):
@@ -517,7 +521,7 @@ class RemoteSession(Session):
         with self.lock:
             if self.cleaned:return
             self.cleaned=True;self.closed=True;self.attached=False;self.controller=None
-        if host:host_request({"op":"close","id":self.id})
+        if host and not self.lost:host_request({"op":"close","id":self.id})
         self.channel.close()
         if self.reader is not threading.current_thread():self.reader.join(2)
         for name in ("wake_r","wake_w"):

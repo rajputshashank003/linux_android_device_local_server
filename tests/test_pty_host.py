@@ -117,6 +117,22 @@ class ShellHostTests(unittest.TestCase):
         self.assertEqual(session.state()['state'], 'exited')
         session.terminate(host=False)
 
+    def test_regression_a_second_subscriber_does_not_kill_the_shell(self):
+        # Another same-user client (or a second server) subscribing evicts this mirror. The server must stop
+        # mirroring without telling the host to close the shell, which would end it for everyone.
+        session = self.open_session()
+        other = dev_terminal.RemoteSession.open('admin', dict(session.host_state))
+        try:
+            wait_until(lambda: session.closed)
+            self.assertTrue(session.lost)
+            session.terminate()  # what the sweeper does with a closed session
+            listed = dev_terminal.host_request({'op': 'list'})
+            self.assertIn(session.id, [item['id'] for item in listed['sessions']])
+            other.write(b'echo still-$((6*7))\n')
+            wait_until(lambda: 'still-42' in self.output(other))
+        finally:
+            other.terminate()
+
     def test_shell_exit_is_reported(self):
         session = self.open_session()
         session.write(b'exit 3\n')

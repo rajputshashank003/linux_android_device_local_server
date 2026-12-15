@@ -1015,12 +1015,31 @@ class FileHandler(BaseHTTPRequestHandler):
     def start_job(self, route, data):
         """Runs a slow POST in the background and answers 202 with a job id (see jobs.py)."""
         import copy
+        import io
         import jobs
         worker = copy.copy(self)
+        # The connection has already answered 202 and may be serving the next request: the worker must never write
+        # to it. Give it private streams, and capture every reply path, not only json_reply.
+        worker.rfile = io.BytesIO()
+        worker.wfile = io.BytesIO()
 
         def work():
             captured = {}
-            worker.json_reply = lambda status, obj: captured.update(status=status, body=obj)
+
+            def capture_reply(status, body=b"", content_type="", headers=(), cache_key=None):
+                try:
+                    parsed = json.loads(body) if isinstance(body, (bytes, str)) and body else {}
+                except ValueError:
+                    parsed = {"error": "The request finished with a non-JSON reply."}
+                captured.setdefault("status", status)
+                captured.setdefault("body", parsed if isinstance(parsed, dict) else {"result": parsed})
+
+            def capture_json(status, obj):
+                captured.setdefault("status", status)
+                captured.setdefault("body", obj)
+
+            worker.json_reply = capture_json
+            worker.reply = capture_reply
             worker.handle_post(route, {key: value for key, value in data.items() if key != "async"})
             return captured.get("status", 500), captured.get("body", {"error": "The request finished without a reply."})
 

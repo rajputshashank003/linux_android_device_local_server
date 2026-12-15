@@ -8,6 +8,9 @@ The backend uses one admin HTTP Basic credential. window.akret is not server-sid
 
 - server.py: safe_path, symlink checks, upload bounds/temp writes, MIME policy, Basic auth, mutation Origin checks, request body bounds and response headers.
 - dev_terminal.py: a real PTY as the Termux app user. One-use, short-lived ticket hash is bound to origin/session/purpose; WebSocket checks protocol and controller/auth lease. This grants shell access.
+- pty_host.py/pty_protocol.py: the shell host owns the PTYs and listens only on a Unix socket (0600 in a 0700 directory, peer UID checked on Android, 4 MiB frame cap, server secrets removed from its environment). It trusts every process running as the Termux user: Termux plugins and hosted apps can list, read and type into the admin's shells. That is no new privilege (same-UID code can already ptrace them), but keep only trusted workloads on the device. A mirror whose host connection drops never asks the host to close the shell (`RemoteSession.lost`).
+- Terminal links (`client/src/screens/DevTerminal/terminalLinks.ts`): only http(s), opened with `noopener,noreferrer`, and never on a plain click (Ctrl/Cmd-click, or a confirm on touch), because output can come from untrusted programs.
+- Background jobs (`jobs.py`, `server.py start_job`): the worker gets private streams and every reply path is captured, so a job can never write to the connection that already answered 202. At most 32 running and 64 kept results.
 - hosting.py: executes app code under same Termux user via PRoot or Node. PRoot is not kernel-isolated Docker and is not safe multi-tenant containment. Use trusted admin-selected workloads.
 - db_explorer.py: SQLite read-only URI/query_only, metadata-validated identifiers and redaction.
 - agent.py/local_ai.py: keys remain server-side; external processing only when OpenRouter selected; local AI is loopback-only.
