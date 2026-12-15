@@ -5,15 +5,19 @@ export const MOMENTUM_MIN_VELOCITY = 0.3;
 /** Momentum ends below this speed (px/ms). */
 export const MOMENTUM_STOP_VELOCITY = 0.03;
 /** Speed kept per 16 ms frame while coasting (close to native list friction). */
-export const MOMENTUM_FRICTION = 0.95;
+export const MOMENTUM_FRICTION = 0.96;
 /** Lift-off speed is measured over the last part of the drag only. */
 export const VELOCITY_WINDOW_MS = 100;
+/** A finger that rested this long before lifting does not fling (native lists behave the same way). */
+export const RELEASE_REST_MS = 50;
 /**
- * Full-screen apps (Codex, vim, less) get one wheel "notch" per this many lines of finger travel, at most once per
- * ALT_WHEEL_INTERVAL_MS. Each notch makes the app repaint the whole screen on the tablet and send it back, so
- * sending one per touch event (60+ a second) made scrolling Codex lag; this keeps it to about 30 a second.
+ * Full-screen apps (Codex, vim, less) get at most one wheel "notch" every ALT_WHEEL_INTERVAL_MS. Each notch makes
+ * the app repaint the whole screen on the tablet and send it back, so sending one per touch event (60+ a second)
+ * made scrolling Codex lag. A notch covers ALT_WHEEL_LINES lines for a slow drag and grows with the backlog up to
+ * ALT_WHEEL_MAX_LINES, so a fast flick still keeps up with the finger.
  */
 export const ALT_WHEEL_LINES = 3;
+export const ALT_WHEEL_MAX_LINES = 12;
 export const ALT_WHEEL_INTERVAL_MS = 33;
 
 export type ScrollTarget = {
@@ -42,8 +46,10 @@ export type TouchScroller = {
 	begin: (rowHeight: number) => void;
 	/** Finger moved by `deltaPx` (previous y − current y) at `time` (ms, same clock as `now`). */
 	move: (deltaPx: number, time: number) => void;
-	/** Finger lifted after a drag: coast with momentum, unless the user prefers reduced motion. */
-	release: () => void;
+	/** Finger lifted at `time` after a drag: coast with momentum, unless the finger rested or reduced motion is on. */
+	release: (time: number) => void;
+	/** True while momentum is still scrolling (a tap now only stops it). */
+	coasting: () => boolean;
 	/** Stops scrolling at once (touch cancelled, new touch, unmount). */
 	stop: () => void;
 };
@@ -71,7 +77,7 @@ export const createTouchScroller = (
 		const now = frames.now();
 		if (!altLines || now - lastWheelAt < ALT_WHEEL_INTERVAL_MS) return;
 		if (!force && Math.abs(altLines) < ALT_WHEEL_LINES) return;
-		const lines = Math.sign(altLines) * Math.min(Math.abs(altLines), ALT_WHEEL_LINES);
+		const lines = Math.sign(altLines) * Math.min(Math.abs(altLines), ALT_WHEEL_MAX_LINES);
 		target.wheel(lines);
 		altLines -= lines;
 		lastWheelAt = now;
@@ -129,15 +135,19 @@ export const createTouchScroller = (
 			while (samples.length && time - samples[0].time > VELOCITY_WINDOW_MS) samples.shift();
 			schedule();
 		},
-		release: () => {
+		release: (time) => {
+			const last = samples[samples.length - 1];
+			const rested = !last || time - last.time > RELEASE_REST_MS;
+			samples = samples.filter((sample) => time - sample.time <= VELOCITY_WINDOW_MS);
 			const span = samples.length > 1 ? samples[samples.length - 1].time - samples[0].time : 0;
 			const travelled = samples.slice(1).reduce((sum, sample) => sum + sample.delta, 0);
-			const speed = span > 0 ? travelled / span : 0;
+			const speed = !rested && span > 0 ? travelled / span : 0;
 			samples = [];
 			velocity = !options.reducedMotion() && Math.abs(speed) >= MOMENTUM_MIN_VELOCITY ? speed : 0;
 			lastFrameAt = frames.now();
 			schedule();
 		},
 		stop,
+		coasting: () => velocity !== 0,
 	};
 };

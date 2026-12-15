@@ -12,8 +12,11 @@ import Toolbar from './Toolbar';
 export default function TerminalPane({ pane }: { pane: PaneId }): React.JSX.Element {
 	const value = useDevTerminal(pane);
 	const { split, activePane, setActivePane } = useTerminalPageContext();
-	const { rootRef, hostRef, xterm, sessions, theme } = value;
+	const { rootRef, hostRef, xterm, sessions, theme, socket } = value;
 	const { phase } = sessions;
+	// Why the connection dropped, shown on the canvas (phones have no hover for the badge's tooltip). It floats over
+	// the terminal, so it never changes the terminal's size.
+	const reconnecting = (socket.status === 'reconnecting' || socket.status === 'offline') && socket.message;
 	const showCanvas = phase === 'ready' || phase === 'loading';
 	const noSession = phase === 'ready' && !sessions.activeId && sessions.action === '';
 	const themeVars = { '--term-bg': theme.palette.background, '--term-fg': theme.palette.foreground } as React.CSSProperties;
@@ -60,6 +63,11 @@ export default function TerminalPane({ pane }: { pane: PaneId }): React.JSX.Elem
 								disabled={Boolean(sessions.service?.memoryPressure)}>
 								<Plus size={14} aria-hidden='true' /> New session
 							</button>
+						</div>
+					)}
+					{reconnecting && (
+						<div className='term-reconnect' role='status'>
+							{socket.message}
 						</div>
 					)}
 					{xterm.scrolledUp && (

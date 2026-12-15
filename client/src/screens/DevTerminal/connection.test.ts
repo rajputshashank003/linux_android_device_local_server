@@ -550,7 +550,27 @@ describe('auth lease renewal (regression: the server closed working terminals wi
 
 	it('explains why a socket ended in the reconnect message', () => {
 		expect(closeMessage(1006)).toMatch(/network connection dropped/);
-		expect(closeMessage(4002)).toMatch(/stopped answering/);
+		expect(closeMessage(4002)).toMatch(/went quiet/);
 		expect(closeMessage(undefined)).toMatch(/shell keeps running/);
+	});
+});
+
+describe('acknowledgements are never lost (regression: output stayed paused after a reconnect)', () => {
+	it('keeps output processed before `attached` and acknowledges it on the next state message', async () => {
+		const { connection, last } = setup();
+		connection.open('A');
+		await flush();
+		const socket = last();
+		socket.readyState = 1;
+		socket.json({ type: 'ready', session: { sequence: 0 } });
+		socket.output(4 * ACK_MIN_BYTES, 'replay');
+		connection.acknowledge(4 * ACK_MIN_BYTES); // xterm finished the replay before `attached` arrived
+		expect(socket.frames('ack')).toEqual([]);
+		socket.json({ type: 'attached', sequence: 4 * ACK_MIN_BYTES, session: { cwd: '/home' }, flow: true });
+		// No more output arrives, so no write callback would ever ack again; the state message settles it.
+		socket.json({ type: 'state', session: {} });
+		expect(socket.frames('ack')).toEqual([{ type: 'ack', sequence: 4 * ACK_MIN_BYTES }]);
+		socket.json({ type: 'state', session: {} }); // nothing new: no duplicate ack
+		expect(socket.frames('ack')).toHaveLength(1);
 	});
 });

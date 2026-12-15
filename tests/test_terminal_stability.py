@@ -401,6 +401,49 @@ class WebSocketReplayTests(unittest.TestCase):
         self.assertEqual(dev_terminal.limit_output(b"\x1b[?2004habcdef", 10, 16, 4), (b"\x1b[?2004habcd", 14))
         self.assertEqual(dev_terminal.limit_output(b"abc", 0, 3, None), (b"abc", 3))
 
+    def test_flow_control_blocks_the_shell_instead_of_trimming_output_away(self):
+        # Regression (review): a paused viewer used to fall behind the 1 MiB buffer, and the server then reset the
+        # screen with a "Reconnected" notice although nothing had disconnected.
+        sid, session = self.flow_session()
+        sock, _, _, start = self.attach(sid, 0, flow=True)
+        session.write(b"i=0; while [ $i -lt 40000 ]; do echo backpressure-line-$i-padding-padding-padding; i=$((i+1)); done; echo BACK''DONE\n")
+        time.sleep(2.0)  # no acks: the shell must block rather than run ahead by more than the buffer
+        self.assertLess(session.sequence - start, dev_terminal.MAX_BUFFER + 64 * 1024)
+        output, end, ends, texts = self.read_output(sock, 60, until=b"BACKDONE", ack=True)
+        self.assertIn(b"BACKDONE", output)
+        self.assertNotIn(True, [text.get("reset") for text in texts], [t for t in texts if t.get("type") == "notice"])
+        self.assertGreater(end - start, dev_terminal.MAX_BUFFER)  # more than the buffer went through, nothing lost
+        previous = start
+        for frame_end, size in ends:
+            self.assertEqual(frame_end - size, previous)
+            previous = frame_end
+
+    def test_a_large_attach_replay_does_not_leave_output_paused(self):
+        # Regression (review): acks for the replay are sent before the client sees `attached` and were dropped.
+        sid, session = self.flow_session()
+        session.write(b"i=0; while [ $i -lt 2000 ]; do echo replay-line-$i-padding-padding-padding; i=$((i+1)); done\n")
+        deadline = time.monotonic() + 10
+        while session.sequence < 3 * dev_terminal.FLOW_HIGH and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertGreater(session.sequence, dev_terminal.FLOW_HIGH)
+        sock, _, replay, _ = self.attach(sid, 0, flow=True)  # this client never acks
+        self.assertGreater(len(replay), dev_terminal.FLOW_HIGH)
+        session.write(b"echo AFTER''_REPLAY\n")
+        output, _, _, _ = self.read_output(sock, 5, until=b"AFTER_REPLAY")
+        self.assertIn(b"AFTER_REPLAY", output)
+
+    def test_takeover_reaches_a_paused_viewer_at_once(self):
+        sid, session = self.flow_session()
+        sock, _, _, _ = self.attach(sid, 0, flow=True)
+        session.write(b"i=0; while [ $i -lt 4000 ]; do echo paused-line-$i-padding-padding; i=$((i+1)); done\n")
+        self.read_output(sock, 1.0)  # now paused (no acks)
+        started = time.monotonic()
+        self.attach(sid, 0, purpose="takeover")
+        _, _, _, texts = self.read_output(sock, 3.0, until=None)
+        closes = [text for text in texts if text.get("type") == "closed"]
+        self.assertEqual(closes and closes[0]["code"], dev_terminal.TAKEN_OVER_CODE if hasattr(dev_terminal, "TAKEN_OVER_CODE") else 4004)
+        self.assertLess(time.monotonic() - started, 0.8)  # without watching the wake pipe it waited for the 1 s select
+
     # ---------- Auth lease renewal (regression: working terminals were closed with 1008) ----------
 
     def test_renewal_tickets_are_not_starved_by_reconnect_bursts(self):

@@ -13,7 +13,7 @@ import {
 
 const EXTRA_KEYS_LABELS: Record<ExtraKeysMode, string> = { auto: 'Touch devices', on: 'Always', off: 'Never' };
 const CURSOR_LABELS: Record<CursorStyle, string> = { block: 'Block', bar: 'Bar', underline: 'Underline' };
-const RENDERER_LABELS: Record<RendererMode, string> = { auto: 'Fast (GPU when available)', compatible: 'Compatibility' };
+const RENDERER_LABELS: Record<RendererMode, string> = { auto: 'Automatic (GPU when available)', compatible: 'Compatibility (no GPU)' };
 
 /** Terminal preferences (shared by both panes); every change applies immediately and is saved. */
 export default function SettingsDialog(): React.JSX.Element {
@@ -130,7 +130,7 @@ export default function SettingsDialog(): React.JSX.Element {
 							</option>
 						))}
 					</select>
-					<small>Use Compatibility if text looks wrong or flickers on this device.</small>
+					<small>Use Compatibility if text looks wrong or flickers, or if you use a screen reader or find in page.</small>
 				</label>
 			</div>
 			<label className='term-check'>

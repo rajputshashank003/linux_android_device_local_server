@@ -7,9 +7,11 @@
  *   the grid to 2×1 and the shell would be told to draw into two columns.
  * - The PTY is told about the new size only once it settles (`settleMs`) and only if cols/rows actually changed,
  *   so a drag does not send a SIGWINCH storm that makes full-screen programs redraw (and smear scrollback) every frame.
- * - While the user is typing, a change of only a row or two (a phone keyboard's suggestion strip appearing or
- *   hiding) waits until typing pauses: each one would make a full-screen program like Codex repaint everything.
- *   Width changes, rotation and the keyboard opening or closing (many rows) still go out after `settleMs`.
+ * - While the user is typing, a terminal that grew by a row or two (a phone keyboard's suggestion strip hiding)
+ *   waits until typing pauses, at most `MAX_TYPING_HOLD_MS`: each change makes a full-screen program like Codex
+ *   repaint everything, and an extra blank row is harmless. Shrinking is never held (the program's input line would
+ *   be drawn below the visible rows); width changes, rotation and the keyboard opening or closing go out after
+ *   `settleMs` as before.
  */
 
 export type GridSize = { cols: number; rows: number };
@@ -38,10 +40,12 @@ export type ResizeScheduler = {
 };
 
 export const RESIZE_SETTLE_MS = 180;
-/** A height change of at most this many rows, with the same width, waits while the user types. */
+/** Growth of at most this many rows, with the same width, waits while the user types. */
 export const MINOR_ROWS = 2;
 /** How long typing must pause before a held height change is sent. */
 export const TYPING_HOLD_MS = 800;
+/** A held change is sent after this long even if typing never pauses. */
+export const MAX_TYPING_HOLD_MS = 2000;
 
 const keyOf = (size: GridSize): string => `${size.cols}x${size.rows}`;
 
@@ -60,14 +64,19 @@ export const createResizeScheduler = ({
 	let reportedSize: GridSize | null = null;
 	let pending: GridSize | null = null;
 	let typedAt = -Infinity;
+	let heldSince = 0;
 	let disposed = false;
 
 	const isMinor = (size: GridSize): boolean =>
-		Boolean(reportedSize) && size.cols === reportedSize?.cols && Math.abs(size.rows - (reportedSize?.rows ?? 0)) <= MINOR_ROWS;
+		Boolean(reportedSize) &&
+		size.cols === reportedSize?.cols &&
+		size.rows > (reportedSize?.rows ?? 0) &&
+		size.rows - (reportedSize?.rows ?? 0) <= MINOR_ROWS;
 
 	const send = (): void => {
 		window.clearTimeout(timer);
 		timer = 0;
+		heldSince = 0;
 		const size = pending;
 		pending = null;
 		if (!size || disposed || keyOf(size) === reported) return;
@@ -77,11 +86,15 @@ export const createResizeScheduler = ({
 	};
 
 	const flush = (): void => {
-		const wait = typedAt + TYPING_HOLD_MS - now();
-		if (pending && wait > 0 && isMinor(pending)) {
-			window.clearTimeout(timer);
-			timer = window.setTimeout(flush, wait);
-			return;
+		const at = now();
+		if (pending && isMinor(pending) && typedAt + TYPING_HOLD_MS > at) {
+			heldSince = heldSince || at;
+			const wait = Math.min(typedAt + TYPING_HOLD_MS, heldSince + MAX_TYPING_HOLD_MS) - at;
+			if (wait > 0) {
+				window.clearTimeout(timer);
+				timer = window.setTimeout(flush, wait);
+				return;
+			}
 		}
 		send();
 	};
@@ -95,6 +108,7 @@ export const createResizeScheduler = ({
 		timer = 0;
 		if (keyOf(size) === reported) {
 			pending = null; // back where the PTY already is: nothing to send
+			heldSince = 0;
 			return true;
 		}
 		pending = size;

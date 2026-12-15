@@ -43,9 +43,9 @@ export const ACK_MIN_BYTES = 16 * 1024;
 
 /** Why a socket ended, for the reconnect notice (dev_terminal.py close codes; 1006 = dropped without a close). */
 export const closeMessage = (code: number | undefined): string => {
-	if (code === 1008) return 'The connection was re-authorised. Reconnecting…';
-	if (code === 4002) return 'The terminal stopped answering. Reconnecting…';
-	if (code === 1002) return 'A message was interrupted in transit. Reconnecting…';
+	if (code === 1008) return 'Refreshing the sign-in for this connection. Your shell keeps running; reconnecting…';
+	if (code === 4002) return 'The connection went quiet. Your shell keeps running; reconnecting…';
+	if (code === 1002) return 'The connection was interrupted. Your shell keeps running; reconnecting…';
 	if (code === 1006) return 'The network connection dropped. Your shell keeps running; reconnecting…';
 	return 'Connection interrupted. Your shell keeps running; reconnecting…';
 };

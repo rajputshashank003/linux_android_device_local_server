@@ -277,7 +277,8 @@ const prefersReducedMotion = (): boolean => window.matchMedia?.('(prefers-reduce
 
 const initTouch = (host: HTMLElement, term: XTerm, options: TouchOptions): void => {
 	const { disposers, listen, updateScroll, setHasSelection, touch: pressState, onCopy } = options;
-	let gesture: { x: number; y: number; lastY: number; moved: boolean; long: boolean } | null = null;
+	// `caught`: this touch only stopped a fling, so its tap must not focus the keyboard or click the program.
+	let gesture: { x: number; y: number; lastY: number; moved: boolean; long: boolean; caught: boolean } | null = null;
 	let pressTimer = 0;
 	// Measured once per gesture (a layout read inside touchmove forced a reflow on every finger move).
 	// `.xterm-screen` exists with both the DOM and the WebGL renderer.
@@ -313,13 +314,14 @@ const initTouch = (host: HTMLElement, term: XTerm, options: TouchOptions): void 
 		'touchstart',
 		(event) => {
 			end();
+			const caught = scroller.coasting();
 			scroller.stop(); // a new touch catches a fling, like native scrolling
 			const touches = (event as TouchEvent).touches;
 			if (touches.length !== 1) return;
 			const touch = touches[0];
 			row = rowHeight();
 			scroller.begin(row);
-			gesture = { x: touch.clientX, y: touch.clientY, lastY: touch.clientY, moved: false, long: false };
+			gesture = { x: touch.clientX, y: touch.clientY, lastY: touch.clientY, moved: false, long: false, caught };
 			pressTimer = window.setTimeout(() => {
 				if (!gesture || gesture.moved || !term.selectLines) return;
 				gesture.long = true;
@@ -343,7 +345,9 @@ const initTouch = (host: HTMLElement, term: XTerm, options: TouchOptions): void 
 			if (!gesture || gesture.long || touches.length !== 1) return;
 			const touch = touches[0];
 			if (!gesture.moved && Math.abs(touch.clientY - gesture.y) < 9) return;
-			if (Math.abs(touch.clientX - gesture.x) > Math.abs(touch.clientY - gesture.y) * 1.25) return;
+			// Horizontal swipes go to the browser; once a vertical scroll started it keeps the axis, so sideways drift
+			// neither stalls it nor makes it jump later.
+			if (!gesture.moved && Math.abs(touch.clientX - gesture.x) > Math.abs(touch.clientY - gesture.y) * 1.25) return;
 			gesture.moved = true;
 			window.clearTimeout(pressTimer);
 			event.preventDefault();
@@ -356,11 +360,12 @@ const initTouch = (host: HTMLElement, term: XTerm, options: TouchOptions): void 
 	listen(
 		host,
 		'touchend',
-		() => {
-			if (gesture?.moved && !gesture.long) scroller.release();
+		(event) => {
+			if (gesture?.moved && !gesture.long) scroller.release(event.timeStamp);
+			else if (gesture?.caught && !gesture.moved && event.cancelable) event.preventDefault();
 			end();
 		},
-		{ passive: true },
+		{ passive: false },
 	);
 	listen(
 		host,

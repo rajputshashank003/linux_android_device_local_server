@@ -108,7 +108,7 @@ export class Keepalive {
 	private heartbeat(): void {
 		if (this.stopped) return;
 		if (Date.now() - this.lastAck > HEARTBEAT_TIMEOUT_MS) {
-			this.options.onDead('The terminal stopped responding. Reconnecting…');
+			this.options.onDead('The connection went quiet. Your shell keeps running; reconnecting…');
 			return;
 		}
 		this.sendHeartbeat(Date.now());

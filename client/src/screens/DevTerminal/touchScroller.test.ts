@@ -1,5 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ALT_WHEEL_INTERVAL_MS, ALT_WHEEL_LINES, createTouchScroller, MOMENTUM_MIN_VELOCITY, type FrameScheduler } from './touchScroller';
+import {
+	ALT_WHEEL_INTERVAL_MS,
+	ALT_WHEEL_LINES,
+	ALT_WHEEL_MAX_LINES,
+	RELEASE_REST_MS,
+	createTouchScroller,
+	MOMENTUM_MIN_VELOCITY,
+	type FrameScheduler,
+} from './touchScroller';
 
 /** A manual animation-frame clock: `frame(ms)` advances time and runs the queued callback. */
 const makeFrames = () => {
@@ -66,7 +74,9 @@ describe('createTouchScroller', () => {
 		for (let index = 0; index < 6; index++) scroller.move(20, index * 10); // 2 px/ms toward newer output
 		clock.frame();
 		const dragged = sum(target.scrollLines);
-		scroller.release();
+		expect(scroller.coasting()).toBe(false);
+		scroller.release(55);
+		expect(scroller.coasting()).toBe(true);
 		const frames = clock.runAll();
 		expect(sum(target.scrollLines)).toBeGreaterThan(dragged + 10);
 		expect(frames).toBeGreaterThan(5);
@@ -81,7 +91,7 @@ describe('createTouchScroller', () => {
 		slow.move(2, 0);
 		slow.move(2, 100 / (MOMENTUM_MIN_VELOCITY * 10)); // well under the fling speed
 		clock.frame();
-		slow.release();
+		slow.release(100 / (MOMENTUM_MIN_VELOCITY * 10));
 		expect(clock.runAll()).toBeLessThanOrEqual(1);
 		const calm = makeTarget();
 		const reduced = createTouchScroller(calm, { reducedMotion: () => true, frames: clock.frames });
@@ -89,7 +99,7 @@ describe('createTouchScroller', () => {
 		for (let index = 0; index < 6; index++) reduced.move(40, clock.time() + index * 10);
 		clock.frame();
 		const before = sum(calm.scrollLines);
-		reduced.release();
+		reduced.release(clock.time() + 55);
 		clock.runAll();
 		expect(sum(calm.scrollLines)).toBe(before);
 	});
@@ -101,7 +111,7 @@ describe('createTouchScroller', () => {
 		scroller.begin(20);
 		for (let index = 0; index < 6; index++) scroller.move(30, index * 10);
 		clock.frame();
-		scroller.release();
+		scroller.release(55);
 		clock.frame();
 		const before = target.scrollLines.mock.calls.length;
 		scroller.begin(20);
@@ -119,11 +129,11 @@ describe('createTouchScroller', () => {
 			scroller.move(10, clock.time());
 			clock.frame(16);
 		}
-		scroller.release();
+		scroller.release(clock.time());
 		clock.runAll();
 		expect(target.scrollLines).not.toHaveBeenCalled();
 		const notches = target.wheel.mock.calls.map(([lines]) => Number(lines));
-		expect(notches.every((lines) => Math.abs(lines) <= ALT_WHEEL_LINES)).toBe(true);
+		expect(notches.every((lines) => Math.abs(lines) <= ALT_WHEEL_MAX_LINES)).toBe(true);
 		expect(notches.length).toBeLessThanOrEqual(Math.ceil((60 * 16) / ALT_WHEEL_INTERVAL_MS) + 1);
 		expect(notches.length).toBeLessThan(60);
 		expect(sum(target.wheel)).toBe(60); // no movement is lost
@@ -136,8 +146,39 @@ describe('createTouchScroller', () => {
 		scroller.begin(10);
 		scroller.move(-20, 0); // 2 lines older: less than one notch
 		clock.frame();
-		scroller.release();
+		scroller.release(10);
 		clock.runAll();
 		expect(target.wheel).toHaveBeenCalledWith(-2);
+	});
+
+	it('does not fling when the finger rested before lifting (regression: content coasted after a pause)', () => {
+		const clock = makeFrames();
+		const target = makeTarget();
+		const scroller = createTouchScroller(target, { reducedMotion: () => false, frames: clock.frames });
+		scroller.begin(20);
+		for (let index = 0; index < 6; index++) scroller.move(20, index * 10);
+		clock.frame();
+		const dragged = sum(target.scrollLines);
+		scroller.release(50 + RELEASE_REST_MS + 400); // held still for about half a second, then lifted
+		clock.runAll();
+		expect(sum(target.scrollLines)).toBe(dragged);
+		expect(scroller.coasting()).toBe(false);
+	});
+
+	it('makes notches bigger for a fast flick so full-screen apps keep up with the finger', () => {
+		const clock = makeFrames();
+		const target = makeTarget(true);
+		const scroller = createTouchScroller(target, { reducedMotion: () => true, frames: clock.frames });
+		scroller.begin(10);
+		for (let index = 0; index < 20; index++) {
+			scroller.move(100, clock.time()); // 10 lines per 16 ms frame
+			clock.frame(16);
+		}
+		scroller.release(clock.time());
+		clock.runAll();
+		const notches = target.wheel.mock.calls.map(([lines]) => Number(lines));
+		expect(Math.max(...notches)).toBeGreaterThan(ALT_WHEEL_LINES);
+		expect(sum(target.wheel)).toBe(200);
+		expect(notches.length).toBeLessThan(200 / ALT_WHEEL_LINES);
 	});
 });

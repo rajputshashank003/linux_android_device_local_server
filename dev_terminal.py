@@ -56,6 +56,8 @@ SEND_TIMEOUT=10
 # acknowledges output after xterm has processed it ({"type":"ack","sequence":N}). Output stops while more than
 # FLOW_HIGH bytes are unacknowledged and resumes at FLOW_LOW, so a slow phone never falls minutes behind the shell;
 # meanwhile the shell's output waits in the session buffer, as it would in a real terminal.
+FLOW_READ=16384
+FLOW_STALE=3.0
 FLOW_HIGH=256*1024
 FLOW_LOW=64*1024
 # How far past the trim point to look for a clean place (line start or escape) to begin the buffer.
@@ -170,6 +172,8 @@ class TicketStore:
             return item
 
 class Session:
+    # Backpressure state (see hold_output); class defaults so sessions built without __init__ in tests work too.
+    flow_owner=None;flow_cursor=0;flow_seen=0.0
     def __init__(self,owner,shell,cwd):
         self.id=secrets.token_urlsafe(24);self.owner=owner;self.created=time.time();self.born=time.monotonic()
         self.activity=self.born;self.detached=self.born;self.lock=threading.RLock();self.buffer=bytearray()
@@ -180,6 +184,9 @@ class Session:
         self.base_modes={};self.modes={};self._mode_tail=b"";self.rows=24;self.cols=80
         # The reader thread writes a byte here whenever output arrives, so the WebSocket loop can wait on
         # it with select() and forward keystroke echoes immediately instead of polling.
+        # Backpressure for a flow-controlled viewer (`hold_output`): while it is this far behind, the reader stops
+        # reading the PTY so the shell blocks on write, like a real terminal, instead of output being trimmed away.
+        self.flow_go=threading.Event()
         self.wake_r,self.wake_w=os.pipe()
         for wake_fd in (self.wake_r,self.wake_w):
             fcntl.fcntl(wake_fd,fcntl.F_SETFL,fcntl.fcntl(wake_fd,fcntl.F_GETFL)|os.O_NONBLOCK)
@@ -194,16 +201,29 @@ class Session:
         fcntl.fcntl(fd,fcntl.F_SETFL,fcntl.fcntl(fd,fcntl.F_GETFL)|os.O_NONBLOCK)
         self.resize(24,80)
         self.reader=threading.Thread(target=self._pump,name="myforever-pty-output",daemon=True);self.reader.start()
+    def _flow_blocked(self):
+        # Only a live viewer counts (its loop refreshes flow_seen at least every second), so a vanished one never
+        # blocks the shell for longer than FLOW_STALE.
+        return self.flow_owner is not None and time.monotonic()-self.flow_seen<FLOW_STALE and self.sequence-self.flow_cursor>=MAX_BUFFER-FLOW_READ
+    def hold_output(self,owner,cursor):
+        self.flow_owner=owner;self.flow_cursor=cursor;self.flow_seen=time.monotonic();self.flow_go.set()
+    def release_output(self,owner):
+        if self.flow_owner==owner:self.flow_owner=None
+        self.flow_go.set()
     def _pump(self):
         while not self.closed:
             try:
+                if self._flow_blocked():
+                    self.flow_go.clear()
+                    if self._flow_blocked():self.flow_go.wait(0.5)
+                    continue
                 ready,_,_=select.select([self.fd],[],[],0.5)
                 if not ready:
                     got,status=os.waitpid(self.pid,os.WNOHANG)
                     if got:
                         with self.lock:self.exit_code=os.waitstatus_to_exitcode(status);self.reaped=True;self.closed=True
                     continue
-                try:data=os.read(self.fd,16384)
+                try:data=os.read(self.fd,FLOW_READ)
                 except (BlockingIOError,InterruptedError):continue
                 if not data:break
                 with self.lock:
@@ -547,7 +567,7 @@ def websocket(handler):
     accept=base64.b64encode(hashlib.sha1((key+GUID).encode("ascii")).digest()).decode("ascii")
     server_logs.record("terminal.websocket_opened",handler.client_address[0],outcome="authorized",auth_result="authorized",session_ref=session_ref,connection_state="CONNECTING")
     handler.protocol_version="HTTP/1.1"
-    reason="transport_closed";close_code=1006
+    reason="transport_closed";close_code=1006;flow=False
     try:
         handler.send_response(101,"Switching Protocols")
         for name,value in (("Upgrade","websocket"),("Connection","Upgrade"),("Sec-WebSocket-Accept",accept),("Sec-WebSocket-Protocol","myforever-dev-v1"),("Cache-Control","no-store")):handler.send_header(name,value)
@@ -565,8 +585,9 @@ def websocket(handler):
         # A fresh page (cursor 0) simply gets the newest output; only a client that already showed output
         # and missed some is told, and asked to clear first so old and new output do not run together.
         replay,sequence,start,gap=session.replay(cursor);cursor=sequence
-        # The replay counts as unacknowledged: the client acknowledges it once drawn, before more output follows.
-        acked=start;paused=False
+        # The attach replay (at most MAX_BUFFER) counts as acknowledged: the client only starts acking once it has the
+        # `attached` message, so acks for the replay itself could be lost and leave the output paused for good.
+        acked=sequence;paused=False
         if gap:_send(handler.connection,1,GAP_NOTICE)
         _send_output(handler.connection,replay,sequence)
         if in_alt_screen(session.modes):session.redraw()
@@ -578,7 +599,7 @@ def websocket(handler):
             if not session.is_controller(control):
                 reason,close_code=_lost_control(handler.connection,session,control);break
             now=time.monotonic();allowance=None
-            if flow:allowance,paused=flow_allowance(cursor,acked,paused)
+            if flow:allowance,paused=flow_allowance(cursor,acked,paused);session.hold_output(control,cursor)
             if allowance!=0 and session.sequence>cursor:
                 data,end,start,gap=session.replay(cursor)
                 if gap:
@@ -595,8 +616,8 @@ def websocket(handler):
                 if now-last_pong>75:reason="heartbeat_timeout";close_code=4002;break
             if now-last_state>=2:
                 _send(handler.connection,1,json.dumps({"type":"state","session":session.state(),"sequence":cursor},separators=(",",":")).encode());last_state=now
-            # While output is paused, new output must not wake the loop: only the client's ack can resume it.
-            wake=session.wake_r if not paused else -1
+            # The wake pipe is watched even while paused, so a takeover or the shell exiting is seen at once.
+            wake=session.wake_r
             try:
                 readable,_,_=select.select([handler.connection]+([wake] if wake>=0 else []),[],[],1.0)
             except (OSError,ValueError):reason="transport_error";break
@@ -657,6 +678,7 @@ def websocket(handler):
     except (OSError,EOFError,TimeoutError):reason="transport_error"
     except (ValueError,UnicodeError,json.JSONDecodeError):reason="invalid_protocol_message";close_code=1002
     finally:
+        if flow:session.release_output(control)
         session.detach(control);handler.close_connection=True
         server_logs.record("terminal.websocket_closed",handler.client_address[0],outcome="closed",session_ref=session_ref,connection_state="RECONNECTING",disconnect_reason=reason,close_code=close_code)
 

@@ -56,6 +56,8 @@ export class TerminalConnection {
 	/** The server confirmed flow control for this socket: drawn output must be acknowledged. */
 	private flow = false;
 	private acked = 0;
+	/** Highest sequence xterm has processed on this socket (kept even before `attached`, so no ack is lost). */
+	private processed = 0;
 	private attachCursor = -1;
 	private forceFullReplay = false;
 	private fatal = false;
@@ -180,12 +182,13 @@ export class TerminalConnection {
 	 * xterm has processed output up to `sequence`. With flow control the server stops sending while too much is
 	 * unacknowledged, so the screen never falls far behind the shell. Acks are sent in ≥16 KiB steps.
 	 */
-	acknowledge(sequence: number): void {
+	acknowledge(sequence: number, force = false): void {
+		if (sequence > this.processed && sequence <= this.rendered.sequence) this.processed = sequence;
 		const socket = this.socket;
 		if (!this.flow || !socket || !this.attached || socket.readyState !== SOCKET_OPEN) return;
-		if (sequence - this.acked < ACK_MIN_BYTES || sequence > this.rendered.sequence) return;
-		this.acked = sequence;
-		socket.send(JSON.stringify({ type: 'ack', sequence }));
+		if (this.processed - this.acked < (force ? 1 : ACK_MIN_BYTES)) return;
+		this.acked = this.processed;
+		socket.send(JSON.stringify({ type: 'ack', sequence: this.acked }));
 	}
 
 	/** Records the size and sends it if it changed (de-duplicated). */
@@ -351,11 +354,14 @@ export class TerminalConnection {
 			this.rendered.sequence = cursor;
 			this.attachCursor = cursor;
 			this.acked = cursor;
+			this.processed = cursor;
 			// `flow`: acknowledge drawn output; `renew`: the server asks before the auth lease ends. Older servers ignore both.
 			socket.send(JSON.stringify({ type: 'attach', cursor, flow: true, renew: true }));
 		} else if (message.type === 'attached') this.onAttached(socket, message, session);
-		else if (message.type === 'state' && session) this.events.onSession(session);
-		else if (message.type === 'notice' || message.type === 'error') {
+		else if (message.type === 'state' && session) {
+			this.events.onSession(session);
+			this.acknowledge(this.processed, true); // safety net: settle any small remainder every 2 s
+		} else if (message.type === 'notice' || message.type === 'error') {
 			// `reset`: the server skipped output this screen never received; it replays the newest part next.
 			if (message.type === 'notice' && message.reset === true) this.events.onReset();
 			this.events.onNotice(String(message.message || 'Terminal notice.'));
