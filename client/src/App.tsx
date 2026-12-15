@@ -5,13 +5,8 @@ import { CapabilitiesProvider } from './context/CapabilitiesContext';
 import { DialogProvider } from './components/Dialog/DialogContext';
 import AppShell from './components/AppShell/AppShell';
 import TooltipLayer from './components/Tooltip/TooltipLayer';
-import HostingOverview from './screens/HostingOverview/HostingOverview';
-import HostingNew from './screens/HostingNew/HostingNew';
-import HostingExisting from './screens/HostingExisting/HostingExisting';
-import HostingDetails from './screens/HostingDetails/HostingDetails';
 import Workspace from './screens/Workspace/Workspace';
-import DevTerminal from './screens/DevTerminal/DevTerminal';
-import AgenticChat from './screens/AgenticChat/AgenticChat';
+import { AgenticChat, DevTerminal, HostingDetails, HostingExisting, HostingNew, HostingOverview } from './routes/lazy_pages';
 /** Screen routes, shared by the page and by the tool side panel (which renders them in its own MemoryRouter). */
 const SCREEN_ROUTES = (
 	<>
@@ -44,7 +39,7 @@ export default function App(): React.JSX.Element {
 							</Route>
 						</Routes>
 					</BrowserRouter>
-					<Toaster position='bottom-right' toastOptions={{ className: 'toast' }} />
+					<Toaster position='bottom-right' containerClassName='app-toaster' toastOptions={{ className: 'toast' }} />
 				</DialogProvider>
 			</CapabilitiesProvider>
 		</ThemeProvider>

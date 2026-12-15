@@ -13,6 +13,9 @@
 	min-width: 0;
 	animation: fade-in 180ms var(--ease);
 }
+.ws-section[hidden] {
+	display: none;
+}
 .ws-sr-only {
 	position: absolute;
 	width: 1px;

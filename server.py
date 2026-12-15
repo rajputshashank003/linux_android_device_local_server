@@ -399,10 +399,11 @@ class FileHandler(BaseHTTPRequestHandler):
                 return
             self.reply(303, b"", "text/plain; charset=utf-8", (("Location", target), ("Set-Cookie", cookie), ("Cache-Control", "no-store")))
             return
-        if (route.path in ("/admin", "/admin/login", "/agentic", "/host", "/host/new", "/host/existing", "/dev")
+        if (route.path in ("/home", "/admin", "/admin/login", "/agentic", "/host", "/host/new", "/host/existing", "/dev")
                 or re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path)):
             is_host_route = route.path in ("/host", "/host/new", "/host/existing") or bool(re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path))
-            use_react = (route.path in ("/admin", "/admin/login", "/agentic") and react_admin)
+            # /home is the signed-in start page; the classic interface has none, so it falls back to the workspace page.
+            use_react = (route.path in ("/home", "/admin", "/admin/login", "/agentic") and react_admin)
             use_react = use_react or (is_host_route and "host" in react_pages) or (route.path == "/dev" and "dev" in react_pages)
             page = frontend_serving.page_path("admin") if use_react else None
             if page is not None:
@@ -411,7 +412,9 @@ class FileHandler(BaseHTTPRequestHandler):
             page_file = HOSTING_UI_FILE if is_host_route else DEV_UI_FILE if route.path == "/dev" else UI_FILE
             self.serve_html_page(page_file, inject_navigation=True, admin=True)
         elif route.path == "/api/capabilities":
-            self.json_reply(200, {"devTerminal": True, "management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "clipboardHistory": True, "clipboardOrganize": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True})
+            self.json_reply(200, {"devTerminal": True, "management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "clipboardHistory": True, "clipboardOrganize": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True,
+                # Which pages this browser gets from React (cookie and environment): links between them can skip a reload.
+                "reactAdmin": react_admin, "reactHost": "host" in react_pages, "reactDev": "dev" in react_pages})
         elif route.path == "/api/dev/status":
             import dev_terminal
             dev_terminal.api_status(self)

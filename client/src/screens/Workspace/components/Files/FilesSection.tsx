@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Search, UploadCloud } from 'lucide-react';
 import { useDialog } from '../../../../components/Dialog/DialogContext';
 import { ownsShortcut, useIsEmbedded } from '../../../../components/ToolPanel/embedded';
+import { useActive } from '../../../../context/ActiveContext';
 import { useFeatures } from '../../../../context/CapabilitiesContext';
 import type { FileEntry } from '../../../../utils/api_request/files';
 import { previewMode, validateName } from '../../helpers/files';
@@ -25,6 +26,7 @@ export default function FilesSection(): React.JSX.Element {
 	const features = useFeatures(FEATURE_KEYS);
 	const dialog = useDialog();
 	const embedded = useIsEmbedded();
+	const active = useActive();
 	const upload = useUpload(files.refresh);
 	const [previewing, setPreviewing] = useState<FileEntry | null>(null);
 	const [moving, setMoving] = useState<FileEntry | null>(null);
@@ -37,8 +39,9 @@ export default function FilesSection(): React.JSX.Element {
 		const key = (event: KeyboardEvent) => {
 			const target = event.target as HTMLElement | null;
 			if (target?.closest('input, textarea, select, [contenteditable="true"]') || document.querySelector('[role="dialog"]')) return;
-			// Page and side-panel copies of Files both listen: only the one that has focus takes the shortcut.
-			if (!ownsShortcut(embedded, target)) return;
+			// Page and side-panel copies of Files both listen: only the one that has focus takes the shortcut, and a
+			// Files section kept mounted but hidden takes none.
+			if (!active || !ownsShortcut(embedded, target)) return;
 			if (event.key === '/' || ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k')) {
 				event.preventDefault();
 				searchRef.current?.focus();
@@ -46,7 +49,7 @@ export default function FilesSection(): React.JSX.Element {
 		};
 		document.addEventListener('keydown', key);
 		return () => document.removeEventListener('keydown', key);
-	}, [embedded]);
+	}, [active, embedded]);
 
 	const previewable = useMemo(() => files.items.filter((item) => previewMode(item)), [files.items]);
 	const handlers = useMemo<FileHandlers>(

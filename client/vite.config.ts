@@ -10,7 +10,7 @@ const previewAdminRoutes = {
 		server.middlewares.use((request, _response, next) => {
 			const pathname = request.url?.split('?', 1)[0];
 			if (
-				(pathname && ['/admin', '/admin/login', '/agentic', '/host', '/host/new', '/host/existing', '/dev'].includes(pathname)) ||
+				(pathname && ['/home', '/admin', '/admin/login', '/agentic', '/host', '/host/new', '/host/existing', '/dev'].includes(pathname)) ||
 				pathname?.startsWith('/deployed/')
 			) {
 				const search = request.url?.includes('?') ? request.url.slice(request.url.indexOf('?')) : '';

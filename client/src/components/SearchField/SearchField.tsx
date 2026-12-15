@@ -47,6 +47,7 @@ const SearchField = forwardRef<HTMLInputElement, SearchFieldProps>(function Sear
 			<Search className='search-field-icon' aria-hidden='true' />
 			<input
 				ref={set_ref}
+				className='search-field-input'
 				type='search'
 				value={value}
 				onChange={change}

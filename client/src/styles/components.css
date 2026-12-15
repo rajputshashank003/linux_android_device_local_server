@@ -142,7 +142,7 @@
 .input,
 .select,
 .textarea,
-.app-main input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+.app-main input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not(.search-field-input),
 .app-main select,
 .app-main textarea {
 	width: 100%;
@@ -172,7 +172,7 @@
 .input:hover,
 .select:hover,
 .textarea:hover,
-.app-main input:hover,
+.app-main input:not(.search-field-input):hover,
 .app-main select:hover,
 .app-main textarea:hover {
 	border-color: var(--line-strong);
@@ -180,7 +180,7 @@
 .input:focus,
 .select:focus,
 .textarea:focus,
-.app-main input:focus,
+.app-main input:not(.search-field-input):focus,
 .app-main select:focus,
 .app-main textarea:focus {
 	outline: none;
@@ -632,9 +632,11 @@ kbd {
 
 /* Toasts (react-hot-toast) */
 .toast {
-	border: 1px solid var(--line) !important;
+	border: 1px solid var(--glass-border) !important;
 	border-radius: var(--radius) !important;
-	background: var(--surface-raised) !important;
+	background: var(--glass-bg-strong) !important;
+	-webkit-backdrop-filter: var(--glass-blur);
+	backdrop-filter: var(--glass-blur);
 	color: var(--ink) !important;
 	box-shadow: var(--shadow-lg) !important;
 	font-size: 13px !important;
