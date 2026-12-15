@@ -36,7 +36,7 @@ All requests route through server.FileHandler. Unless marked public, HTTP routes
 | /api/hosting/status, /api/hosting/apps, /api/hosting/apps/<id>, /api/hosting/apps/<id>/logs | Runtime inventory, deployments, diagnostics/log tail. |
 | /api/direct-hosting/status and /api/direct-hosting/logs | Optional direct-host status/logs. |
 | /api/logs?limit= | Redacted bounded events plus component tails: `outages`, `reliability` (supervisor journal), `supervisor` (`~/.local/state/myforever/supervisor.log`), `android-watchdog`, `cloudflared`, `local-ai`, `direct-proxy`, `dns-updater`, and `manual-start` when `myserver.log` exists. |
-| /api/dev/status and /api/dev/sessions | PTY capability and sessions. |
+| /api/dev/status and /api/dev/sessions | PTY capability and sessions. Status includes `persistentSessions`: true when shells run in the shell host and survive server restarts. |
 
 ## Mutations
 

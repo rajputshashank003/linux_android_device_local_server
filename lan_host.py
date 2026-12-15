@@ -593,6 +593,65 @@ def mdns_response_valid(address):
         sock.close()
 
 
+PTY_HOST_RETRY_SECONDS = 30
+
+
+def running_pty_host_pid():
+    """The pid of a shell host that answers on the private socket, or None."""
+    try:
+        import pty_protocol
+    except ImportError:
+        return None
+    channel = pty_protocol.connect(timeout=1.0)
+    if channel is None:
+        return None
+    channel.close()
+    pid = getattr(channel, "hello", {}).get("pid")
+    return pid if isinstance(pid, int) and pid > 0 else None
+
+
+def start_pty_host():
+    """Start the shell host (pty_host.py) that keeps terminals alive across backend restarts.
+
+    A host that already answers (left by a supervisor that was killed) is kept, so its shells survive too. Returns the
+    process this supervisor started, or None. Without a host the server runs shells itself, as before."""
+    if os.environ.get("MYFOREVER_PTY_HOST", "1") == "0" or not (ROOT / "pty_host.py").is_file():
+        return None
+    existing = running_pty_host_pid()
+    if existing is not None:
+        print(f"Shell host is already running (pid {existing}); its shells are kept.", flush=True)
+        return None
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("TERMUX_SERVER_PASSWORD", "TERMUX_SERVER_PASSWORD_FILE", "OPENROUTER_API_KEY")}
+    proc = subprocess.Popen([sys.executable, "-u", str(ROOT / "pty_host.py")], cwd=ROOT, env=env,
+                            stdin=subprocess.DEVNULL, start_new_session=True)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            print(f"Shell host failed to start (exit {proc.returncode}); terminals run inside the server.", flush=True)
+            return None
+        if running_pty_host_pid() == proc.pid:
+            print(f"Started shell host (pid {proc.pid}); terminals survive backend restarts.", flush=True)
+            return proc
+        time.sleep(0.1)
+    print("Shell host did not answer in time; terminals run inside the server until it does.", flush=True)
+    return proc
+
+
+def stop_pty_host(proc):
+    """Stop the host this supervisor started, or an adopted one that answers on the socket (ends every shell)."""
+    if proc is not None:
+        stop(proc)
+        return
+    pid = running_pty_host_pid()
+    if pid is not None:
+        try:
+            if "pty_host.py" in Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace"):
+                os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+
+
 def start_mdns(previous_identity=None):
     adopted = adopt_managed_process(previous_identity, _script_matcher(ROOT / "mdns_advertise.py"), "mDNS responder") if previous_identity else None
     if adopted is not None:
@@ -726,7 +785,8 @@ def main():
                    serviceState={"overall": "RECOVERING", "backend": "starting", "database": "checking", "tunnel": "starting"})
     journal.record_event("INFO", "supervisor", "supervisor_started", "Supervisor process started; local backend recovery is independent of tunnel connectivity.")
 
-    server = proxy = mdns = tunnel = None
+    server = proxy = mdns = tunnel = pty_host = None
+    pty_host_retry_at = 0.0
     owns_server = False
     stopping = False
     bound_address = None
@@ -794,6 +854,8 @@ def main():
             print("Persistent shared storage is missing or not writable; preserving data and reporting degraded startup.", flush=True)
         else:
             print("Persistent shared storage is accessible.", flush=True)
+        pty_host = start_pty_host() if args.manage_server else None
+        pty_host_retry_at = time.monotonic() + PTY_HOST_RETRY_SECONDS
         try:
             server = ensure_server(args.manage_server, previous_pids.get("backend"))
             owns_server = server is not None
@@ -1003,6 +1065,16 @@ def main():
                 else:
                     print("Proxy is waiting for a private Wi-Fi IPv4 address.", flush=True)
 
+            if args.manage_server and pty_host is not None and pty_host.poll() is not None:
+                journal.record_event("WARN", "terminal", "shell_host_exited", f"Shell host exited (status {pty_host.returncode}); its shells ended. Restarting it.")
+                print(f"Shell host exited (status {pty_host.returncode}); restarting it.", flush=True)
+                pty_host = start_pty_host()
+                pty_host_retry_at = now + PTY_HOST_RETRY_SECONDS
+            elif args.manage_server and pty_host is None and now >= pty_host_retry_at:
+                pty_host_retry_at = now + PTY_HOST_RETRY_SECONDS
+                if running_pty_host_pid() is None:
+                    pty_host = start_pty_host()
+
             if mdns is None and now >= mdns_retry_at:
                 mdns = start_mdns(previous_pids.get("mdns"))
                 record_managed_pids()
@@ -1170,6 +1242,8 @@ def main():
         stop(tunnel)
         if owns_server:
             stop(server)
+        if args.manage_server:
+            stop_pty_host(pty_host)
             journal.update(serviceState={"overall": "OFFLINE", "backend": "stopped", "database": "stopped", "tunnel": "stopping"})
             journal.record_event("INFO", "supervisor", "intentional_shutdown", "Supervisor received an intentional shutdown signal.")
             print("Stopped the file server started by this supervisor.", flush=True)

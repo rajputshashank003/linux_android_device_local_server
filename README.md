@@ -281,7 +281,7 @@ If the model process fails, inspect **View local logs** in Model management. The
 
 ## Termux reliability and recovery
 
-The existing Termux supervisor persists service state, distinguishes local/Wi-Fi/internet/tunnel/public-route health, bounds recovery retries, and exposes authenticated operational status in the Health Endpoint tab. Android force-stop, power loss, and physical boot delivery remain platform-dependent. See [the reliability setup](docs/termux-reliability.md) and [the final edge-case audit](docs/termux-edge-case-audit.md) for the scenario matrix, boot and battery setup, commands, and verified limitations.
+The existing Termux supervisor persists service state, distinguishes local/Wi-Fi/internet/tunnel/public-route health, bounds recovery retries, and exposes authenticated operational status in the Health Endpoint tab. Android force-stop, power loss, and physical boot delivery remain platform-dependent. Terminal shells run in a separate shell host, so a backend restart or a server-only deploy no longer ends them. See [the reliability setup](docs/termux-reliability.md) and [the final edge-case audit](docs/termux-edge-case-audit.md) for the scenario matrix, boot and battery setup, commands, and verified limitations.
 
 ## Protected server activity logs
 
