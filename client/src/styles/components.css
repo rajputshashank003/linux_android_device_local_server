@@ -316,8 +316,14 @@ input[type='radio'] {
 }
 .pill-tabs > [aria-current='page'],
 .pill-tabs > [aria-selected='true'] {
-	background: var(--ink);
-	color: var(--bg);
+	background: var(--chip-active-bg);
+	box-shadow: var(--chip-active-shadow);
+	color: var(--ink);
+}
+.pill-tabs > [aria-current='page'] svg,
+.pill-tabs > [aria-selected='true'] svg,
+.pill-tabs > [aria-pressed='true'] svg {
+	color: var(--accent);
 }
 /* With usePillTabs: one highlight slides between tabs instead of each tab repainting. */
 .pill-tabs[data-indicator] {
@@ -333,10 +339,11 @@ input[type='radio'] {
 	width: var(--pill-w, 0);
 	height: var(--pill-h, 32px);
 	border-radius: var(--radius-pill);
-	background: var(--ink);
+	background: var(--chip-active-bg);
+	box-shadow: var(--chip-active-shadow);
 	transform: translateX(var(--pill-x, 0));
 	transition:
-		transform var(--dur-slow) var(--ease-out),
+		transform var(--dur-slow) var(--ease-spring),
 		width var(--dur-slow) var(--ease-out);
 }
 .pill-tabs[data-indicator='still']::before {
@@ -354,6 +361,7 @@ input[type='radio'] {
 .pill-tabs[data-indicator] > [aria-current='page'],
 .pill-tabs[data-indicator] > [aria-selected='true'] {
 	background: transparent;
+	box-shadow: none;
 	transition: color var(--dur-slow) var(--ease-out);
 }
 /* Fade the edge that has more tabs beyond it. */
@@ -666,8 +674,9 @@ kbd {
 }
 
 .pill-tabs > [aria-pressed='true'] {
-	background: var(--ink);
-	color: var(--bg);
+	background: var(--chip-active-bg);
+	box-shadow: var(--chip-active-shadow);
+	color: var(--ink);
 }
 
 /* Touch screens: small controls get an invisible hit area of at least 44 px (WCAG 2.5.5) without changing the
@@ -695,4 +704,11 @@ kbd {
 		position: absolute;
 		inset: -6px -2px;
 	}
+}
+
+/* Light theme: the darker accent keeps selected-tab icons at 3:1+ on the tinted chip. */
+:root:not([data-theme='dark']) .pill-tabs > [aria-current='page'] svg,
+:root:not([data-theme='dark']) .pill-tabs > [aria-selected='true'] svg,
+:root:not([data-theme='dark']) .pill-tabs > [aria-pressed='true'] svg {
+	color: var(--accent-hover);
 }

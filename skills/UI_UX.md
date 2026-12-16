@@ -43,7 +43,7 @@ Read with [modules/FRONTEND_REACT.md](modules/FRONTEND_REACT.md) (structure and 
 |---|---|---|
 | Tooltip | `data-tooltip="…"` (optional `data-shortcut`) or any `.icon-button[aria-label]` | One layer (`components/Tooltip`), installed once. `data-tooltip=""` opts out. Delay 450 ms, glides between neighbours, long-press on touch. |
 | Search box | `components/SearchField` | Icon outside the input, clear button, Escape clears. Never put an absolutely positioned icon over a plain input. |
-| Tabs / filters | `components/PillTabs` or `.pill-tabs` | Scroll sideways inside themselves with an edge fade; the active pill has the sliding indicator. |
+| Tabs / filters | `components/PillTabs` or `.pill-tabs` | Scroll sideways inside themselves with an edge fade; the active pill has the sliding indicator, drawn with `--chip-active-bg` and `--chip-active-shadow` (a green glass chip, accent icon). The top nav (`.app-nav`) and the phone tab bar use the same chip; never paint a selected tab with solid `--ink`. |
 | Bottom sheet / drawer | `components/Sheet` | Half or full height, drag to resize or close, Escape or the scrim closes it, follows the on-screen keyboard (`visualViewport`). `role=dialog`, modal only at full height (half height leaves the page usable). Focus moves into it on open and back on close; at full height Tab stays inside; Escape inside a menu is left to the menu. |
 | Theme switch | `components/ThemeToggle` | Glass toggle, follows the system until the user chooses. |
 | Dialogs | `Modal`, `useDialog().confirm/prompt` | Never `window.confirm`. |

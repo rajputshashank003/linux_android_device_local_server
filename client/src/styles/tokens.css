@@ -82,6 +82,15 @@
 	/* 1200 px on laptops, growing with the screen to 1600 px on large monitors (audit L8). */
 	--content-w: clamp(1200px, 82vw, 1600px);
 	--tabbar-h: 64px;
+	/* The selected-chip look shared by the top nav, the phone tab bar and every pill tab set. */
+	--chip-active-bg: linear-gradient(
+		180deg,
+		color-mix(in srgb, var(--accent) 20%, var(--surface)),
+		color-mix(in srgb, var(--accent) 9%, var(--surface))
+	);
+	--chip-active-shadow:
+		inset 0 0 0 1px color-mix(in srgb, var(--accent) 32%, transparent), inset 0 1px 0 color-mix(in srgb, #ffffff 18%, transparent),
+		0 8px 22px -10px color-mix(in srgb, var(--accent) 60%, transparent);
 	/* Room the floating phone tab bar takes at the bottom (0 when there is no bar or it is hidden). */
 	--tabbar-space: 0px;
 
@@ -175,7 +184,7 @@
 @media (max-width: 760px) {
 	:root {
 		--header-h: 56px;
-		--tabbar-space: calc(var(--tabbar-h) + 8px + env(safe-area-inset-bottom, 0px));
+		--tabbar-space: calc(var(--tabbar-h) + 10px + env(safe-area-inset-bottom, 0px));
 	}
 }
 

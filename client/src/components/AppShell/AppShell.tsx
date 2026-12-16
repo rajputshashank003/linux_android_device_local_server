@@ -17,6 +17,8 @@ import AppLink from './AppLink';
 import { routes_in_app } from './navigation';
 import MobileTabBar from './MobileTabBar';
 import { useTyping } from './useTyping';
+import useScrolled from './useScrolled';
+import { usePillTabs } from '../PillTabs/usePillTabs';
 import { ShellNavigationContext } from './ShellNavigation';
 import PageErrorBoundary from '../PageErrorBoundary/PageErrorBoundary';
 import { prefetch_when_idle } from '../../routes/lazy_pages';
@@ -175,6 +177,8 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 	}, [capabilities, closeToolPanel, openTool, panel.path]);
 
 	const navItems = PRIMARY_NAV.map(({ href, label, icon, match }) => ({ href, label, icon, current: match(location.pathname) }));
+	const navRef = usePillTabs(navItems.find((item) => item.current)?.href);
+	const scrolled = useScrolled();
 	const toolPanel = shownTool && (
 		<ToolPanel
 			tool={shownTool}
@@ -198,14 +202,14 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 			<a className='skip-link' href='#main'>
 				Skip to content
 			</a>
-			<header className='app-header'>
+			<header className='app-header' data-scrolled={scrolled || undefined}>
 				<div className='app-header-inner'>
 					<AppLink className='app-brand' href='/home' label='MyFile home' onNavigate={go}>
 						<BrandMark />
 						<span>MyFile</span>
 					</AppLink>
 					{!narrow && (
-						<nav className='app-nav' aria-label='Primary'>
+						<nav ref={navRef} className='app-nav' aria-label='Primary'>
 							{navItems.map(({ href, label, icon: Icon, current }) => (
 								<AppLink key={href} href={href} current={current} onNavigate={go}>
 									<Icon aria-hidden='true' />
