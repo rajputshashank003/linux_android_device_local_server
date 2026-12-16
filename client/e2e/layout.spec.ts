@@ -4,7 +4,27 @@ import { test, expect, type Page } from '@playwright/test';
 // height, the bottom tab bar hiding whenever a field (the terminal's input) had focus, and popovers running off the screen.
 const PAGES = ['/home', '/admin', '/admin?section=clipboard', '/admin?section=logs', '/agentic', '/dev', '/host'];
 
-const sideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+// How far the page scrolls sideways, plus the widest element sticking out, so a failure names its culprit.
+const sideways = (page: Page) =>
+	page.evaluate(() => {
+		const vw = document.documentElement.clientWidth;
+		let culprit = '';
+		let right = vw;
+		// Inside a sideways scroller (a tab strip, a code block) an element may extend past the edge: that's fine.
+		const clipped = (el: Element) => {
+			for (let parent = el.parentElement; parent && parent !== document.body; parent = parent.parentElement)
+				if (/(auto|scroll|hidden|clip)/.test(getComputedStyle(parent).overflowX)) return true;
+			return false;
+		};
+		for (const el of document.querySelectorAll('body *')) {
+			const r = el.getBoundingClientRect();
+			if (r.right > right + 1 && !clipped(el)) {
+				right = r.right;
+				culprit = `${el.tagName.toLowerCase()}.${String(el.className).split(' ').slice(0, 2).join('.')} in .${String(el.parentElement?.className).split(' ')[0]} "${(el.textContent ?? '').trim().slice(0, 40)}" ${Math.round(r.width)}px`;
+			}
+		}
+		return { over: document.documentElement.scrollWidth - vw, culprit };
+	});
 
 for (const width of [320, 390]) {
 	test.describe(`phone ${width}px`, () => {
@@ -14,7 +34,22 @@ for (const width of [320, 390]) {
 			for (const path of PAGES) {
 				await page.goto(path);
 				await page.waitForLoadState('networkidle');
-				expect(await sideways(page), path).toBeLessThanOrEqual(1);
+				// Re-checked for a moment: the dev server compiles a section's stylesheet on its first visit, so the page
+				// can be wide for a frame before it lands. Only an overflow that lasts fails.
+				let culprit = '';
+				await expect
+					.poll(
+						async () => {
+							const result = await sideways(page);
+							culprit = result.culprit;
+							return result.over;
+						},
+						{ timeout: 3000, message: `${path} scrolls sideways` },
+					)
+					.toBeLessThanOrEqual(1)
+					.catch((error: Error) => {
+						throw new Error(`${error.message}\nwidest element: ${culprit}`);
+					});
 			}
 		});
 
@@ -49,7 +84,7 @@ for (const width of [320, 390]) {
 			expect(menu!.y).toBeGreaterThanOrEqual(0);
 			expect(menu!.x + menu!.width).toBeLessThanOrEqual(width);
 			await page.keyboard.press('Escape');
-			expect(await sideways(page)).toBeLessThanOrEqual(1);
+			expect((await sideways(page)).over).toBeLessThanOrEqual(1);
 		});
 	});
 }
