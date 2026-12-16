@@ -7,6 +7,7 @@ import { agentApi, agenticApi, type AgentFile } from '../../utils/api_request/ag
 import { to_mention_requests } from '../../utils/mentions';
 import { promptLocalModel, showModelToast } from '../Agent/components/ModelToast';
 import { errorText } from '../Agent/helpers';
+import useUnmountSignal, { is_abort } from '../Agent/useUnmountSignal';
 import { conversationOwner, MAX_ATTACHMENTS, MAX_CHARS, newRequestId } from './helpers';
 import useActivity from './useActivity';
 import useAgenticModels from './useAgenticModels';
@@ -34,6 +35,7 @@ export default function useAgenticChat() {
 	const composerInput = useRef<HTMLTextAreaElement>(null);
 	const mentions = useMentions({ draft, setDraft, input: composerInput });
 	const dialog = useDialog();
+	const unmount_signal = useUnmountSignal();
 	const conversations = useConversations(owner);
 	const models = useAgenticModels();
 	const activity = useActivity(owner, conversations.activeId, sending?.startedAt ?? null, sending?.requestId ?? '');
@@ -120,18 +122,23 @@ export default function useAgenticChat() {
 			mentions.clear();
 			setMessages((list) => [...list, { role: 'user', content: question, created_at: Date.now() / 1000 }]);
 			try {
-				await agenticApi.ask({
-					owner,
-					conversationId,
-					requestId,
-					question,
-					provider,
-					model,
-					selected,
-					...(picked.length ? { mentions: to_mention_requests(picked) } : {}),
-				});
+				await agenticApi.ask(
+					{
+						owner,
+						conversationId,
+						requestId,
+						question,
+						provider,
+						model,
+						selected,
+						...(picked.length ? { mentions: to_mention_requests(picked) } : {}),
+					},
+					unmount_signal(),
+				);
 				await refreshMessages(conversationId).catch(() => undefined);
 			} catch (error) {
+				// The page closed: the server still finishes and saves the answer in the conversation.
+				if (is_abort(error)) return;
 				if (activeRef.current === conversationId) {
 					setFailure({ conversationId, question, message: errorText(error, 'The chat request failed.') });
 					setDraft((value) => value || question);
@@ -160,6 +167,7 @@ export default function useAgenticChat() {
 			provider,
 			refreshMessages,
 			reload,
+			unmount_signal,
 		],
 	);
 

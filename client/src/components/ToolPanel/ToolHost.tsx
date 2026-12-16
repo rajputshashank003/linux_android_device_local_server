@@ -4,6 +4,7 @@ import { MemoryRouter, Navigate, Route, Routes, useLocation } from 'react-router
 import { CapabilitiesContext } from '../../context/CapabilitiesContext';
 import { ThemeContext } from '../../context/ThemeContext';
 import { DialogProvider } from '../Dialog/DialogContext';
+import PageErrorBoundary from '../PageErrorBoundary/PageErrorBoundary';
 import { EmbeddedContext } from './embedded';
 
 type ToolHostProps = {
@@ -74,12 +75,14 @@ export default function ToolHost({ initialPath, fallbackPath, routes, onPathChan
 						<DialogProvider>
 							<MemoryRouter initialEntries={[initial.current]}>
 								<PathReporter onChange={forward} />
-								<Suspense fallback={<div className='tool-host-loading' role='status' aria-label='Loading' />}>
-									<Routes>
-										{routes}
-										<Route path='*' element={<Navigate to={fallback.current} replace />} />
-									</Routes>
-								</Suspense>
+								<PageErrorBoundary>
+									<Suspense fallback={<div className='tool-host-loading' role='status' aria-label='Loading' />}>
+										<Routes>
+											{routes}
+											<Route path='*' element={<Navigate to={fallback.current} replace />} />
+										</Routes>
+									</Suspense>
+								</PageErrorBoundary>
 							</MemoryRouter>
 						</DialogProvider>
 					</CapabilitiesContext.Provider>

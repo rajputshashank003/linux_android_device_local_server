@@ -19,6 +19,53 @@ describe('next_snap', () => {
 	});
 });
 
+describe('Sheet focus', () => {
+	const Harness = ({ open, snap = 'half' as const }: { open: boolean; snap?: 'half' | 'full' }) => (
+		<>
+			<button type='button'>opener</button>
+			<Sheet open={open} label='Tools' onClose={vi.fn()} snap={snap}>
+				<button type='button'>first</button>
+				<button type='button'>last</button>
+			</Sheet>
+		</>
+	);
+
+	it('moves focus into the sheet on open and back to the opener on close', () => {
+		const { rerender } = render(<Harness open={false} />);
+		screen.getByRole('button', { name: 'opener' }).focus();
+		rerender(<Harness open />);
+		expect(screen.getByRole('dialog', { name: 'Tools' })).toHaveFocus();
+		rerender(<Harness open={false} />);
+		expect(screen.getByRole('button', { name: 'opener' })).toHaveFocus();
+	});
+
+	it('keeps Tab inside the sheet at full height', async () => {
+		render(<Harness open snap='full' />);
+		screen.getByRole('button', { name: 'last' }).focus();
+		await userEvent.tab();
+		expect(screen.getByRole('button', { name: /full height|half height/ })).toHaveFocus(); // wraps to the handle
+		await userEvent.tab({ shift: true });
+		expect(screen.getByRole('button', { name: 'last' })).toHaveFocus();
+	});
+
+	it('leaves Escape to a menu inside it', () => {
+		const close = vi.fn();
+		render(
+			<Sheet open label='Tools' onClose={close}>
+				<div role='menu'>
+					<button type='button' role='menuitem'>
+						item
+					</button>
+				</div>
+			</Sheet>,
+		);
+		fireEvent.keyDown(screen.getByRole('menuitem'), { key: 'Escape' });
+		expect(close).not.toHaveBeenCalled();
+		fireEvent.keyDown(document.body, { key: 'Escape' });
+		expect(close).toHaveBeenCalledTimes(1);
+	});
+});
+
 describe('Sheet', () => {
 	it('renders nothing when closed', () => {
 		render(

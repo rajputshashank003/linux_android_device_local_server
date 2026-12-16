@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react';
 
+import { is_lite } from '../../utils/lite_mode';
+
+/** Lite mode or reduced motion: jump instead of animating the scroll. */
+const calm = (): boolean => is_lite() || (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false);
+
 const ACTIVE = '[aria-current="page"], [aria-selected="true"]';
 
 /**
@@ -28,7 +33,10 @@ export const usePillTabs = (active_key: string | undefined): ((node: HTMLElement
 		const left = active.offsetLeft - list.scrollLeft;
 		const right = left + active.offsetWidth;
 		if (left < 0 || right > list.clientWidth) {
-			list.scrollTo({ left: active.offsetLeft - (list.clientWidth - active.offsetWidth) / 2, behavior: first ? 'auto' : 'smooth' });
+			list.scrollTo({
+				left: active.offsetLeft - (list.clientWidth - active.offsetWidth) / 2,
+				behavior: first || calm() ? 'auto' : 'smooth',
+			});
 		}
 	}, []);
 

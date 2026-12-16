@@ -16,6 +16,8 @@ export type HomeData = {
 	apps: Deployment[] | null;
 	clips: ClipboardItem[] | null;
 	loaded: boolean;
+	/** The latest refresh failed for the clipboard (the list keeps its last good value, if any). */
+	clipsFailed: boolean;
 	refresh: () => void;
 };
 
@@ -30,6 +32,7 @@ export default function useHomeData(): HomeData {
 	const [apps, setApps] = useState<Deployment[] | null>(null);
 	const [clips, setClips] = useState<ClipboardItem[] | null>(null);
 	const [loaded, setLoaded] = useState(false);
+	const [clipsFailed, setClipsFailed] = useState(false);
 	const alive = useRef(true);
 	useEffect(() => {
 		alive.current = true;
@@ -61,13 +64,16 @@ export default function useHomeData(): HomeData {
 		if (features.clipboard)
 			jobs.push(
 				clipboardApi.history({ limit: CLIPBOARD_RECENT, sort: 'newest' }).then(
-					(body) => keep(setClips)(body.items ?? []),
-					() => undefined,
+					(body) => {
+						keep(setClips)(body.items ?? []);
+						keep(setClipsFailed)(false);
+					},
+					() => keep(setClipsFailed)(true),
 				),
 			);
 		void Promise.allSettled(jobs).then(() => alive.current && setLoaded(true));
 	}, [features.health, features.devTerminal, features.hosting, features.clipboard]);
 	useEffect(refresh, [refresh]);
 	usePolling(refresh, HOME_POLL_MS, true);
-	return { health, sessions, apps, clips, loaded, refresh };
+	return { health, sessions, apps, clips, loaded, clipsFailed, refresh };
 }

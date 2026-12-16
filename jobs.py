@@ -10,12 +10,17 @@ import time
 
 RESULT_TTL = 600
 MAX_JOBS = 32
+# Finished results kept at most (the oldest are dropped first), so a retry loop cannot pile up results in memory.
+MAX_FINISHED = 64
 _JOBS = {}
 _LOCK = threading.Lock()
 
 
 def _prune(now):
     for job_id in [key for key, job in _JOBS.items() if job['finished'] and now - job['finished'] > RESULT_TTL]:
+        del _JOBS[job_id]
+    finished = sorted((job['finished'], key) for key, job in _JOBS.items() if job['finished'])
+    for _, job_id in finished[:max(0, len(finished) - MAX_FINISHED)]:
         del _JOBS[job_id]
 
 

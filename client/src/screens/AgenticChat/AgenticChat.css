@@ -938,7 +938,7 @@
 @media (max-width: 900px) {
 	.agentic-page {
 		grid-template-columns: minmax(0, 1fr);
-		--agentic-h: calc(100dvh - var(--header-h, 56px) - 40px);
+		--agentic-h: calc(100dvh - var(--header-h, 56px) - 40px - var(--tabbar-space, 0px));
 	}
 	.agentic-sidebar {
 		position: fixed;
@@ -974,7 +974,7 @@
 @container tool-panel (max-width: 900px) {
 	.agentic-page {
 		grid-template-columns: minmax(0, 1fr);
-		--agentic-h: calc(100dvh - var(--header-h, 56px) - 40px);
+		--agentic-h: calc(100dvh - var(--header-h, 56px) - 40px - var(--tabbar-space, 0px));
 	}
 	.agentic-sidebar {
 		position: fixed;

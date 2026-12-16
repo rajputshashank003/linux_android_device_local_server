@@ -100,6 +100,7 @@ describe('AgenticChat', () => {
 		expect(await screen.findByText('world')).toBeInTheDocument();
 		expect(agenticApi.ask).toHaveBeenCalledWith(
 			expect.objectContaining({ conversationId: 'c1', question: 'hello', provider: 'openrouter', model: 'remote-a', selected: [] }),
+			expect.any(AbortSignal),
 		);
 		expect(screen.getByRole('button', { name: 'Copy message' })).toBeInTheDocument();
 	});
@@ -239,7 +240,9 @@ describe('AgenticChat', () => {
 		expect(within(pills).getByText('notes.txt')).toBeInTheDocument();
 		await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Use it');
 		await user.click(screen.getByRole('button', { name: 'Send' }));
-		await waitFor(() => expect(agenticApi.ask).toHaveBeenCalledWith(expect.objectContaining({ selected: ['notes.txt'] })));
+		await waitFor(() =>
+			expect(agenticApi.ask).toHaveBeenCalledWith(expect.objectContaining({ selected: ['notes.txt'] }), expect.any(AbortSignal)),
+		);
 	});
 
 	it('regression: sending to an unloaded local model offers Load model in a toast', async () => {
@@ -257,8 +260,10 @@ describe('AgenticChat', () => {
 		// The toast stays with a loader, and Send waits with a spinner; the message stays in the box.
 		expect(await screen.findByRole('button', { name: 'Loading…' })).toBeDisabled();
 		const send = screen.getByRole('button', { name: 'Send (waiting for the model to load)' });
-		expect(send).toBeDisabled();
+		expect(send).toHaveAttribute('aria-disabled', 'true'); // focusable, so its label and tooltip explain the wait
 		expect(send).toHaveAttribute('aria-busy', 'true');
+		await user.click(send);
+		expect(agenticApi.ask).not.toHaveBeenCalled();
 		expect(screen.getByRole('textbox', { name: 'Message' })).toHaveValue('hi');
 	});
 
@@ -344,6 +349,7 @@ describe('AgenticChat', () => {
 		await waitFor(() =>
 			expect(agenticApi.ask).toHaveBeenCalledWith(
 				expect.objectContaining({ question: 'wifi password?', mentions: [{ source: 'clipboard', scope: 'folder', folderId: 7 }] }),
+				expect.any(AbortSignal),
 			),
 		);
 		expect(screen.queryByRole('list', { name: 'Added context' })).not.toBeInTheDocument();
@@ -384,6 +390,7 @@ describe('AgenticChat', () => {
 		await waitFor(() =>
 			expect(agenticApi.ask).toHaveBeenCalledWith(
 				expect.objectContaining({ provider: 'local', mentions: [{ source: 'clipboard', scope: 'pinned' }] }),
+				expect.any(AbortSignal),
 			),
 		);
 		expect(contextApi.preview).not.toHaveBeenCalled();

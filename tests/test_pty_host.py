@@ -117,6 +117,52 @@ class ShellHostTests(unittest.TestCase):
         self.assertEqual(session.state()['state'], 'exited')
         session.terminate(host=False)
 
+    def test_regression_a_second_subscriber_does_not_kill_the_shell(self):
+        # Another same-user client (or a second server) subscribing evicts this mirror. The server must stop
+        # mirroring without telling the host to close the shell, which would end it for everyone.
+        session = self.open_session()
+        other = dev_terminal.RemoteSession.open('admin', dict(session.host_state))
+        try:
+            wait_until(lambda: session.closed)
+            self.assertTrue(session.lost)
+            session.terminate()  # what the sweeper does with a closed session
+            listed = dev_terminal.host_request({'op': 'list'})
+            self.assertIn(session.id, [item['id'] for item in listed['sessions']])
+            other.write(b'echo still-$((6*7))\n')
+            wait_until(lambda: 'still-42' in self.output(other))
+        finally:
+            other.terminate()
+
+    def test_regression_a_mirror_that_fails_to_open_does_not_leave_a_shell_in_the_host(self):
+        manager = dev_terminal.TerminalManager()
+        manager.stop_event.set()
+        with patch.object(dev_terminal.RemoteSession, 'open', side_effect=RuntimeError('no output')):
+            with self.assertRaises(RuntimeError):
+                manager._new_session('admin', str(self.home))
+        listed = dev_terminal.host_request({'op': 'list'})
+        self.assertEqual([item for item in listed['sessions'] if item['state'] != 'exited'], [])
+
+    def test_regression_a_restarted_server_lists_surviving_shells_on_the_first_request(self):
+        session = self.open_session()
+        session.disconnect()
+        manager = dev_terminal.TerminalManager()
+        try:
+            # No waiting here: the first list after a restart must already include the shell (else the page opens a new one).
+            self.assertIn(session.id, [item['id'] for item in manager.list('admin')])
+        finally:
+            manager.stop_event.set()
+            for item in list(manager.sessions.values()):
+                item.terminate()
+
+    def test_server_shutdown_does_not_report_the_shell_as_exited(self):
+        session = self.open_session()
+        session.disconnect()
+        self.assertTrue(session.closed)
+        self.assertEqual(session.state()['state'], 'running')  # the browser reconnects instead of showing "exited"
+        listed = dev_terminal.host_request({'op': 'list'})
+        self.assertIn(session.id, [item['id'] for item in listed['sessions']])
+        dev_terminal.host_request({'op': 'close', 'id': session.id})
+
     def test_shell_exit_is_reported(self):
         session = self.open_session()
         session.write(b'exit 3\n')

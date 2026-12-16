@@ -25,9 +25,9 @@ export default function Composer(): React.JSX.Element {
 	const onSubmit = useCallback(
 		(event: FormEvent) => {
 			event.preventDefault();
-			void send();
+			if (!disabled) void send();
 		},
-		[send],
+		[disabled, send],
 	);
 	const onKeyDown = useCallback(
 		(event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -81,7 +81,7 @@ export default function Composer(): React.JSX.Element {
 					<span className='agentic-hint mono' aria-hidden='true'>
 						↵ send · ⇧↵ newline
 					</span>
-					<span className='agentic-count mono' data-over={over || undefined} aria-live='polite'>
+					<span className='agentic-count mono' data-over={over || undefined} aria-live={over ? 'polite' : 'off'}>
 						{draft.length}/{MAX_CHARS}
 					</span>
 					<button
@@ -90,7 +90,9 @@ export default function Composer(): React.JSX.Element {
 						aria-label={model_loading ? 'Send (waiting for the model to load)' : 'Send'}
 						data-tooltip={model_loading ? 'Loading the model…' : undefined}
 						aria-busy={model_loading || Boolean(sending)}
-						disabled={disabled}>
+						// While the model loads, Send stays focusable so its label and tooltip can say why it waits.
+						aria-disabled={model_loading || undefined}
+						disabled={disabled && !model_loading}>
 						{sending || model_loading ? <span className='spinner' aria-hidden='true' /> : <ArrowUp aria-hidden='true' />}
 					</button>
 				</div>

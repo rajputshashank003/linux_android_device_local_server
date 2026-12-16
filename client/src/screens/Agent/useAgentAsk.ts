@@ -8,6 +8,7 @@ import type { AgentLogEntry } from './context';
 import { errorText, isLocalReady, isPdf, MAX_SELECTED_FILES, MAX_SELECTED_IMAGES, PDF_TASKS, type AgentModel } from './helpers';
 import type { LocalModelApi } from './useLocalModel';
 import { to_mention_requests } from '../../utils/mentions';
+import useUnmountSignal, { is_abort } from './useUnmountSignal';
 
 type Options = {
 	provider: AgentProvider;
@@ -35,6 +36,7 @@ export default function useAgentAsk({ provider, model, models, config, local, ch
 		sendLock = useRef(false);
 	const mentions = useMentions({ draft: question, setDraft: setQuestion, input: composerInput });
 	const dialog = useDialog();
+	const unmount_signal = useUnmountSignal();
 	const { activate, download } = localModel;
 
 	const push = useCallback((entry: Omit<AgentLogEntry, 'id' | 'at'>) => {
@@ -99,18 +101,21 @@ export default function useAgentAsk({ provider, model, models, config, local, ch
 		);
 		try {
 			if (provider === 'local') {
-				const result = await agentApi.localChat({
-					question: text,
-					selected,
-					history: history.current.slice(-4),
-					model,
-					...mentionRequests,
-				});
+				const result = await agentApi.localChat(
+					{
+						question: text,
+						selected,
+						history: history.current.slice(-4),
+						model,
+						...mentionRequests,
+					},
+					unmount_signal(),
+				);
 				const answer = String(result.answer ?? '');
 				history.current = [...history.current, { role: 'user', content: text }, { role: 'assistant', content: answer }].slice(-4);
 				push({ kind: 'answer', text: answer, sources: result.sources ?? [], meta: spec?.label ?? 'Local model' });
 			} else {
-				const result = await agentApi.ask({ question: text, model, selected, ...mentionRequests });
+				const result = await agentApi.ask({ question: text, model, selected, ...mentionRequests }, unmount_signal());
 				const warnings = result.indexWarnings?.length ? result.indexWarnings.join(' ') : '';
 				push({
 					kind: 'answer',
@@ -120,13 +125,14 @@ export default function useAgentAsk({ provider, model, models, config, local, ch
 				});
 			}
 		} catch (error) {
+			if (is_abort(error)) return;
 			push({ kind: 'error', text: errorText(error, 'Agent request failed.') });
 			setQuestion((current) => current || text);
 			mentions.restore(picked);
 		} finally {
 			setThinking(null);
 		}
-	}, [question, thinking, chosenFiles, provider, config, model, push, localBlocker, spec, mentions, dialog]);
+	}, [question, thinking, chosenFiles, provider, config, model, push, localBlocker, spec, mentions, dialog, unmount_signal]);
 
 	const summarize = useCallback(async () => {
 		if (thinking) return;
@@ -143,7 +149,7 @@ export default function useAgentAsk({ provider, model, models, config, local, ch
 		push({ kind: 'user', text: `${task.label} of ${target.name}` });
 		setThinking('Summarizing PDF on this device');
 		try {
-			const result = await agentApi.summarize({ path: target.path, task: task.value });
+			const result = await agentApi.summarize({ path: target.path, task: task.value }, unmount_signal());
 			push({
 				kind: 'answer',
 				text: String(result.answer ?? ''),
@@ -151,11 +157,12 @@ export default function useAgentAsk({ provider, model, models, config, local, ch
 				meta: result.chunks != null ? `Local PDF summary · ${result.chunks} chunk(s)` : 'Local PDF summary',
 			});
 		} catch (error) {
+			if (is_abort(error)) return;
 			push({ kind: 'error', text: errorText(error, 'PDF summary failed.') });
 		} finally {
 			setThinking(null);
 		}
-	}, [thinking, pdfs, target, localBlocker, pdfTask, push]);
+	}, [thinking, pdfs, target, localBlocker, pdfTask, push, unmount_signal]);
 
 	const clearLog = useCallback(() => {
 		setLog([]);

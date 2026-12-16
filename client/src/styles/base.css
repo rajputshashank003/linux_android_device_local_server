@@ -103,3 +103,27 @@ canvas {
 		scroll-behavior: auto !important;
 	}
 }
+
+/* Lite mode (low-end devices, utils/lite_mode.ts): no blur anywhere, no looping or entrance animations, instant
+   transitions. This also covers effects written with literal values instead of the duration and glass tokens. */
+:root[data-lite='true'] *,
+:root[data-lite='true'] *::before,
+:root[data-lite='true'] *::after {
+	-webkit-backdrop-filter: none !important;
+	backdrop-filter: none !important;
+	animation-duration: 0.01ms !important;
+	animation-iteration-count: 1 !important;
+	transition-duration: 0.01ms !important;
+	scroll-behavior: auto !important;
+}
+/* A loader that stops reads as a hang: spinners keep turning (slowly) in lite mode and with reduced motion. */
+:root[data-lite='true'] .spinner {
+	animation-duration: 0.9s !important;
+	animation-iteration-count: infinite !important;
+}
+@media (prefers-reduced-motion: reduce) {
+	.spinner {
+		animation-duration: 1.2s !important;
+		animation-iteration-count: infinite !important;
+	}
+}

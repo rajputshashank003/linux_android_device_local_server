@@ -6,6 +6,10 @@ import server_logs
 import pty_protocol
 
 MAX_SESSIONS=3
+# After a restart, requests wait this long (at most) for the shells the host kept running to be mirrored again.
+ADOPT_WAIT=8.0
+# How long the "shells survive restarts" answer in /api/dev/status is reused before the host is asked again.
+PERSISTENT_CACHE=5.0
 MAX_BUFFER=1024*1024
 MAX_FRAME=256*1024
 MAX_INPUT=64*1024
@@ -431,6 +435,8 @@ class RemoteSession(Session):
         self.exit_code=None;self.reaped=True;self.fd=-1;self.pid=host_state.get("pid",-1)
         self.base_modes={};self.modes={};self._mode_tail=b"";self.rows=host_state.get("rows",24);self.cols=host_state.get("cols",80)
         self.host_state=dict(host_state);self.channel=channel;self._snapshot=None;self._flow_sent=(None,0.0)
+        self.lost=False  # the host connection dropped while the shell was still running
+        self.disconnected=False  # this server stopped mirroring (shutdown); the shell keeps running in the host
         self.wake_r,self.wake_w=os.pipe()
         for wake_fd in (self.wake_r,self.wake_w):
             fcntl.fcntl(wake_fd,fcntl.F_SETFL,fcntl.fcntl(wake_fd,fcntl.F_GETFL)|os.O_NONBLOCK)
@@ -461,7 +467,10 @@ class RemoteSession(Session):
                 elif message.get("type")=="missing":
                     break
                 self._wake()
-        except (OSError,EOFError,ValueError):pass
+        except (OSError,EOFError,ValueError):
+            # The host connection dropped without the shell exiting: the host restarted, or another client took the
+            # subscription. Stop mirroring, but never ask the host to close a shell that may still be running.
+            with self.lock:self.lost=self.exit_code is None
         with self.lock:self.closed=True
         self.ready.set();self._wake()
     def _apply_output(self,start,data):
@@ -507,17 +516,17 @@ class RemoteSession(Session):
             self.flow_owner=None;self._flow_sent=(None,0.0);self._send({"type":"flow","active":False})
     def foreground(self):return self.host_state.get("foreground",-1)
     def state(self):
-        return {"id":self.id,"state":"exited" if self.closed else "running","connected":self.attached,
+        return {"id":self.id,"state":"exited" if self.closed and not self.disconnected else "running","connected":self.attached,
             "cwd":self.host_state.get("cwd","Unavailable"),"createdAt":self.created,"sequence":self.sequence}
     def disconnect(self):
-        """Stop mirroring without ending the shell (server shutdown)."""
-        with self.lock:self.closed=True;self.attached=False;self.controller=None
+        """Stop mirroring without ending the shell (server shutdown): open sockets close with 1012, not "exited"."""
+        with self.lock:self.disconnected=True;self.closed=True;self.attached=False;self.controller=None
         self.channel.close()
     def terminate(self,host=True):
         with self.lock:
             if self.cleaned:return
             self.cleaned=True;self.closed=True;self.attached=False;self.controller=None
-        if host:host_request({"op":"close","id":self.id})
+        if host and not self.lost:host_request({"op":"close","id":self.id})
         self.channel.close()
         if self.reader is not threading.current_thread():self.reader.join(2)
         for name in ("wake_r","wake_w"):
@@ -526,6 +535,9 @@ class RemoteSession(Session):
                 try:os.close(wake_fd)
                 except OSError:pass
                 setattr(self,name,-1)
+
+class _ServerRestart(Exception):
+    """The server is stopping while the shell keeps running in the shell host (close 1012: try again)."""
 
 def host_enabled():
     return os.environ.get("MYFOREVER_PTY_HOST","1")!="0"
@@ -544,12 +556,25 @@ def host_request(message,timeout=5.0):
 class TerminalManager:
     def __init__(self):
         self.lock=threading.RLock();self.sessions={};self.tickets=TicketStore();self.shell=termux_shell()
-        self.stop_event=threading.Event()
+        self.stop_event=threading.Event();self.creating=0;self._persistent=(0.0,False)
+        # Set once the shells the host kept running are mirrored again, so a reloaded page never sees an empty list
+        # (and opens a new shell) in the seconds after a server restart.
+        self.adopted=threading.Event()
+        if os.environ.get("MYFOREVER_IN_PTY_HOST")=="1":
+            # Imported by the shell host for Session and the limits only: it is not a gateway.
+            self.adopted.set();return
         threading.Thread(target=self._sweep,name="myforever-dev-sweeper",daemon=True).start()
         if host_enabled():threading.Thread(target=self._adopt,name="myforever-pty-adopt",daemon=True).start()
+        else:self.adopted.set()
         server_logs.record("terminal.gateway_started",action="startup",outcome="ready" if self.shell else "unavailable")
     def _adopt(self):
         """After a server restart, mirror the shells the host kept running."""
+        try:self._adopt_all()
+        finally:self.adopted.set()
+    def _ready(self):
+        """Wait (bounded) for adoption after a restart; afterwards this returns at once."""
+        self.adopted.wait(ADOPT_WAIT)
+    def _adopt_all(self):
         reply=host_request({"op":"list"})
         if not reply or not reply.get("ok"):return
         adopted=0
@@ -564,8 +589,12 @@ class TerminalManager:
             adopted+=1
         if adopted:server_logs.record("terminal.sessions_adopted",action="startup",outcome="success",item_count=adopted)
     def persistent(self):
-        """True when new shells go to the shell host and survive server restarts."""
-        return bool(host_enabled() and host_request({"op":"list"},timeout=1.0))
+        """True when new shells go to the shell host and survive server restarts (asked at most every few seconds)."""
+        if not host_enabled():return False
+        checked,value=self._persistent
+        if checked and time.monotonic()-checked<PERSISTENT_CACHE:return value
+        value=bool(host_request({"op":"list"},timeout=1.0))
+        self._persistent=(time.monotonic(),value);return value
     def status(self):
         with self.lock:active=sum(not s.closed for s in self.sessions.values())
         available=available_memory_bytes()
@@ -573,10 +602,12 @@ class TerminalManager:
             "activeSessions":active,"maximumSessions":MAX_SESSIONS,"availableMemoryBytes":available,
             "memoryPressure":available is not None and available<128*1024*1024}
     def list(self,owner):
+        self._ready()
         with self.lock:sessions=[s for s in self.sessions.values() if s.owner==owner]
         return sorted((s.state() for s in sessions),key=lambda x:x["createdAt"])
     def get(self,owner,sid):
         if not ID_RE.fullmatch(sid or ""):return None
+        self._ready()
         with self.lock:s=self.sessions.get(sid)
         return s if s and hmac.compare_digest(s.owner,owner) else None
     def create(self,owner):
@@ -585,17 +616,26 @@ class TerminalManager:
         if available is not None and available<128*1024*1024:raise RuntimeError("Available memory is below the 128 MiB terminal safety threshold")
         cwd=os.path.expanduser("~")
         if not os.path.isdir(cwd):raise RuntimeError("Termux home directory is unavailable")
+        self._ready()
         with self.lock:
             self._prune()
-            if sum(not s.closed for s in self.sessions.values())>=MAX_SESSIONS:raise RuntimeError("Terminal session limit reached; close an unused session first")
-            s=self._new_session(owner,cwd);self.sessions[s.id]=s
+            if sum(not s.closed for s in self.sessions.values())+self.creating>=MAX_SESSIONS:raise RuntimeError("Terminal session limit reached; close an unused session first")
+            self.creating+=1  # reserve the slot; the shell host round trips happen outside the lock
+        try:s=self._new_session(owner,cwd)
+        finally:
+            with self.lock:self.creating-=1
+        with self.lock:self.sessions[s.id]=s
         server_logs.record("terminal.session_created",action="create",outcome="success")
         return s.state()
     def _new_session(self,owner,cwd):
         """In the shell host when it is running (survives restarts), otherwise in this process."""
         if host_enabled():
             reply=host_request({"op":"create","owner":owner})
-            if reply and reply.get("ok"):return RemoteSession.open(owner,reply["session"])
+            if reply and reply.get("ok"):
+                try:return RemoteSession.open(owner,reply["session"])
+                except RuntimeError:
+                    # Never leave a shell running in the host that nothing mirrors (it would hold a session slot).
+                    host_request({"op":"close","id":reply["session"].get("id")});raise
             if reply and reply.get("error"):raise RuntimeError(reply["error"])
         return Session(owner,self.shell,cwd)
     def close(self,owner,sid):
@@ -837,12 +877,17 @@ def websocket(handler):
                 _send(handler.connection,1,b'{"type":"authorized"}')
             else:raise ValueError("Unsupported terminal message")
         else:
+            if getattr(session,"disconnected",False):
+                # This server is shutting down but the shell lives on in the shell host: tell the browser to come back.
+                raise _ServerRestart
             # The shell exited: send output it wrote just before exiting, the final state, then a normal close.
             data,end,_,gap=session.replay(cursor)
             if gap:_send(handler.connection,1,GAP_NOTICE)
             _send_output(handler.connection,data,end)
             _send(handler.connection,1,json.dumps({"type":"state","session":session.state(),"sequence":end},separators=(",",":")).encode())
             reason="session_exited";close_code=1000;_send(handler.connection,8,struct.pack("!H",close_code))
+    except _ServerRestart:
+        reason="server_restart";close_code=1012;_try_close(handler.connection,close_code)
     except TimeoutError:
         # A send that could not finish in SEND_TIMEOUT: the client stopped reading. Tell it why, if it still can.
         reason="send_timeout";close_code=1011;_try_close(handler.connection,close_code)

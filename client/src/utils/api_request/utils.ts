@@ -60,7 +60,8 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions = {
 		const timed_out = cause instanceof Error && cause.name === 'TimeoutError';
 		const error = new Error(timed_out ? 'Request timed out.' : 'Network request failed.') as ApiFailure;
 		error.offline = !timed_out;
-		report_unreachable();
+		// One slow answer is not an outage: only a failed connection marks the server unreachable.
+		if (!timed_out) report_unreachable();
 		throw error;
 	});
 	if (UNREACHABLE_STATUSES.has(response.status) && !(response.headers.get('Content-Type') ?? '').includes('json')) report_unreachable();
@@ -140,26 +141,45 @@ export const JOB_POLL_MS = 1500;
 /** Local inference is bounded by the server (about 5 minutes); this only stops a client waiting forever. */
 export const JOB_MAX_WAIT_MS = 15 * 60_000;
 type JobState = { state: 'running' } | { state: 'done'; status: number; result: unknown };
-const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
+const aborted = (): Error => Object.assign(new Error('The request was cancelled.'), { name: 'AbortError' });
+
+/** Waits `ms`, or rejects with an AbortError as soon as `signal` aborts. */
+const wait = (ms: number, signal?: AbortSignal) =>
+	new Promise<void>((resolve, reject) => {
+		if (signal?.aborted) return reject(aborted());
+		const timer = window.setTimeout(() => {
+			signal?.removeEventListener('abort', stop);
+			resolve();
+		}, ms);
+		const stop = () => {
+			window.clearTimeout(timer);
+			reject(aborted());
+		};
+		signal?.addEventListener('abort', stop, { once: true });
+	});
+
+/** Poll failures worth retrying: the server or the tunnel is restarting, slow or rate limiting. */
+const transient = (status: number | undefined): boolean => status === undefined || status >= 500 || status === 408 || status === 429;
 
 /**
  * POSTs a slow request as a background job (`async: true`, server jobs.py) and polls until it finishes, so answers
  * that take longer than the proxy's 100 s limit still arrive. A server without job support answers directly, which is
- * returned as is. Polling survives short outages: a failed poll is retried until JOB_MAX_WAIT_MS.
+ * returned as is. Polling survives short outages: a failed poll is retried until JOB_MAX_WAIT_MS; any other failed poll
+ * (the job is gone, signed out, refused) is thrown. Pass `signal` to stop polling, for example when the page closes:
+ * the job itself still finishes on the server.
  */
-export async function apiJob<T>(path: string, data: Record<string, unknown>): Promise<T> {
+export async function apiJob<T>(path: string, data: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
 	const started = Date.now();
 	const reply = await apiRequest<T & { jobId?: string }>(path, { method: 'POST', data: { ...data, async: true } });
 	const job_id = reply && typeof reply === 'object' ? reply.jobId : undefined;
 	if (!job_id) return reply;
 	for (;;) {
-		await wait(JOB_POLL_MS);
+		await wait(JOB_POLL_MS, signal);
 		let job: JobState | null = null;
 		try {
 			job = await apiRequest<JobState>(`/api/jobs/${encodeURIComponent(job_id)}`);
 		} catch (error) {
-			const status = (error as ApiFailure).status;
-			if (status === 404 || status === 401) throw error;
+			if (!transient((error as ApiFailure).status)) throw error;
 		}
 		if (job?.state === 'done') {
 			if (job.status >= 400) {

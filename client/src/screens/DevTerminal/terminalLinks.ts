@@ -1,6 +1,8 @@
 /**
  * Clickable http(s) links in terminal output (what xterm's web-links addon does), on xterm's own link-provider API,
  * so no extra vendored script is needed. Links open in a new tab without access back to this page.
+ * Like VS Code, a plain click never opens a link (output can come from untrusted programs): on a mouse it needs
+ * Ctrl/Cmd-click, and on touch a tap asks first (`confirm`, a small toast with an Open button).
  * Only single-line links are found; a URL the terminal wrapped across lines is matched up to the line end.
  */
 
@@ -41,8 +43,21 @@ type LinkTerminal = {
 	registerLinkProvider?(provider: { provideLinks(y: number, callback: (links: unknown[] | undefined) => void): void }): { dispose(): void };
 };
 
+type LinkOptions = {
+	/** Asks before opening a tapped link on a touch screen. */
+	confirm: (url: string) => void;
+	/** True on touch screens (no hover, coarse pointer). */
+	touch?: () => boolean;
+};
+
+const touch_screen = (): boolean => window.matchMedia?.('(hover: none) and (pointer: coarse)').matches ?? false;
+
+/** What a click on a link does: open it, ask first (touch), or nothing (a plain mouse click selects text as usual). */
+export const link_action = (event: Pick<MouseEvent, 'ctrlKey' | 'metaKey'>, touch: boolean): 'open' | 'confirm' | 'none' =>
+	event.ctrlKey || event.metaKey ? 'open' : touch ? 'confirm' : 'none';
+
 /** Registers the provider; returns its disposer (a no-op on an xterm without the API). */
-export const register_terminal_links = (term: LinkTerminal): (() => void) => {
+export const register_terminal_links = (term: LinkTerminal, { confirm, touch = touch_screen }: LinkOptions): (() => void) => {
 	if (!term.registerLinkProvider) return () => undefined;
 	const registration = term.registerLinkProvider({
 		provideLinks: (y, callback) => {
@@ -52,9 +67,11 @@ export const register_terminal_links = (term: LinkTerminal): (() => void) => {
 				text: url,
 				decorations: { underline: true, pointerCursor: true },
 				activate: (event: MouseEvent) => {
-					// Plain clicks select text as usual in some setups; any click on a link opens it here.
+					const action = link_action(event, touch());
+					if (action === 'none') return;
 					event.preventDefault?.();
-					open_link(url);
+					if (action === 'open') open_link(url);
+					else confirm(url);
 				},
 			}));
 			callback(links.length ? links : undefined);
