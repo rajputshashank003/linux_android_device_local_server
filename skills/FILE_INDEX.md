@@ -46,10 +46,12 @@
 | client/src/components/Tooltip/ | One app-wide tooltip (`TooltipLayer` + `tooltips.ts`): shows `data-tooltip` (or an icon button's `aria-label`) on hover after 450 ms, instantly when gliding between controls, on keyboard focus, and on long-press for touch. `data-tooltip=""` opts out. |
 | client/src/components/SearchField/ | Shared search box: icon, input and clear/hint in a grid so the icon can never overlap the text; Escape clears. Used by every screen's search. |
 | client/src/components/PillTabs/ | `usePillTabs` ref callback: sliding active indicator and edge fades for `.pill-tabs` rows; scrolls the active tab into view. |
-| client/src/components/Sheet/ | Bottom sheet for phones: half/full snap points, drag handle with flick, Escape, keyboard-aware (visualViewport). Hosts the tool panel on narrow screens. |
+| client/src/components/Sheet/ | Bottom sheet for phones: half/full snap points, drag handle with flick, Escape, keyboard-aware (visualViewport), focus in on open and back on close, Tab trapped at full height. Hosts the tool panel on narrow screens. |
+| client/src/components/PageErrorBoundary/ | Catches a page that fails to render (usually its code could not be downloaded) and offers Reload; wraps routes in AppShell and the tool panel. |
 | client/src/components/ThemeToggle/ | Glass light/dark switch with a circular View Transitions reveal (instant without support, in lite mode or with reduced motion). |
 | client/src/context/ActiveContext.ts | False for a screen kept mounted but hidden (recent Workspace sections): `usePolling` pauses and shortcuts stand down. |
-| client/src/routes/lazy_pages.ts | Code-split pages (Agentic, Terminal, Hosting) with hover/focus/idle prefetch; skipped in lite mode. |
+| client/src/routes/lazy_pages.ts | Code-split pages (Home, Agentic, Terminal, Hosting) with hover/focus/idle prefetch (skipped in lite mode); `with_retry` fetches failed page code once more. |
+| client/src/screens/Agent/useUnmountSignal.ts | AbortSignal that aborts on unmount (stops `apiJob` polling when a chat page closes) and `is_abort`. |
 | client/src/utils/lite_mode.ts | Lite effects mode (no blur/glow/long animations): Auto (low-memory, Save-Data or 2-core devices), Full or Lite from the menu; `data-lite` on `<html>`. |
 | client/src/utils/api_request/ | Same-origin typed client API modules and upload request boundary; maps proxy/HTML errors to short messages, default GET timeout, `apiJob` for background jobs. |
 | client/src/utils/connection_state.ts | App-wide reachability, shared poll backoff (`poll_delay`) used by `usePolling`. |

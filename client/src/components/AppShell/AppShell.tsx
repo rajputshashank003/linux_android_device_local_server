@@ -18,6 +18,7 @@ import { routes_in_app } from './navigation';
 import MobileTabBar from './MobileTabBar';
 import { useTyping } from './useTyping';
 import { ShellNavigationContext } from './ShellNavigation';
+import PageErrorBoundary from '../PageErrorBoundary/PageErrorBoundary';
 import { prefetch_when_idle } from '../../routes/lazy_pages';
 import './AppShell.css';
 
@@ -256,9 +257,11 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 					{/* Keyed by path: each page mounts fresh. The panel lives outside it and survives in-app navigation. */}
 					<main id='main' className='app-main' key={location.pathname}>
 						<ShellNavigationContext.Provider value={go}>
-							<Suspense fallback={<PageLoading />}>
-								<Outlet />
-							</Suspense>
+							<PageErrorBoundary resetKey={location.pathname}>
+								<Suspense fallback={<PageLoading />}>
+									<Outlet />
+								</Suspense>
+							</PageErrorBoundary>
 						</ShellNavigationContext.Provider>
 					</main>
 				</SidePanelSplit>

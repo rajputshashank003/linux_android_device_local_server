@@ -193,7 +193,7 @@ export const agenticApi = {
 		apiRequest<{ renamed: boolean }>('/api/conversations/rename', { method: 'POST', data: { owner, id, title } }),
 	remove: (owner: string, id: string) =>
 		apiRequest<{ deleted: boolean }>('/api/conversations/delete', { method: 'POST', data: { owner, id } }),
-	ask: (data: AgenticAskRequest) => apiJob<AgentAnswer & { requestId?: string }>('/api/agentic/ask', data),
+	ask: (data: AgenticAskRequest, signal?: AbortSignal) => apiJob<AgentAnswer & { requestId?: string }>('/api/agentic/ask', data, signal),
 	activity: (owner: string, after: number) =>
 		apiRequest<ActivityPage>(`/api/agentic/activity?${ownerQuery(owner)}&after=${Math.max(0, Math.floor(after))}&limit=512`),
 };
@@ -202,14 +202,18 @@ export const agentApi = {
 	status: () => apiRequest<AgentConfig>('/api/agent/status'),
 	files: () => apiRequest<{ items: AgentFile[] }>('/api/agent/files'),
 	tags: (data: { path: string; tags: string[] }) => apiRequest('/api/agent/tags', { method: 'PUT', data }),
-	localChat: (data: { question: string; selected: string[]; history: Array<{ role: string; content: string }>; model?: string }) =>
-		apiJob<AgentAnswer>('/api/local-ai/chat', data),
-	ask: (data: { question: string; model: string; selected: string[] }) => apiJob<AgentAnswer>('/api/agent/ask', data),
+	localChat: (
+		data: { question: string; selected: string[]; history: Array<{ role: string; content: string }>; model?: string },
+		signal?: AbortSignal,
+	) => apiJob<AgentAnswer>('/api/local-ai/chat', data, signal),
+	ask: (data: { question: string; model: string; selected: string[] }, signal?: AbortSignal) =>
+		apiJob<AgentAnswer>('/api/agent/ask', data, signal),
 	localLogs: () => apiRequest<{ lines: string[] }>('/api/local-ai/logs'),
 	localStatus: (model = '') => apiRequest<LocalStatus>(`/api/local-ai/status${model ? `?model=${encodeURIComponent(model)}` : ''}`),
 	localAction: <T = Record<string, unknown>>(action: string, data: Record<string, unknown> = {}) =>
 		apiRequest<T>(`/api/local-ai/${action}`, { method: 'POST', data }),
-	summarize: (data: { path: string; task: string }) => apiJob<AgentAnswer>('/api/local-ai/documents/summarize', data),
+	summarize: (data: { path: string; task: string }, signal?: AbortSignal) =>
+		apiJob<AgentAnswer>('/api/local-ai/documents/summarize', data, signal),
 	ragStatus: () => apiRequest<RagStatus>('/api/rag/status'),
 	ragAction: (action: 'index' | 'remove', data: Record<string, unknown>) =>
 		apiRequest<Record<string, unknown>>(`/api/rag/${action}`, { method: 'POST', data }),

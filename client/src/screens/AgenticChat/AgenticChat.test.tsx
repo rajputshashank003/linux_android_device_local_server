@@ -96,6 +96,7 @@ describe('AgenticChat', () => {
 		expect(await screen.findByText('world')).toBeInTheDocument();
 		expect(agenticApi.ask).toHaveBeenCalledWith(
 			expect.objectContaining({ conversationId: 'c1', question: 'hello', provider: 'openrouter', model: 'remote-a', selected: [] }),
+			expect.any(AbortSignal),
 		);
 		expect(screen.getByRole('button', { name: 'Copy message' })).toBeInTheDocument();
 	});
@@ -235,7 +236,9 @@ describe('AgenticChat', () => {
 		expect(within(pills).getByText('notes.txt')).toBeInTheDocument();
 		await user.type(screen.getByRole('textbox', { name: 'Message' }), 'Use it');
 		await user.click(screen.getByRole('button', { name: 'Send' }));
-		await waitFor(() => expect(agenticApi.ask).toHaveBeenCalledWith(expect.objectContaining({ selected: ['notes.txt'] })));
+		await waitFor(() =>
+			expect(agenticApi.ask).toHaveBeenCalledWith(expect.objectContaining({ selected: ['notes.txt'] }), expect.any(AbortSignal)),
+		);
 	});
 
 	it('regression: sending to an unloaded local model offers Load model in a toast', async () => {

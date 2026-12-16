@@ -1,5 +1,21 @@
-import { lazy } from 'react';
+import { lazy, type ComponentType } from 'react';
+
 import { is_lite } from '../utils/lite_mode';
+
+export const CHUNK_RETRY_MS = 800;
+
+type PageModule = { default: ComponentType };
+
+/** A page's code fetch that tries once more after a short wait (a dropped connection or a slow tunnel). */
+export const with_retry =
+	(loader: () => Promise<PageModule>, wait_ms = CHUNK_RETRY_MS) =>
+	(): Promise<PageModule> =>
+		loader().catch(
+			() =>
+				new Promise<PageModule>((resolve, reject) => {
+					window.setTimeout(() => loader().then(resolve, reject), wait_ms);
+				}),
+		);
 
 /**
  * Pages loaded on demand, so opening Files does not download the terminal, agent and hosting code. Each one is
@@ -15,13 +31,14 @@ const LOADERS = {
 	hostingDetails: () => import('../screens/HostingDetails/HostingDetails'),
 };
 
-export const Home = lazy(LOADERS.home);
-export const AgenticChat = lazy(LOADERS.agentic);
-export const DevTerminal = lazy(LOADERS.terminal);
-export const HostingOverview = lazy(LOADERS.hostingOverview);
-export const HostingNew = lazy(LOADERS.hostingNew);
-export const HostingExisting = lazy(LOADERS.hostingExisting);
-export const HostingDetails = lazy(LOADERS.hostingDetails);
+// A fetch that still fails is caught by PageErrorBoundary, which offers Reload (the app may have been updated).
+export const Home = lazy(with_retry(LOADERS.home));
+export const AgenticChat = lazy(with_retry(LOADERS.agentic));
+export const DevTerminal = lazy(with_retry(LOADERS.terminal));
+export const HostingOverview = lazy(with_retry(LOADERS.hostingOverview));
+export const HostingNew = lazy(with_retry(LOADERS.hostingNew));
+export const HostingExisting = lazy(with_retry(LOADERS.hostingExisting));
+export const HostingDetails = lazy(with_retry(LOADERS.hostingDetails));
 
 const started = new Set<keyof typeof LOADERS>();
 const start = (key: keyof typeof LOADERS) => {

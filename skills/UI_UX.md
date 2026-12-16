@@ -44,7 +44,7 @@ Read with [modules/FRONTEND_REACT.md](modules/FRONTEND_REACT.md) (structure and 
 | Tooltip | `data-tooltip="…"` (optional `data-shortcut`) or any `.icon-button[aria-label]` | One layer (`components/Tooltip`), installed once. `data-tooltip=""` opts out. Delay 450 ms, glides between neighbours, long-press on touch. |
 | Search box | `components/SearchField` | Icon outside the input, clear button, Escape clears. Never put an absolutely positioned icon over a plain input. |
 | Tabs / filters | `components/PillTabs` or `.pill-tabs` | Scroll sideways inside themselves with an edge fade; the active pill has the sliding indicator. |
-| Bottom sheet / drawer | `components/Sheet` | Half or full height, drag to resize or close, Escape or the scrim closes it, follows the on-screen keyboard (`visualViewport`). `role=dialog`, modal only at full height (half height leaves the page usable). |
+| Bottom sheet / drawer | `components/Sheet` | Half or full height, drag to resize or close, Escape or the scrim closes it, follows the on-screen keyboard (`visualViewport`). `role=dialog`, modal only at full height (half height leaves the page usable). Focus moves into it on open and back on close; at full height Tab stays inside; Escape inside a menu is left to the menu. |
 | Theme switch | `components/ThemeToggle` | Glass toggle, follows the system until the user chooses. |
 | Dialogs | `Modal`, `useDialog().confirm/prompt` | Never `window.confirm`. |
 | Toasts | `react-hot-toast` with the global `Toaster` (`containerClassName='app-toaster'`) | Use a fixed `id` for toasts that update in place (see `Agent/components/ModelToast.tsx`). |
@@ -69,7 +69,8 @@ Read with [modules/FRONTEND_REACT.md](modules/FRONTEND_REACT.md) (structure and 
 - Animate only `transform` and `opacity`. No layout-affecting animations, no animation on scroll.
 - `prefers-reduced-motion: reduce` and lite mode (`data-lite` on `<html>`, `utils/lite_mode.ts`) turn off animations,
   blur, glows and page prefetching. Lite mode is automatic on devices with ≤ 2 GB RAM, ≤ 2 cores or Data Saver, and can
-  be forced on or off.
+  be forced on or off. Its blanket rule (`styles/base.css`) also removes blurs and animations written with literal
+  values; only `.spinner` keeps turning. `prefers-reduced-transparency` swaps glass for solid surfaces.
 - `backdrop-filter` is expensive on phones: only on fixed chrome (header, tab bar, sheets, toasts), never on list items.
 - Pages are lazy (`routes/lazy_pages.ts`) and prefetched when idle; workspace sections stay mounted (keep-alive) and
   pause their polling while hidden (`ActiveContext`, `usePolling`).
@@ -81,8 +82,8 @@ Read with [modules/FRONTEND_REACT.md](modules/FRONTEND_REACT.md) (structure and 
 - Icon-only buttons: `aria-label`; toggles: `aria-expanded` / `aria-pressed`; current nav item: `aria-current='page'`.
 - Visually hidden text uses the clip pattern (`position:absolute; width:1px; height:1px; overflow:hidden;
   clip-path:inset(50%)`), never `display:none`, when it must stay readable to screen readers.
-- Touch targets are at least 44 px tall on phones.
-- Text contrast meets WCAG AA in both themes; check new token pairs before using them for text.
+- Touch targets are at least 44 px on touch screens: small controls get an invisible `::after` hit area under `@media (pointer: coarse)` (`styles/components.css`); add new small controls to that list.
+- Text contrast meets WCAG AA in both themes; check new token pairs before using them for text. `--faint` is the lightest text colour allowed (4.5:1); form field borders use `--field-line` (3:1).
 
 ## How to verify a UI change
 
@@ -106,3 +107,16 @@ Read with [modules/FRONTEND_REACT.md](modules/FRONTEND_REACT.md) (structure and 
   scheduler now also reports at most every 250 ms during a long drag (`resizeScheduler.ts`).
 - **Raw Cloudflare HTML in error messages:** never show a non-JSON error body; `api_request/utils.ts` maps it to a short
   message.
+- **The phone tab bar covered the terminal and the chat composer:** full-height pages subtracted the header but not
+  the floating tab bar. They now subtract `--tabbar-space` (0 when there is no bar or it is hidden), and `--header-h`
+  is 56 px at ≤760 px to match the real header.
+- **Loaders froze in lite mode:** the blanket lite rule stops every animation, so `.spinner` is the one exception
+  (and keeps turning with reduced motion): a stopped loader reads as a hang.
+- **The sliding tab highlight vanished mid-slide:** inactive tabs painted an opaque chip over it. With an indicator,
+  inactive tabs are transparent and hover uses a translucent tint.
+- **Clipboard copy failed on iOS Safari after a fetch:** Safari only allows the write during the tap. Start
+  `navigator.clipboard.write([new ClipboardItem({ 'text/plain': promise })])` immediately; fall back to `writeText`.
+- **Disabled buttons hide their reason:** a `disabled` button cannot be focused or hovered, so its tooltip and label
+  never reach anyone. While waiting (model loading) use `aria-disabled` and ignore the press instead.
+- **Hidden text must keep the name:** `display: none` on a label removes the link's accessible name. Hide visually
+  with the clip pattern, or give the link `aria-label`.

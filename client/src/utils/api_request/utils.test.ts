@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { connection_state, reset_connection_state } from '../connection_state';
 import { apiJob, apiRequest, JOB_POLL_MS, type ApiFailure } from './utils';
 
 function respond(status: number, body: string, type = 'application/json') {
@@ -106,6 +107,17 @@ describe('apiRequest', () => {
 		expect((await failure(apiRequest('/api/x', { timeoutMs: 5 }))).message).toBe('Request timed out.');
 		expect((fetchMock.mock.calls[0] as [string, RequestInit])[1].signal).toBeInstanceOf(AbortSignal);
 	});
+
+	it('does not mark the server unreachable for one slow answer, only for a failed connection', async () => {
+		reset_connection_state();
+		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(Object.assign(new Error('t'), { name: 'TimeoutError' })));
+		await failure(apiRequest('/api/x'));
+		expect(connection_state()).not.toBe('unreachable');
+		vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
+		await failure(apiRequest('/api/x'));
+		expect(connection_state()).toBe('unreachable');
+		reset_connection_state();
+	});
 });
 
 describe('apiJob', () => {
@@ -130,6 +142,45 @@ describe('apiJob', () => {
 		await expect(pending).resolves.toEqual({ answer: 'hi' });
 		expect(JSON.parse((fetchMock.mock.calls[0] as [string, RequestInit])[1].body as string)).toEqual({ question: 'q', async: true });
 		expect(fetchMock.mock.calls[1][0]).toBe('/api/jobs/j1');
+	});
+
+	it('keeps polling through a busy server, but stops on a permanent refusal', async () => {
+		vi.useFakeTimers();
+		const fetchMock = vi
+			.fn()
+			.mockImplementationOnce(() => json(202, { jobId: 'j3' }))
+			.mockImplementationOnce(() => json(503, { error: 'restarting' }))
+			.mockImplementationOnce(() => json(403, { error: 'Origin not allowed.' }));
+		vi.stubGlobal('fetch', fetchMock);
+		const caught = apiJob('/api/agent/ask', {}).then(
+			() => null,
+			(error: unknown) => error as ApiFailure,
+		);
+		await vi.advanceTimersByTimeAsync(JOB_POLL_MS * 2);
+		const error = (await caught) as ApiFailure;
+		expect(error.status).toBe(403);
+		expect(fetchMock).toHaveBeenCalledTimes(3);
+	});
+
+	it('stops polling when its signal aborts (the page closed)', async () => {
+		vi.useFakeTimers();
+		const fetchMock = vi
+			.fn()
+			.mockImplementationOnce(() => json(202, { jobId: 'j4' }))
+			.mockImplementation(() => json(200, { state: 'running' }));
+		vi.stubGlobal('fetch', fetchMock);
+		const controller = new AbortController();
+		const caught = apiJob('/api/agent/ask', {}, controller.signal).then(
+			() => null,
+			(error: unknown) => error as Error,
+		);
+		await vi.advanceTimersByTimeAsync(JOB_POLL_MS);
+		controller.abort();
+		const error = (await caught) as Error;
+		expect(error.name).toBe('AbortError');
+		const calls = fetchMock.mock.calls.length;
+		await vi.advanceTimersByTimeAsync(JOB_POLL_MS * 5);
+		expect(fetchMock.mock.calls.length).toBe(calls);
 	});
 
 	it('turns a failed job into an error with the server message and status', async () => {

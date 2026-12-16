@@ -3,6 +3,7 @@ import { toast } from 'react-hot-toast';
 import { agentApi, agenticApi, type AgentFile } from '../../utils/api_request/agent';
 import { promptLocalModel, showModelToast } from '../Agent/components/ModelToast';
 import { errorText } from '../Agent/helpers';
+import useUnmountSignal, { is_abort } from '../Agent/useUnmountSignal';
 import { conversationOwner, MAX_ATTACHMENTS, MAX_CHARS, newRequestId } from './helpers';
 import useActivity from './useActivity';
 import useAgenticModels from './useAgenticModels';
@@ -27,6 +28,7 @@ export default function useAgenticChat() {
 	// Synchronous send lock: `sending` is only set after the conversation exists, so a second Enter while the
 	// first message creates its conversation would otherwise send (and create a conversation) twice.
 	const sendLock = useRef(false);
+	const unmount_signal = useUnmountSignal();
 	const conversations = useConversations(owner);
 	const models = useAgenticModels();
 	const activity = useActivity(owner, conversations.activeId, sending?.startedAt ?? null, sending?.requestId ?? '');
@@ -98,9 +100,11 @@ export default function useAgenticChat() {
 			setAttachments([]);
 			setMessages((list) => [...list, { role: 'user', content: question, created_at: Date.now() / 1000 }]);
 			try {
-				await agenticApi.ask({ owner, conversationId, requestId, question, provider, model, selected });
+				await agenticApi.ask({ owner, conversationId, requestId, question, provider, model, selected }, unmount_signal());
 				await refreshMessages(conversationId).catch(() => undefined);
 			} catch (error) {
+				// The page closed: the server still finishes and saves the answer in the conversation.
+				if (is_abort(error)) return;
 				if (activeRef.current === conversationId) {
 					setFailure({ conversationId, question, message: errorText(error, 'The chat request failed.') });
 					setDraft((value) => value || question);
@@ -113,7 +117,7 @@ export default function useAgenticChat() {
 				void reload();
 			}
 		},
-		[draft, sending, canSend, activeRef, create, model, attachments, setMessages, owner, provider, refreshMessages, reload],
+		[draft, sending, canSend, activeRef, create, model, attachments, setMessages, owner, provider, refreshMessages, reload, unmount_signal],
 	);
 
 	const newChat = useCallback(() => {

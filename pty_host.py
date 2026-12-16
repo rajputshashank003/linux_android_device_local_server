@@ -18,6 +18,8 @@ import time
 
 # The host never runs a terminal gateway of its own (dev_terminal would otherwise look for a host: this one).
 os.environ["MYFOREVER_PTY_HOST"] = "0"
+# ...and dev_terminal's server-side manager stays idle here: no sweeper thread, no activity log lines.
+os.environ["MYFOREVER_IN_PTY_HOST"] = "1"
 
 import dev_terminal  # noqa: E402
 import pty_protocol  # noqa: E402
@@ -110,12 +112,15 @@ def _stream(channel, session):
     channel.send_json({**header, "session": session_state(session)})
     channel.send_output(start, data)
     last_state, last_state_at = None, 0.0
-    while not STOP.is_set():
+    while not STOP.is_set() and not channel.closed:
         wake = session.wake_r
         try:
             select.select([wake] if wake >= 0 else [], [], [], 0.5)
         except (OSError, ValueError):
             pass
+        if channel.closed:
+            # Replaced by a newer subscriber: leave the wake-ups (and the output) to its stream.
+            return
         if wake >= 0:
             session.drain_wake()
         snapshot = chunk = None
@@ -207,10 +212,13 @@ def _subscribe(channel, sid):
     except (OSError, EOFError, ValueError):
         pass
     finally:
-        session.release_output("server")
         with LOCK:
-            if SUBSCRIBERS.get(sid) is channel:
+            current = SUBSCRIBERS.get(sid) is channel
+            if current:
                 SUBSCRIBERS.pop(sid, None)
+        # A replaced subscriber must not clear the flow-control hold of the one that replaced it.
+        if current:
+            session.release_output("server")
         channel.close()
 
 

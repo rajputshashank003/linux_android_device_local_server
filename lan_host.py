@@ -1242,13 +1242,14 @@ def main():
         stop(tunnel)
         if owns_server:
             stop(server)
-        if args.manage_server:
-            stop_pty_host(pty_host)
             journal.update(serviceState={"overall": "OFFLINE", "backend": "stopped", "database": "stopped", "tunnel": "stopping"})
             journal.record_event("INFO", "supervisor", "intentional_shutdown", "Supervisor received an intentional shutdown signal.")
             print("Stopped the file server started by this supervisor.", flush=True)
         else:
             print("Left the pre-existing file server running.", flush=True)
+        if args.manage_server:
+            # The shell host belongs to the managed service: it stops with the supervisor (and its shells with it).
+            stop_pty_host(pty_host)
         # Only this handler marks a clean end; a kill skips it, so the next start reports the gap as an outage.
         journal.update(managedPids={"backend": None, "proxy": None, "mdns": None, "tunnel": None}, cleanShutdown=True)
         lock.close()

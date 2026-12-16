@@ -77,7 +77,7 @@ describe('Agent', () => {
 		const log = screen.getByRole('log', { name: 'Agent conversation' });
 		expect(within(log).getByText('First question')).toBeInTheDocument();
 		expect(within(log).getByText('Answer text')).toBeInTheDocument();
-		expect(agentApi.ask).toHaveBeenCalledWith({ question: 'First question', model: 'remote', selected: [] });
+		expect(agentApi.ask).toHaveBeenCalledWith({ question: 'First question', model: 'remote', selected: [] }, expect.any(AbortSignal));
 	});
 
 	it('enforces the six-file selection limit', async () => {
@@ -206,7 +206,7 @@ describe('Agent', () => {
 		await user.selectOptions(screen.getByRole('combobox', { name: 'Summary type' }), 'key-points');
 		await user.click(screen.getByRole('button', { name: 'Summarize PDF' }));
 		expect(await screen.findByText('Summary body')).toBeInTheDocument();
-		expect(agentApi.summarize).toHaveBeenCalledWith({ path: 'report.pdf', task: 'key-points' });
+		expect(agentApi.summarize).toHaveBeenCalledWith({ path: 'report.pdf', task: 'key-points' }, expect.any(AbortSignal));
 		expect(prompt).not.toHaveBeenCalled();
 	});
 

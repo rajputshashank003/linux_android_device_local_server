@@ -47,6 +47,7 @@ class Channel:
     def __init__(self, sock):
         self.sock = sock
         self.send_lock = threading.Lock()
+        self.closed = False
 
     def send_json(self, obj):
         self._send(b"J", json.dumps(obj, separators=(",", ":")).encode("utf-8"))
@@ -85,6 +86,7 @@ class Channel:
         raise ValueError("invalid frame kind")
 
     def close(self):
+        self.closed = True
         for action in (lambda: self.sock.shutdown(socket.SHUT_RDWR), self.sock.close):
             try:
                 action()
