@@ -121,6 +121,7 @@
 /* Content */
 .ws-clip-content {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr); /* a long entry must not widen the column (and the toolbar) past the phone */
 	align-content: start;
 	gap: 12px;
 	min-width: 0;
@@ -131,6 +132,7 @@
 	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
+	min-width: 0;
 }
 .ws-clip-search {
 	flex: 1 1 220px;
@@ -138,8 +140,11 @@
 }
 .ws-clip-toolbar-end {
 	display: flex;
+	flex-wrap: wrap; /* the sort switch and Select (shown once there are entries) overflowed a 320 px phone */
 	align-items: center;
 	gap: 8px;
+	min-width: 0;
+	max-width: 100%;
 }
 .ws-clip-seg {
 	display: inline-flex;
@@ -180,6 +185,7 @@
 /* Entries */
 .ws-clip-list {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr); /* long entries wrap instead of widening the list */
 	gap: 8px;
 	margin: 0;
 	padding: 0;
@@ -192,6 +198,7 @@
 .ws-clip-item {
 	display: flex;
 	align-items: flex-start;
+	min-width: 0;
 	gap: 12px;
 	padding: 12px 12px 12px 14px;
 	border: 1px solid var(--line);

@@ -162,6 +162,14 @@ class CompressionTests(unittest.TestCase):
     def test_large_json_is_gzipped_only_when_accepted(self):
         import gzip
         import json
+        from unittest import mock
+        import server_logs
+        # A fixed payload well over GZIP_MIN_BYTES: the machine's own activity log may be nearly empty (fresh CI runner).
+        events = [{'time': '2026-01-01T00:00:00+00:00', 'event': 'test.event', 'details': {'n': i, 'pad': 'x' * 40}}
+                  for i in range(40)]
+        patcher = mock.patch.object(server_logs, 'recent_events', return_value=events)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         response, body = self.get('/api/logs?limit=5', 'gzip, deflate, br')
         self.assertEqual(response.getheader('Content-Encoding'), 'gzip')
         self.assertEqual(response.getheader('Vary'), 'Accept-Encoding')

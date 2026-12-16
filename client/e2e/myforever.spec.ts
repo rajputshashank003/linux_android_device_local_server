@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('public landing is independent and responsive', async ({ page }) => {
 	await page.goto('/');
 	await expect(page.getByRole('heading', { name: /your files, in your hands/i })).toBeVisible();
-	await expect(page.getByRole('link', { name: /open workspace/i }).first()).toHaveAttribute('href', '/admin');
+	await expect(page.getByRole('link', { name: /open workspace/i }).first()).toHaveAttribute('href', '/home');
 	await expect(page.getByText(/hosting platform/i)).toHaveCount(0);
 });
 
@@ -114,20 +114,22 @@ test('tool sidebar opens a tool beside another page, resizes, and survives a rel
 	if (isMobile) {
 		// Narrow screens: the rail is a header drawer and the panel a full-screen sheet without a divider.
 		await page.getByRole('button', { name: 'Open a tool beside this page' }).click();
-		await page.getByRole('navigation', { name: 'Tools' }).getByRole('button', { name: 'Open Files beside this page' }).click();
-		const sheet = page.getByRole('region', { name: 'Files panel' });
+		await page.getByRole('navigation', { name: 'Open beside' }).getByRole('button', { name: 'Open Tools beside this page' }).click();
+		const sheet = page.getByRole('region', { name: 'Tools panel' });
+		await sheet.getByRole('link', { name: 'Files', exact: true }).click();
 		await expect(sheet.getByRole('heading', { name: 'Your files', level: 1 })).toBeVisible();
 		await expect(page.getByRole('separator', { name: 'Resize tool panel' })).toHaveCount(0);
-		await sheet.getByRole('button', { name: 'Close Files panel' }).click();
+		await sheet.getByRole('button', { name: 'Close Tools panel' }).click();
 		await expect(sheet).toHaveCount(0);
 		return;
 	}
 	// Collapsed, only the icon column is hit-testable; hovering peeks the labels as an overlay.
-	const rail = page.getByRole('navigation', { name: 'Tools' });
+	const rail = page.getByRole('navigation', { name: 'Open beside' });
 	await rail.hover();
 	await expect(rail).toHaveAttribute('data-expanded');
-	await rail.getByRole('button', { name: 'Open Files beside this page' }).click();
-	const panel = page.getByRole('region', { name: 'Files panel' });
+	await rail.getByRole('button', { name: 'Open Tools beside this page' }).click();
+	const panel = page.getByRole('region', { name: 'Tools panel' });
+	await panel.getByRole('link', { name: 'Files', exact: true }).click();
 	await expect(panel.getByRole('button', { name: 'fixture.txt', exact: true })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Your files', level: 1 })).toHaveCount(1); // only inside the panel
 	expect(await page.title()).toMatch(/Agentic Chat/);
@@ -151,6 +153,6 @@ test('tool sidebar opens a tool beside another page, resizes, and survives a rel
 	await expect(divider).toHaveAttribute('aria-valuenow', String(after));
 	expect(Math.abs((await page.locator('#tool-panel').boundingBox())!.width - panelWidth)).toBeLessThanOrEqual(1);
 
-	await panel.getByRole('button', { name: 'Close Files panel' }).click();
+	await panel.getByRole('button', { name: 'Close Tools panel' }).click();
 	await expect(panel).toHaveCount(0);
 });
