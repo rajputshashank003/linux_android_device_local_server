@@ -81,7 +81,7 @@
 	--header-h: 60px;
 	/* 1200 px on laptops, growing with the screen to 1600 px on large monitors (audit L8). */
 	--content-w: clamp(1200px, 82vw, 1600px);
-	--tabbar-h: 64px;
+	--tabbar-h: 58px;
 	/* The selected-chip look shared by the top nav, the phone tab bar and every pill tab set. */
 	--chip-active-bg: linear-gradient(
 		180deg,

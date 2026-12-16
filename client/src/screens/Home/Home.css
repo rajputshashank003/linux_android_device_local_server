@@ -122,12 +122,12 @@
 	box-shadow: var(--glass-shadow), var(--glass-highlight);
 	color: var(--ink);
 	text-decoration: none;
+	/* No backdrop blur here: the cards sit on the page background, and a blurred layer that moves re-renders the
+	   blur every frame, which made the hover lift stutter. One duration and curve for every hover property. */
 	transition:
-		transform var(--dur) var(--ease-out),
-		border-color var(--dur) var(--ease),
-		box-shadow var(--dur) var(--ease);
-	-webkit-backdrop-filter: var(--glass-blur);
-	backdrop-filter: var(--glass-blur);
+		transform 320ms var(--ease-out),
+		border-color 320ms var(--ease-out),
+		box-shadow 320ms var(--ease-out);
 }
 .home-card::after {
 	position: absolute;
@@ -138,16 +138,23 @@
 	background: radial-gradient(circle, color-mix(in srgb, var(--card-tone) 22%, transparent), transparent 70%);
 	content: '';
 	opacity: 0;
-	transition: opacity var(--dur-slow) var(--ease);
+	transform: translate3d(12%, 12%, 0) scale(0.85);
+	transition:
+		opacity 420ms var(--ease-out),
+		transform 420ms var(--ease-out);
 	pointer-events: none;
 }
 @media (hover: hover) {
 	.home-card:hover {
-		transform: translateY(-2px);
+		transform: translate3d(0, -3px, 0);
 		border-color: color-mix(in srgb, var(--card-tone) 40%, var(--glass-border));
+		box-shadow:
+			var(--glass-highlight),
+			0 18px 40px -22px color-mix(in srgb, var(--card-tone) 55%, transparent);
 	}
 	.home-card:hover::after {
 		opacity: 1;
+		transform: translate3d(0, 0, 0) scale(1);
 	}
 	.home-card:hover .home-card-arrow {
 		color: var(--card-tone);
@@ -163,8 +170,8 @@
 }
 .home-card-icon {
 	display: grid;
-	width: 40px;
-	height: 40px;
+	width: 36px;
+	height: 36px;
 	place-items: center;
 	margin-bottom: var(--space-2);
 	border-radius: 12px;
@@ -172,8 +179,8 @@
 	color: var(--card-tone);
 }
 .home-card-icon svg {
-	width: 20px;
-	height: 20px;
+	width: 18px;
+	height: 18px;
 }
 .home-card:has([data-tone='violet']) {
 	--card-tone: #a78bfa;

@@ -263,19 +263,32 @@ describe('AppShell on narrow screens', () => {
 		expect(saved()).toMatchObject({ tool: 'tools' });
 	});
 
-	it('uses a bottom tab bar instead of the header nav, hidden while typing or with a sheet open', async () => {
+	it('uses a bottom tab bar instead of the header nav, hidden while the keyboard is up or a sheet is open', async () => {
 		renderAt('/agentic');
 		const bar = screen.getByRole('navigation', { name: 'Primary' });
 		expect(bar).toHaveClass('tab-bar');
 		expect(within(bar).getByRole('link', { name: 'Agentic' })).toHaveAttribute('aria-current', 'page');
 		expect(bar).not.toHaveAttribute('data-hidden');
+		// A touch device whose keyboard covers the screen: the bar steps aside, and returns when it closes.
+		Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 5 });
 		const field = document.createElement('input');
 		document.body.append(field);
 		act(() => field.focus());
+		expect(bar).not.toHaveAttribute('data-hidden'); // focus alone (the terminal's input) keeps it
+		const height = window.innerHeight;
+		act(() => {
+			Object.defineProperty(window, 'innerHeight', { configurable: true, value: height - 300 });
+			window.dispatchEvent(new Event('resize'));
+		});
 		expect(bar).toHaveAttribute('data-hidden');
-		act(() => field.blur());
+		act(() => {
+			Object.defineProperty(window, 'innerHeight', { configurable: true, value: height });
+			window.dispatchEvent(new Event('resize'));
+		});
 		expect(bar).not.toHaveAttribute('data-hidden');
+		act(() => field.blur());
 		field.remove();
+		Object.defineProperty(navigator, 'maxTouchPoints', { configurable: true, value: 0 });
 		await userEvent.click(screen.getByRole('button', { name: 'Open a tool beside this page' }));
 		await userEvent.click(railButton('Open Terminal beside this page'));
 		await panel('Terminal');
