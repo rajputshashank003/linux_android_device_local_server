@@ -345,6 +345,7 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 - `/api/clipboard/history${historyQuery(params)}`
 - `/api/clipboard/history/${id}`
 - `/api/clipboard/history/bulk`
+- `/api/context/preview`
 - `/api/conversations`
 - `/api/conversations/${encodeURIComponent(id)}?${ownerQuery(owner)}`
 - `/api/conversations/delete`
