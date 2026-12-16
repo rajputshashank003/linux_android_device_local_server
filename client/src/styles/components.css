@@ -343,7 +343,7 @@ input[type='radio'] {
 	box-shadow: var(--chip-active-shadow);
 	transform: translateX(var(--pill-x, 0));
 	transition:
-		transform var(--dur-slow) var(--ease-spring),
+		transform var(--dur-slow) var(--ease-out),
 		width var(--dur-slow) var(--ease-out);
 }
 .pill-tabs[data-indicator='still']::before {

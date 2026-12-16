@@ -94,6 +94,9 @@ Read with [modules/FRONTEND_REACT.md](modules/FRONTEND_REACT.md) (structure and 
    without `min-width: 0`).
 4. Use the keyboard alone for the main flow; open and close every menu, sheet and dialog.
 5. On a phone (or emulated), open the on-screen keyboard on every input: nothing important should hide behind it.
+6. **Open every overlay at the narrow widths** (tool drawer, sheets, model and attach menus, the @ menu): each must
+   stay inside the screen and above the tab bar. Checking only the resting page missed the collapsed drawer and the
+   off-screen menus. `client/e2e/layout.spec.ts` covers the known cases at 320 and 390 px; extend it for new overlays.
 
 ## Lessons
 
@@ -120,3 +123,19 @@ Read with [modules/FRONTEND_REACT.md](modules/FRONTEND_REACT.md) (structure and 
   never reach anyone. While waiting (model loading) use `aria-disabled` and ignore the press instead.
 - **Hidden text must keep the name:** `display: none` on a label removes the link's accessible name. Hide visually
   with the clip pattern, or give the link `aria-label`.
+- **Tool drawer drew its links over the page with no surface:** the rail's desktop `align-self: flex-start` also
+  applies to `position: fixed` boxes in current Chrome, so the drawer shrank to its (absolute, zero-height) content.
+  A fixed overlay that reuses a flex child's class must set `align-self: stretch` and an explicit height.
+- **Phone tab bar vanished on the terminal page:** it hid whenever a text field had focus, and the terminal's input
+  is always focused. "Typing" now means a touch device, a focused field AND the visible height down by 120 px or more
+  (`useTyping`): focus alone never hides navigation.
+- **Choppy card hover:** the Home tiles had `backdrop-filter` and moved on hover, re-rendering the blur every frame.
+  Don't blur a surface that sits on the page background, and give every hover property one duration and curve.
+- **Highlights swinging past the bar's edge:** a spring (overshooting) curve on a sliding highlight overshoots on the
+  last tab. Use `--ease-out` for anything that slides to an edge; keep springs for small icon nudges.
+- **Composer wider than the phone:** a `nowrap` row inside an `auto` grid column grew to the long cloud model name.
+  Grid containers that hold text rows need `grid-template-columns: minmax(0, 1fr)`.
+- **Menus anchored to a small button ran off the screen:** on phones, anchor a popover to the full-width composer
+  (`left: 0; right: 0`), open it upward, and cap its height so it can't pass the top edge.
+- **Closed slide-in drawers must leave the Tab order:** `transform` alone keeps their buttons focusable off-screen;
+  add `visibility: hidden` after the slide (`visibility 0s linear <duration>`).

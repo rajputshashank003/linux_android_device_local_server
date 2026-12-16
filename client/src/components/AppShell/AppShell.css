@@ -157,7 +157,7 @@
 	opacity: 0;
 	transform: translateX(var(--pill-x, 0));
 	transition:
-		transform var(--dur-slow) var(--ease-spring),
+		transform var(--dur-slow) var(--ease-out),
 		width var(--dur-slow) var(--ease-out);
 }
 .app-nav[data-indicator]::before {
@@ -249,7 +249,7 @@
 	bottom: calc(10px + env(safe-area-inset-bottom, 0px));
 	left: max(10px, env(safe-area-inset-left, 0px));
 	z-index: 60;
-	max-width: 440px;
+	max-width: 400px;
 	height: var(--tabbar-h);
 	margin-inline: auto;
 	border: 1px solid var(--glass-border);
@@ -286,7 +286,7 @@
 	box-sizing: border-box;
 	height: 100%;
 	margin: 0;
-	padding: 6px;
+	padding: 5px 6px;
 	overflow: visible;
 	-webkit-mask-image: none;
 	mask-image: none;
@@ -300,10 +300,10 @@
 	height: 100%;
 	padding: 0 2px;
 	border: 0;
-	border-radius: var(--radius-pill);
+	border-radius: 14px;
 	background: transparent;
-	color: color-mix(in srgb, var(--ink) 55%, transparent);
-	font-size: 10.5px;
+	color: color-mix(in srgb, var(--ink) 58%, transparent);
+	font-size: 10px;
 	font-weight: 550;
 	letter-spacing: 0.01em;
 	-webkit-tap-highlight-color: transparent;
@@ -313,16 +313,21 @@
 	background: transparent;
 	color: var(--ink);
 }
+/* Compact highlight: a small pill behind the icon only (not an oval behind the whole tab), always inside the bar. */
 .tab-bar-items.pill-tabs > a svg {
-	width: 21px;
-	height: 21px;
-	stroke-width: 1.9;
+	box-sizing: content-box;
+	width: 18px;
+	height: 18px;
+	padding: 4px 14px;
+	border-radius: var(--radius-pill);
+	stroke-width: 1.8;
 	transition:
-		transform var(--dur-slow) var(--ease-spring),
-		filter var(--dur-slow) var(--ease);
+		background var(--dur) var(--ease-out),
+		box-shadow var(--dur) var(--ease-out),
+		transform var(--dur) var(--ease-out);
 }
 .tab-bar-items.pill-tabs > a:active svg {
-	transform: scale(0.86);
+	transform: scale(0.92);
 }
 .tab-bar-items.pill-tabs > a[aria-current='page'] {
 	background: transparent;
@@ -330,22 +335,13 @@
 	font-weight: 650;
 }
 .tab-bar-items.pill-tabs > a[aria-current='page'] svg {
-	transform: translateY(-1px);
-	filter: drop-shadow(0 2px 8px color-mix(in srgb, var(--accent) 55%, transparent));
+	background: var(--chip-active-bg);
+	box-shadow:
+		inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent),
+		0 4px 12px -6px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 .tab-bar-items.pill-tabs[data-indicator]::before {
-	border-radius: var(--radius-pill);
-	background: linear-gradient(
-		180deg,
-		color-mix(in srgb, var(--accent) 20%, transparent),
-		color-mix(in srgb, var(--accent) 8%, transparent)
-	);
-	box-shadow:
-		inset 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent),
-		0 6px 18px -10px color-mix(in srgb, var(--accent) 70%, transparent);
-	transition:
-		transform var(--dur-slow) var(--ease-spring),
-		width var(--dur-slow) var(--ease-out);
+	display: none;
 }
 .tab-bar-items.pill-tabs > a span {
 	max-width: 100%;
