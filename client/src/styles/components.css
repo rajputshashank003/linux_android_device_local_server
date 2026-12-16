@@ -142,13 +142,13 @@
 .input,
 .select,
 .textarea,
-.app-main input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']),
+.app-main input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not(.search-field-input),
 .app-main select,
 .app-main textarea {
 	width: 100%;
 	min-height: 36px;
 	padding: 7px 11px;
-	border: 1px solid var(--line);
+	border: 1px solid var(--field-line);
 	border-radius: var(--radius);
 	background: var(--surface);
 	color: var(--ink);
@@ -172,15 +172,15 @@
 .input:hover,
 .select:hover,
 .textarea:hover,
-.app-main input:hover,
+.app-main input:not(.search-field-input):hover,
 .app-main select:hover,
 .app-main textarea:hover {
-	border-color: var(--line-strong);
+	border-color: var(--muted);
 }
 .input:focus,
 .select:focus,
 .textarea:focus,
-.app-main input:focus,
+.app-main input:not(.search-field-input):focus,
 .app-main select:focus,
 .app-main textarea:focus {
 	outline: none;
@@ -316,8 +316,66 @@ input[type='radio'] {
 }
 .pill-tabs > [aria-current='page'],
 .pill-tabs > [aria-selected='true'] {
-	background: var(--ink);
-	color: var(--bg);
+	background: var(--chip-active-bg);
+	box-shadow: var(--chip-active-shadow);
+	color: var(--ink);
+}
+.pill-tabs > [aria-current='page'] svg,
+.pill-tabs > [aria-selected='true'] svg,
+.pill-tabs > [aria-pressed='true'] svg {
+	color: var(--accent);
+}
+/* With usePillTabs: one highlight slides between tabs instead of each tab repainting. */
+.pill-tabs[data-indicator] {
+	position: relative;
+	isolation: isolate;
+}
+.pill-tabs[data-indicator]::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	top: var(--pill-y, 2px);
+	left: 0;
+	width: var(--pill-w, 0);
+	height: var(--pill-h, 32px);
+	border-radius: var(--radius-pill);
+	background: var(--chip-active-bg);
+	box-shadow: var(--chip-active-shadow);
+	transform: translateX(var(--pill-x, 0));
+	transition:
+		transform var(--dur-slow) var(--ease-out),
+		width var(--dur-slow) var(--ease-out);
+}
+.pill-tabs[data-indicator='still']::before {
+	transition: none;
+}
+/* The highlight slides under the other tabs, so they must not paint an opaque chip over it. */
+.pill-tabs[data-indicator] > a,
+.pill-tabs[data-indicator] > button {
+	background: transparent;
+}
+.pill-tabs[data-indicator] > a:hover,
+.pill-tabs[data-indicator] > button:hover {
+	background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+.pill-tabs[data-indicator] > [aria-current='page'],
+.pill-tabs[data-indicator] > [aria-selected='true'] {
+	background: transparent;
+	box-shadow: none;
+	transition: color var(--dur-slow) var(--ease-out);
+}
+/* Fade the edge that has more tabs beyond it. */
+.pill-tabs[data-fade-start='true'] {
+	-webkit-mask-image: linear-gradient(90deg, transparent, #000 28px);
+	mask-image: linear-gradient(90deg, transparent, #000 28px);
+}
+.pill-tabs[data-fade-end='true'] {
+	-webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+	mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
+}
+.pill-tabs[data-fade-start='true'][data-fade-end='true'] {
+	-webkit-mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+	mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
 }
 .pill-tabs svg {
 	width: 14px;
@@ -591,9 +649,11 @@ kbd {
 
 /* Toasts (react-hot-toast) */
 .toast {
-	border: 1px solid var(--line) !important;
+	border: 1px solid var(--glass-border) !important;
 	border-radius: var(--radius) !important;
-	background: var(--surface-raised) !important;
+	background: var(--glass-bg-strong) !important;
+	-webkit-backdrop-filter: var(--glass-blur);
+	backdrop-filter: var(--glass-blur);
 	color: var(--ink) !important;
 	box-shadow: var(--shadow-lg) !important;
 	font-size: 13px !important;
@@ -614,6 +674,41 @@ kbd {
 }
 
 .pill-tabs > [aria-pressed='true'] {
-	background: var(--ink);
-	color: var(--bg);
+	background: var(--chip-active-bg);
+	box-shadow: var(--chip-active-shadow);
+	color: var(--ink);
+}
+
+/* Touch screens: small controls get an invisible hit area of at least 44 px (WCAG 2.5.5) without changing the
+   layout. Neighbours are at least 2 px apart, so the extended areas never take each other's taps. */
+@media (pointer: coarse) {
+	.icon-button,
+	.search-field-clear,
+	.agent-toast-close,
+	.agentic-pill,
+	.pill-tabs > a,
+	.pill-tabs > button {
+		position: relative;
+	}
+	.icon-button::after,
+	.search-field-clear::after,
+	.agent-toast-close::after {
+		content: '';
+		position: absolute;
+		inset: max(-8px, calc((100% - 44px) / 2));
+	}
+	.agentic-pill::after,
+	.pill-tabs > a::after,
+	.pill-tabs > button::after {
+		content: '';
+		position: absolute;
+		inset: -6px -2px;
+	}
+}
+
+/* Light theme: the darker accent keeps selected-tab icons at 3:1+ on the tinted chip. */
+:root:not([data-theme='dark']) .pill-tabs > [aria-current='page'] svg,
+:root:not([data-theme='dark']) .pill-tabs > [aria-selected='true'] svg,
+:root:not([data-theme='dark']) .pill-tabs > [aria-pressed='true'] svg {
+	color: var(--accent-hover);
 }

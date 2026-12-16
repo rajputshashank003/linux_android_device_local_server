@@ -9,6 +9,7 @@ import os
 import socket
 import struct
 import tempfile
+import time
 import threading
 import unittest
 import zipfile
@@ -339,6 +340,54 @@ class ChatTests(unittest.TestCase):
                 sock.sendall(ws_frame(1, b'[[[]]]'))
                 opcode, payload = ws_read(sock)
             self.assertEqual(json.loads(payload)['type'], 'error')
+        finally:
+            sock.close()
+
+
+class ChatKeepaliveTests(unittest.TestCase):
+    def setUp(self):
+        self.http, self.thread = start_http()
+        self.port = self.http.server_port
+
+    def tearDown(self):
+        stop_http(self.http, self.thread)
+
+    def test_server_pings_idle_clients_so_proxies_keep_the_socket(self):
+        with patch.object(chat, 'PING_INTERVAL', 0.2):
+            sock, _ = ws_connect(self.port, f'127.0.0.1:{self.port}')
+        try:
+            ws_read(sock)
+            sock.settimeout(3)
+            opcode, _payload = ws_read(sock)
+            self.assertEqual(opcode, 9)
+        finally:
+            sock.close()
+
+    def test_silent_peer_is_dropped_after_the_dead_timeout(self):
+        with patch.object(chat, 'PING_INTERVAL', 60), patch.object(chat, 'DEAD_AFTER', 0.3), \
+                patch.object(chat, 'SEND_TIMEOUT', 0.1):
+            sock, _ = ws_connect(self.port, f'127.0.0.1:{self.port}')
+            try:
+                ws_read(sock)
+                deadline = time.monotonic() + 3
+                while chat.HUB.clients and time.monotonic() < deadline:
+                    time.sleep(0.05)
+                self.assertEqual(len(chat.HUB.clients), 0)
+            finally:
+                sock.close()
+
+    def test_masked_payloads_of_every_length_are_decoded(self):
+        sock, _ = ws_connect(self.port, f'127.0.0.1:{self.port}')
+        try:
+            ws_read(sock)
+            sock.sendall(ws_frame(1, json.dumps({'type': 'join', 'username': 'Tester'}).encode()))
+            self.assertEqual(json.loads(ws_read(sock)[1])['type'], 'presence')
+            with patch.object(chat, 'RATE_COUNT', 100):
+                for text in ('a', 'ab', 'abc', 'abcd', 'abcde', 'héllo wörld ✓', 'x' * 80):
+                    with self.subTest(text=text):
+                        sock.sendall(ws_frame(1, json.dumps({'type': 'message', 'text': text}).encode()))
+                        message = json.loads(ws_read(sock)[1])
+                        self.assertEqual((message['type'], message['text']), ('message', text))
         finally:
             sock.close()
 

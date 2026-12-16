@@ -65,7 +65,7 @@ export default function InlineActions({ item, actions }: InlineActionsProps): Re
 							className={className}
 							href={action.href}
 							aria-label={`${action.label} ${item.name}`}
-							title={action.label}
+							data-tooltip={action.label}
 							onClick={stop}>
 							<Icon aria-hidden='true' />
 						</a>
@@ -75,7 +75,7 @@ export default function InlineActions({ item, actions }: InlineActionsProps): Re
 							type='button'
 							className={className}
 							aria-label={`${action.label} ${item.name}`}
-							title={action.label}
+							data-tooltip={action.label}
 							onClick={run}>
 							<Icon aria-hidden='true' />
 						</button>

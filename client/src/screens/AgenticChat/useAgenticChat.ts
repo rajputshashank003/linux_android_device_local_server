@@ -1,8 +1,13 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
+import { useDialog } from '../../components/Dialog/DialogContext';
+import { confirm_cloud_context } from '../../components/MentionMenu/confirmCloudContext';
+import useMentions from '../../components/MentionMenu/useMentions';
 import { agentApi, agenticApi, type AgentFile } from '../../utils/api_request/agent';
+import { to_mention_requests } from '../../utils/mentions';
 import { promptLocalModel, showModelToast } from '../Agent/components/ModelToast';
 import { errorText } from '../Agent/helpers';
+import useUnmountSignal, { is_abort } from '../Agent/useUnmountSignal';
 import { conversationOwner, MAX_ATTACHMENTS, MAX_CHARS, newRequestId } from './helpers';
 import useActivity from './useActivity';
 import useAgenticModels from './useAgenticModels';
@@ -22,10 +27,15 @@ export default function useAgenticChat() {
 		[sharedFiles, setSharedFiles] = useState<AgentFile[] | null>(null),
 		[sidebarOpen, setSidebarOpen] = useState(false),
 		[activityOpen, setActivityOpen] = useState(false),
-		[memoryOpen, setMemoryOpen] = useState(false);
+		[memoryOpen, setMemoryOpen] = useState(false),
+		[modelOpen, setModelOpen] = useState(false);
 	// Synchronous send lock: `sending` is only set after the conversation exists, so a second Enter while the
 	// first message creates its conversation would otherwise send (and create a conversation) twice.
 	const sendLock = useRef(false);
+	const composerInput = useRef<HTMLTextAreaElement>(null);
+	const mentions = useMentions({ draft, setDraft, input: composerInput });
+	const dialog = useDialog();
+	const unmount_signal = useUnmountSignal();
 	const conversations = useConversations(owner);
 	const models = useAgenticModels();
 	const activity = useActivity(owner, conversations.activeId, sending?.startedAt ?? null, sending?.requestId ?? '');
@@ -81,6 +91,20 @@ export default function useAgenticChat() {
 			}
 			if (sendLock.current || !canSend()) return;
 			sendLock.current = true;
+			const picked = mentions.picked;
+			if (provider === 'openrouter' && picked.length) {
+				// Clipboard text leaves this device with OpenRouter: show what matches and ask first.
+				let accepted = false;
+				try {
+					accepted = await confirm_cloud_context(dialog.confirm, picked, question);
+				} catch (error) {
+					toast.error(errorText(error, 'Could not check the mentioned clipboard entries.'));
+				}
+				if (!accepted) {
+					sendLock.current = false;
+					return;
+				}
+			}
 			setFailure(null);
 			let conversationId = activeRef.current;
 			try {
@@ -95,15 +119,31 @@ export default function useAgenticChat() {
 			setSending({ requestId, conversationId, startedAt: Date.now() });
 			setDraft('');
 			setAttachments([]);
+			mentions.clear();
 			setMessages((list) => [...list, { role: 'user', content: question, created_at: Date.now() / 1000 }]);
 			try {
-				await agenticApi.ask({ owner, conversationId, requestId, question, provider, model, selected });
+				await agenticApi.ask(
+					{
+						owner,
+						conversationId,
+						requestId,
+						question,
+						provider,
+						model,
+						selected,
+						...(picked.length ? { mentions: to_mention_requests(picked) } : {}),
+					},
+					unmount_signal(),
+				);
 				await refreshMessages(conversationId).catch(() => undefined);
 			} catch (error) {
+				// The page closed: the server still finishes and saves the answer in the conversation.
+				if (is_abort(error)) return;
 				if (activeRef.current === conversationId) {
 					setFailure({ conversationId, question, message: errorText(error, 'The chat request failed.') });
 					setDraft((value) => value || question);
 					setAttachments((value) => (value.length ? value : attachments));
+					mentions.restore(picked);
 					await refreshMessages(conversationId).catch(() => undefined);
 				} else toast.error(errorText(error, 'The chat request failed.'));
 			} finally {
@@ -112,7 +152,23 @@ export default function useAgenticChat() {
 				void reload();
 			}
 		},
-		[draft, sending, canSend, activeRef, create, model, attachments, setMessages, owner, provider, refreshMessages, reload],
+		[
+			draft,
+			sending,
+			canSend,
+			mentions,
+			dialog,
+			activeRef,
+			create,
+			model,
+			attachments,
+			setMessages,
+			owner,
+			provider,
+			refreshMessages,
+			reload,
+			unmount_signal,
+		],
 	);
 
 	const newChat = useCallback(() => {
@@ -131,8 +187,8 @@ export default function useAgenticChat() {
 
 	const busyHere = Boolean(sending && sending.conversationId === conversations.activeId);
 	const ui = useMemo(
-		() => ({ sidebarOpen, setSidebarOpen, activityOpen, setActivityOpen, memoryOpen, setMemoryOpen }),
-		[sidebarOpen, activityOpen, memoryOpen],
+		() => ({ sidebarOpen, setSidebarOpen, activityOpen, setActivityOpen, memoryOpen, setMemoryOpen, modelOpen, setModelOpen }),
+		[sidebarOpen, activityOpen, memoryOpen, modelOpen],
 	);
 
 	return {
@@ -143,6 +199,8 @@ export default function useAgenticChat() {
 		memory,
 		draft,
 		setDraft,
+		composerInput,
+		mentions,
 		attachments,
 		attach,
 		detach,

@@ -1,9 +1,10 @@
-import { useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Suspense, useContext, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { CapabilitiesContext } from '../../context/CapabilitiesContext';
 import { ThemeContext } from '../../context/ThemeContext';
 import { DialogProvider } from '../Dialog/DialogContext';
+import PageErrorBoundary from '../PageErrorBoundary/PageErrorBoundary';
 import { EmbeddedContext } from './embedded';
 
 type ToolHostProps = {
@@ -74,10 +75,14 @@ export default function ToolHost({ initialPath, fallbackPath, routes, onPathChan
 						<DialogProvider>
 							<MemoryRouter initialEntries={[initial.current]}>
 								<PathReporter onChange={forward} />
-								<Routes>
-									{routes}
-									<Route path='*' element={<Navigate to={fallback.current} replace />} />
-								</Routes>
+								<PageErrorBoundary>
+									<Suspense fallback={<div className='tool-host-loading' role='status' aria-label='Loading' />}>
+										<Routes>
+											{routes}
+											<Route path='*' element={<Navigate to={fallback.current} replace />} />
+										</Routes>
+									</Suspense>
+								</PageErrorBoundary>
 							</MemoryRouter>
 						</DialogProvider>
 					</CapabilitiesContext.Provider>

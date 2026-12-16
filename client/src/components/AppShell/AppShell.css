@@ -22,10 +22,38 @@
 	position: sticky;
 	top: 0;
 	z-index: 50;
-	border-bottom: 1px solid var(--line);
+	background: color-mix(in srgb, var(--bg) 72%, transparent);
+	-webkit-backdrop-filter: var(--glass-blur);
+	backdrop-filter: var(--glass-blur);
+	transition:
+		background var(--dur-slow) var(--ease),
+		box-shadow var(--dur-slow) var(--ease);
+}
+/* A hairline that glows in the accent colour once the page scrolls under the header. */
+.app-header::after {
+	content: '';
+	position: absolute;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	height: 1px;
+	background: linear-gradient(
+		90deg,
+		transparent,
+		var(--glass-border) 15%,
+		color-mix(in srgb, var(--accent) 45%, var(--glass-border)) 50%,
+		var(--glass-border) 85%,
+		transparent
+	);
+	opacity: 0;
+	transition: opacity var(--dur-slow) var(--ease);
+}
+.app-header[data-scrolled] {
 	background: color-mix(in srgb, var(--bg) 82%, transparent);
-	backdrop-filter: saturate(1.6) blur(14px);
-	-webkit-backdrop-filter: saturate(1.6) blur(14px);
+	box-shadow: 0 10px 30px -22px rgba(0, 0, 0, 0.5);
+}
+.app-header[data-scrolled]::after {
+	opacity: 1;
 }
 .app-header-inner {
 	width: min(var(--content-w), 100% - 32px);
@@ -39,7 +67,7 @@
 .app-brand {
 	display: inline-flex;
 	align-items: center;
-	gap: 9px;
+	gap: 10px;
 	justify-self: start;
 	color: var(--ink);
 	font-size: 15px;
@@ -47,41 +75,96 @@
 	letter-spacing: -0.02em;
 	text-decoration: none;
 }
+.app-brand > :first-child {
+	transition:
+		transform var(--dur-slow) var(--ease-spring),
+		filter var(--dur-slow) var(--ease);
+}
+.app-brand:hover > :first-child {
+	transform: rotate(-6deg) scale(1.06);
+	filter: drop-shadow(0 4px 12px color-mix(in srgb, var(--accent) 45%, transparent));
+}
+/* Primary navigation: a glass capsule with one highlight that glides to the current page (usePillTabs). */
 .app-nav {
+	position: relative;
+	isolation: isolate;
 	display: flex;
-	gap: 4px;
-	padding: 3px;
-	border: 1px solid var(--line);
+	gap: 2px;
+	padding: 4px;
+	border: 1px solid var(--glass-border);
 	border-radius: var(--radius-pill);
-	background: var(--surface);
-	box-shadow: var(--shadow-xs);
+	background: color-mix(in srgb, var(--surface) 62%, transparent);
+	box-shadow:
+		var(--glass-highlight),
+		0 8px 24px -16px rgba(0, 0, 0, 0.45);
 }
 .app-nav a {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	gap: 7px;
-	height: 30px;
-	padding: 0 13px;
+	height: 32px;
+	padding: 0 14px;
 	border-radius: var(--radius-pill);
 	color: var(--muted);
 	font-size: 13px;
 	font-weight: 550;
+	letter-spacing: -0.005em;
 	text-decoration: none;
-	transition:
-		background var(--dur) var(--ease),
-		color var(--dur) var(--ease);
+	transition: color var(--dur) var(--ease);
 }
 .app-nav a svg {
 	width: 15px;
 	height: 15px;
+	transition:
+		transform var(--dur-slow) var(--ease-spring),
+		color var(--dur) var(--ease);
 }
 .app-nav a:hover {
-	background: var(--surface-hover);
 	color: var(--ink);
 }
+.app-nav a:hover svg {
+	transform: translateY(-1px) scale(1.08);
+}
+.app-nav a:not([aria-current='page']):hover {
+	background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
 .app-nav a[aria-current='page'] {
-	background: var(--ink);
-	color: var(--bg);
+	color: var(--ink);
+}
+.app-nav a[aria-current='page'] svg {
+	color: var(--accent);
+}
+.app-nav a:focus-visible {
+	outline: none;
+	box-shadow: var(--ring);
+}
+/* The highlight: a tinted glass chip with a soft accent glow. Before it is measured, the current link draws it. */
+.app-nav::before,
+.app-nav:not([data-indicator]) a[aria-current='page'] {
+	background: var(--chip-active-bg);
+	box-shadow: var(--chip-active-shadow);
+}
+.app-nav::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	top: var(--pill-y, 4px);
+	left: 0;
+	width: var(--pill-w, 0);
+	height: var(--pill-h, 32px);
+	border-radius: var(--radius-pill);
+	opacity: 0;
+	transform: translateX(var(--pill-x, 0));
+	transition:
+		transform var(--dur-slow) var(--ease-out),
+		width var(--dur-slow) var(--ease-out);
+}
+.app-nav[data-indicator]::before {
+	opacity: 1;
+}
+.app-nav[data-indicator='still']::before {
+	transition: none;
 }
 .app-header-actions {
 	display: flex;
@@ -132,48 +215,183 @@
 }
 
 @media (max-width: 760px) {
-	/* The tool panel becomes a full-screen sheet above the page (AppShell sets data-overlay). */
-	.app-split[data-overlay] > .side-split-pane {
-		position: fixed;
-		inset: 0;
-		z-index: 90;
-		height: auto;
-		flex-basis: auto;
-	}
 	.app-header-inner {
 		width: calc(100% - 24px);
 		grid-template-columns: 1fr auto;
-		height: auto;
-		padding-top: 10px;
-		row-gap: 10px;
+		height: var(--header-h);
 	}
-	.app-nav {
-		grid-column: 1 / -1;
-		grid-row: 2;
-		margin-bottom: 10px;
-		justify-content: space-between;
-		overflow-x: auto;
-		scrollbar-width: none;
-	}
-	.app-nav a {
-		flex: 1;
-		justify-content: center;
-		padding: 0 8px;
-	}
+	/* Room for the bottom tab bar (and the iPhone home indicator) under the page. */
 	.app-main {
 		width: calc(100% - 24px);
-		padding: 20px 0 48px;
+		padding: 20px 0 calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 24px);
 	}
 	.app-shell.is-terminal .app-main {
 		width: 100%;
 		padding: 0;
 	}
+	/* Full-height pages subtract --tabbar-space from their own height, so no padding below them. */
+	.app-shell.is-fill .app-main {
+		padding-bottom: 0;
+	}
+	.app-shell[data-tabbar-hidden] {
+		--tabbar-space: 0px;
+	}
+	/* Toasts float above the tab bar. */
+	.app-toaster {
+		bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 8px) !important;
+	}
 }
-@media (max-width: 380px) {
-	.app-nav a span {
-		font-size: 12px;
+
+/* Bottom tab bar (phones): a floating glass capsule, centred, with an inset highlight on the current tab. */
+.tab-bar {
+	position: fixed;
+	right: max(10px, env(safe-area-inset-right, 0px));
+	bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+	left: max(10px, env(safe-area-inset-left, 0px));
+	z-index: 60;
+	max-width: 400px;
+	height: var(--tabbar-h);
+	margin-inline: auto;
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-pill);
+	background: color-mix(in srgb, var(--surface) 74%, transparent);
+	box-shadow:
+		var(--glass-highlight),
+		0 2px 6px rgba(0, 0, 0, 0.12),
+		0 18px 40px -14px rgba(0, 0, 0, 0.55);
+	transition:
+		transform var(--dur-slow) var(--ease-out),
+		opacity var(--dur) var(--ease),
+		visibility 0s;
+	-webkit-backdrop-filter: saturate(1.8) blur(22px);
+	backdrop-filter: saturate(1.8) blur(22px);
+}
+/* Hidden (typing, or a tool sheet is open): also out of the Tab order and the accessibility tree, once it has slid away. */
+.tab-bar[data-hidden] {
+	visibility: hidden;
+	opacity: 0;
+	pointer-events: none;
+	transform: translate3d(0, calc(100% + 16px), 0);
+	transition:
+		transform var(--dur-slow) var(--ease-out),
+		opacity var(--dur) var(--ease),
+		visibility 0s linear var(--dur-slow);
+}
+.tab-bar-items.pill-tabs {
+	display: grid;
+	grid-auto-columns: minmax(0, 1fr); /* plain 1fr has an auto minimum: five tabs pushed the bar past a 280 px screen */
+	grid-auto-flow: column;
+	align-items: stretch;
+	gap: 0;
+	box-sizing: border-box;
+	height: 100%;
+	margin: 0;
+	padding: 5px 6px;
+	overflow: visible;
+	-webkit-mask-image: none;
+	mask-image: none;
+}
+.tab-bar-items.pill-tabs > a {
+	flex-direction: column;
+	justify-content: center;
+	gap: 2px;
+	min-width: 0;
+	min-height: 0;
+	height: 100%;
+	padding: 0 2px;
+	border: 0;
+	border-radius: 14px;
+	background: transparent;
+	color: color-mix(in srgb, var(--ink) 58%, transparent);
+	font-size: 10px;
+	font-weight: 550;
+	letter-spacing: 0.01em;
+	-webkit-tap-highlight-color: transparent;
+	transition: color var(--dur) var(--ease);
+}
+.tab-bar-items.pill-tabs > a:hover {
+	background: transparent;
+	color: var(--ink);
+}
+/* Compact highlight: a small pill behind the icon only (not an oval behind the whole tab), always inside the bar. */
+.tab-bar-items.pill-tabs > a svg {
+	box-sizing: content-box;
+	width: 18px;
+	height: 18px;
+	padding: 4px 14px;
+	border-radius: var(--radius-pill);
+	stroke-width: 1.8;
+	transition:
+		background var(--dur) var(--ease-out),
+		box-shadow var(--dur) var(--ease-out),
+		transform var(--dur) var(--ease-out);
+}
+.tab-bar-items.pill-tabs > a:active svg {
+	transform: scale(0.92);
+}
+.tab-bar-items.pill-tabs > a[aria-current='page'] {
+	background: transparent;
+	color: var(--accent);
+	font-weight: 650;
+}
+.tab-bar-items.pill-tabs > a[aria-current='page'] svg {
+	background: var(--chip-active-bg);
+	box-shadow:
+		inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent),
+		0 4px 12px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+.tab-bar-items.pill-tabs[data-indicator]::before {
+	display: none;
+}
+.tab-bar-items.pill-tabs > a span {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+@media (max-width: 300px) {
+	/* Icons only; the link keeps its name (aria-label) for screen readers. */
+	.tab-bar-items.pill-tabs > a span {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
-	.app-nav a svg {
-		display: none;
-	}
+}
+
+.page-loading {
+	display: grid;
+	gap: 14px;
+	padding-top: 8px;
+}
+.page-loading .skeleton {
+	display: block;
+	border-radius: var(--radius-sm);
+}
+.page-loading-title {
+	width: min(280px, 60%);
+	height: 28px;
+}
+.page-loading-line {
+	width: min(460px, 85%);
+	height: 14px;
+}
+.page-loading-block {
+	height: 220px;
+	border-radius: var(--radius-lg) !important;
+}
+
+/* Light theme: the darker accent reads clearly (4.5:1+) at 10.5 px on the tinted highlight. */
+:root:not([data-theme='dark']) .tab-bar-items.pill-tabs > a[aria-current='page'],
+:root:not([data-theme='dark']) .app-nav a[aria-current='page'] svg {
+	color: var(--accent-hover);
+}
+
+/* viewport-fit=cover: keep the header clear of the status bar (installed app) and of landscape notches. */
+.app-header {
+	padding-top: env(safe-area-inset-top, 0px);
+	padding-left: env(safe-area-inset-left, 0px);
+	padding-right: env(safe-area-inset-right, 0px);
 }

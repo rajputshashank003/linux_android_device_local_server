@@ -1,6 +1,6 @@
 import { Download, Gauge, Power, ScrollText, Trash2 } from 'lucide-react';
 import { formatBytes } from '../../../utils/format';
-import { useAgentContext } from '../context';
+import { useLocalModelView } from '../localModelView';
 import { downloadPercent, modelReadiness } from '../helpers';
 import OptimizationReport from './OptimizationReport';
 import RecoveryPanel from './RecoveryPanel';
@@ -9,7 +9,7 @@ const mib = (value: number | null | undefined) => (value == null ? '—' : `${va
 
 /** Local model manager: real download progress, load stages, lifecycle actions, recovery and optimization. */
 export default function LocalModelCard(): React.JSX.Element {
-	const { local, model, models, localModel, features } = useAgentContext();
+	const { local, model, models, localModel, features } = useLocalModelView();
 	const spec = models.find((entry) => entry.id === model && entry.provider === 'local');
 	const readiness = modelReadiness(spec, local);
 	const percent = downloadPercent(local);

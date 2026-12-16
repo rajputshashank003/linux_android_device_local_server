@@ -58,7 +58,7 @@ export function CopyButton({ text, label, what, className = 'icon-button ghost s
 		}
 	};
 	return (
-		<button type='button' className={className} aria-label={label} title={label} onClick={() => void onClick()}>
+		<button type='button' className={className} aria-label={label} data-tooltip={label} onClick={() => void onClick()}>
 			{copied ? <Check aria-hidden='true' /> : <Copy aria-hidden='true' />}
 			{showLabel && (copied ? 'Copied' : label)}
 		</button>

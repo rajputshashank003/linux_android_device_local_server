@@ -19,6 +19,7 @@ import tempfile
 import threading
 import time
 import zipfile
+import gzip
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlsplit, parse_qs
@@ -176,9 +177,53 @@ def _guarded(method):
     return run
 
 
+# Slow POST routes that accept `"async": true` (jobs.py): AI answers can take longer than the proxy's 100 s limit.
+ASYNC_ROUTES = frozenset(("/api/agentic/ask", "/api/agent/ask", "/api/local-ai/chat", "/api/local-ai/documents/summarize"))
+
+
+# Replies of at least this size are gzipped for clients that accept it (JSON, HTML, JS, CSS, SVG). Over the tunnel
+# this cuts the React bundle and large API lists to about a quarter. Downloads and file streams are never compressed.
+GZIP_MIN_BYTES = 1024
+_COMPRESSIBLE = ("application/json", "text/html", "text/css", "text/plain", "text/javascript",
+                 "application/javascript", "image/svg+xml", "application/manifest+json")
+_GZIP_CACHE = {}          # immutable build assets: path -> (mtime_ns, size, gzipped bytes)
+_GZIP_CACHE_LOCK = threading.Lock()
+GZIP_CACHE_ENTRIES = 64
+
+
+def _gzipped(body, cache_key=None):
+    if cache_key is not None:
+        with _GZIP_CACHE_LOCK:
+            hit = _GZIP_CACHE.get(cache_key[0])
+            if hit and hit[:2] == cache_key[1:]:
+                return hit[2]
+    data = gzip.compress(body, compresslevel=6, mtime=0)
+    if cache_key is not None:
+        with _GZIP_CACHE_LOCK:
+            if len(_GZIP_CACHE) >= GZIP_CACHE_ENTRIES:
+                _GZIP_CACHE.pop(next(iter(_GZIP_CACHE)))
+            _GZIP_CACHE[cache_key[0]] = (*cache_key[1:], data)
+    return data
+
+
+REQUEST_QUEUE_SIZE = 64
+
+
+def MyForeverHTTPServer(address, handler):
+    """The module's ThreadingHTTPServer with a deeper accept queue: a page load opens many parallel requests, and the
+    default queue of 5 can refuse some. Looked up by name at call time, so tests can still replace that class."""
+    base = ThreadingHTTPServer
+    if isinstance(base, type):
+        base = type("MyForeverHTTPServer", (base,), {"request_queue_size": REQUEST_QUEUE_SIZE})
+    return base(address, handler)
+
+
 class FileHandler(BaseHTTPRequestHandler):
     server_version = "TermuxFileServer/1.2"
     sys_version = ""
+    # A client that stops sending or reading for this long is dropped instead of holding a thread forever.
+    # WebSocket handlers set their own socket timeouts after the upgrade.
+    timeout = 60
 
     def authenticate(self):
         try:
@@ -227,13 +272,23 @@ class FileHandler(BaseHTTPRequestHandler):
         self.json_reply(403, {"error":"Cross-origin state-changing requests are not allowed."})
         return False
 
-    def reply(self, status, body=b"", content_type="text/plain; charset=utf-8", headers=()):
+    def _accepts_gzip(self):
+        accepted = (self.headers.get("Accept-Encoding", "") if getattr(self, "headers", None) else "").lower()
+        return any(part.split(";")[0].strip() == "gzip" and not part.replace(" ", "").endswith("q=0")
+                   for part in accepted.split(","))
+
+    def reply(self, status, body=b"", content_type="text/plain; charset=utf-8", headers=(), cache_key=None):
         try:
+            extra = tuple(headers)
+            names = {key.lower() for key, _ in extra}
+            if (body and len(body) >= GZIP_MIN_BYTES and "content-encoding" not in names
+                    and content_type.split(";")[0].strip().lower() in _COMPRESSIBLE and self._accepts_gzip()):
+                body = _gzipped(body, cache_key)
+                extra += (("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding"))
+                names |= {"content-encoding", "vary"}
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
-            extra = tuple(headers)
-            names = {key.lower() for key, _ in extra}
             self.send_header("X-Content-Type-Options", "nosniff")
             if "cache-control" not in names:
                 self.send_header("Cache-Control", "no-store")
@@ -302,10 +357,11 @@ class FileHandler(BaseHTTPRequestHandler):
             if asset is None:
                 self.reply(404, b"Not found")
                 return
+            info = asset.stat()
             self.reply(200, asset.read_bytes(), frontend_serving.asset_content_type(asset), (
                 ("Cache-Control", "private, max-age=31536000, immutable"),
                 ("Content-Security-Policy", "default-src 'none'"),
-            ))
+            ), cache_key=(str(asset), info.st_mtime_ns, info.st_size))
             return
         # Keep the previous authenticated Agentic Chat query URL working while
         # the bare root becomes the static public landing page.
@@ -343,10 +399,11 @@ class FileHandler(BaseHTTPRequestHandler):
                 return
             self.reply(303, b"", "text/plain; charset=utf-8", (("Location", target), ("Set-Cookie", cookie), ("Cache-Control", "no-store")))
             return
-        if (route.path in ("/admin", "/admin/login", "/agentic", "/host", "/host/new", "/host/existing", "/dev")
+        if (route.path in ("/home", "/admin", "/admin/login", "/agentic", "/host", "/host/new", "/host/existing", "/dev")
                 or re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path)):
             is_host_route = route.path in ("/host", "/host/new", "/host/existing") or bool(re.fullmatch(r"/deployed/[A-Za-z0-9_-]{1,64}", route.path))
-            use_react = (route.path in ("/admin", "/admin/login", "/agentic") and react_admin)
+            # /home is the signed-in start page; the classic interface has none, so it falls back to the workspace page.
+            use_react = (route.path in ("/home", "/admin", "/admin/login", "/agentic") and react_admin)
             use_react = use_react or (is_host_route and "host" in react_pages) or (route.path == "/dev" and "dev" in react_pages)
             page = frontend_serving.page_path("admin") if use_react else None
             if page is not None:
@@ -355,7 +412,9 @@ class FileHandler(BaseHTTPRequestHandler):
             page_file = HOSTING_UI_FILE if is_host_route else DEV_UI_FILE if route.path == "/dev" else UI_FILE
             self.serve_html_page(page_file, inject_navigation=True, admin=True)
         elif route.path == "/api/capabilities":
-            self.json_reply(200, {"devTerminal": True, "management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "clipboardHistory": True, "clipboardOrganize": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True})
+            self.json_reply(200, {"devTerminal": True, "management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "clipboardHistory": True, "clipboardOrganize": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True,
+                # Which pages this browser gets from React (cookie and environment): links between them can skip a reload.
+                "reactAdmin": react_admin, "reactHost": "host" in react_pages, "reactDev": "dev" in react_pages})
         elif route.path == "/api/dev/status":
             import dev_terminal
             dev_terminal.api_status(self)
@@ -402,7 +461,7 @@ class FileHandler(BaseHTTPRequestHandler):
         elif route.path == "/api/health/ready":
             try:
                 import app_db
-                database=app_db.health()
+                database=app_db.ready()
                 self.json_reply(200 if database.get("state")=="healthy" else 503, {"state":"ready" if database.get("state")=="healthy" else "degraded","database":database.get("state")})
             except Exception as exc:self.json_reply(503,{"state":"degraded","database":"unavailable","error":type(exc).__name__})
         elif route.path == "/api/health":
@@ -447,6 +506,11 @@ class FileHandler(BaseHTTPRequestHandler):
         elif route.path == "/api/agent/status":
             from agent import status as agent_status
             self.json_reply(200, agent_status())
+        elif route.path.startswith("/api/jobs/"):
+            import jobs
+            job = jobs.get(route.path.removeprefix("/api/jobs/"))
+            if job is None: self.json_reply(404, {"error": "This request is no longer available. Send it again."})
+            else: self.json_reply(200, job)
         elif route.path == "/api/agent/files":
             from agent import scan_files
             self.json_reply(200, {"items": scan_files()})
@@ -943,6 +1007,49 @@ class FileHandler(BaseHTTPRequestHandler):
         if data is None:
             self.json_reply(400, {"error": "Invalid JSON request"})
             return
+        if data.get("async") is True and route.path in ASYNC_ROUTES:
+            self.start_job(route, data)
+            return
+        self.handle_post(route, data)
+
+    def start_job(self, route, data):
+        """Runs a slow POST in the background and answers 202 with a job id (see jobs.py)."""
+        import copy
+        import io
+        import jobs
+        worker = copy.copy(self)
+        # The connection has already answered 202 and may be serving the next request: the worker must never write
+        # to it. Give it private streams, and capture every reply path, not only json_reply.
+        worker.rfile = io.BytesIO()
+        worker.wfile = io.BytesIO()
+
+        def work():
+            captured = {}
+
+            def capture_reply(status, body=b"", content_type="", headers=(), cache_key=None):
+                try:
+                    parsed = json.loads(body) if isinstance(body, (bytes, str)) and body else {}
+                except ValueError:
+                    parsed = {"error": "The request finished with a non-JSON reply."}
+                captured.setdefault("status", status)
+                captured.setdefault("body", parsed if isinstance(parsed, dict) else {"result": parsed})
+
+            def capture_json(status, obj):
+                captured.setdefault("status", status)
+                captured.setdefault("body", obj)
+
+            worker.json_reply = capture_json
+            worker.reply = capture_reply
+            worker.handle_post(route, {key: value for key, value in data.items() if key != "async"})
+            return captured.get("status", 500), captured.get("body", {"error": "The request finished without a reply."})
+
+        job_id = jobs.start(work)
+        if job_id is None:
+            self.json_reply(503, {"error": "Too many requests are running. Try again shortly."})
+            return
+        self.json_reply(202, {"jobId": job_id})
+
+    def handle_post(self, route, data):
         if route.path in ("/api/clipboard/folders", "/api/clipboard/history/bulk"):
             self.clipboard_organize("POST", route, data)
             return
@@ -1053,6 +1160,16 @@ class FileHandler(BaseHTTPRequestHandler):
             except ValueError as exc:self.json_reply(400,{"error":str(exc)})
             except Exception as exc:self.json_reply(503,{"error":"Index removal failed: "+type(exc).__name__})
             return
+        if route.path == "/api/context/preview":
+            try:
+                import context_mentions
+                mentions = context_mentions.parse_mentions(data.get("mentions"))
+                question = data.get("question", "")
+                if not isinstance(question, str) or len(question) > 1800: raise ValueError("Enter a message up to 1,800 characters.")
+                self.json_reply(200, context_mentions.preview(mentions, question))
+            except ValueError as exc:
+                self.json_reply(400, {"error": str(exc)})
+            return
         if route.path == "/api/agentic/ask":
             owner=data.get("owner"); cid=data.get("conversationId"); question=data.get("question"); provider=data.get("provider")
             request_id=data.get("requestId")
@@ -1071,19 +1188,21 @@ class FileHandler(BaseHTTPRequestHandler):
                 selected=data.get("selected",[])
                 if not isinstance(selected,list) or len(selected)>6: raise ValueError("Select up to six shared files.")
                 model=data.get("model","")
-                activity("Request schema and input validated",stage="validation",overview=True,metadata={"promptCharacters":len(question),"selectedFileCount":len(data.get("selected",[])) if isinstance(data.get("selected",[]),list) else None})
+                import context_mentions
+                mentions=context_mentions.parse_mentions(data.get("mentions"))
+                activity("Request schema and input validated",stage="validation",overview=True,metadata={"promptCharacters":len(question),"selectedFileCount":len(data.get("selected",[])) if isinstance(data.get("selected",[]),list) else None,"mentionCount":len(mentions)})
                 if provider=="local":
                     import local_ai
                     spec=local_ai.MODELS.get(model)
                     if spec: activity("Using "+spec["name"],source="model",stage="model-selection",overview=True,metadata={"model":model})
                     activity("Request sent to local inference","working",source="local-ai",stage="inference",overview=True)
                     history=[m for m in conversation["messages"] if m["role"] in ("user","assistant")][-4:]
-                    result=local_ai.chat(question,selected,history,model,cid,owner,activity=activity)
+                    result=local_ai.chat(question,selected,history,model,cid,owner,activity=activity,mentions=mentions)
                 elif provider=="openrouter":
                     from agent import ask
                     activity("Request sent to OpenRouter","working",source="openrouter",stage="inference",overview=True)
                     history=[m for m in conversation["messages"] if m["role"] in ("user","assistant")][-12:]
-                    result=ask(question,self.client_address[0],model or "openrouter/free",selected,history)
+                    result=ask(question,self.client_address[0],model or "openrouter/free",selected,history,mentions)
                     answer=result.get("answer") if isinstance(result,dict) else None
                     if not isinstance(answer,str) or not answer.strip():
                         raise RuntimeError("The selected provider returned an empty answer.")
@@ -1091,8 +1210,8 @@ class FileHandler(BaseHTTPRequestHandler):
                         marker="\n\n[Answer shortened to fit the 30,000-character conversation history limit.]"
                         answer=answer[:app_db.MAX_MESSAGE-len(marker)].rstrip()+marker
                         result["answer"]=answer
-                    app_db.add_message(owner,cid,"user",question,model)
-                    app_db.add_message(owner,cid,"assistant",answer,model,{"sources":result.get("sources",[])})
+                    app_db.add_message(owner,cid,"user",question,model,{"mentions":mentions} if mentions else None)
+                    app_db.add_message(owner,cid,"assistant",answer,model,{"sources":result.get("sources",[]),**({"context":result["context"]} if result.get("context") else {})})
                 else: raise ValueError("Select a supported provider.")
                 sources=result.get("sources",[]) if isinstance(result,dict) else []
                 if sources: activity(f"Used {len(sources)} selected or indexed source(s)")
@@ -1120,8 +1239,11 @@ class FileHandler(BaseHTTPRequestHandler):
                             "query_chars": len(question) if isinstance(question, str) else 0}
             server_logs.record("agent.request.started", self.client_address[0], **event_fields)
             try:
+                import context_mentions
                 from agent import ask
-                result = ask(question, self.client_address[0], model, selected)
+                mentions = context_mentions.parse_mentions(data.get("mentions"))
+                event_fields["mention_count"] = len(mentions)
+                result = ask(question, self.client_address[0], model, selected, mentions=mentions)
             except (ValueError, RuntimeError) as exc:
                 server_logs.record("agent.request.finished", self.client_address[0], **event_fields,
                                    outcome="error", error_type=type(exc).__name__,
@@ -1155,7 +1277,11 @@ class FileHandler(BaseHTTPRequestHandler):
                 elif action == "models/unload": result = local_ai.unload()
                 elif action == "memory/optimize": result = local_ai.optimize_memory()
                 elif action == "models/delete": result = local_ai.delete_model(data.get("model"), data.get("confirm"))
-                elif action == "chat": result = local_ai.chat(question, selected, data.get("history", []), data.get("model"), data.get("conversationId"), data.get("owner"))
+                elif action == "chat":
+                    import context_mentions
+                    mentions = context_mentions.parse_mentions(data.get("mentions"))
+                    fields["mention_count"] = len(mentions)
+                    result = local_ai.chat(question, selected, data.get("history", []), data.get("model"), data.get("conversationId"), data.get("owner"), mentions=mentions)
                 elif action == "documents/summarize": result = local_ai.summarize_pdf(data.get("path"), data.get("task", "summary"))
                 else:
                     server_logs.record("agent.local.finished", self.client_address[0], **fields, outcome="not_found")
@@ -1431,7 +1557,7 @@ def main():
     if notice:
         print(f"[WARN] {notice}", flush=True)
     try:
-        server = ThreadingHTTPServer((args.host, args.port), FileHandler)
+        server = MyForeverHTTPServer((args.host, args.port), FileHandler)
     except OSError as exc:
         raise SystemExit(f"Could not bind server: {exc}")
     server.password = password

@@ -58,7 +58,7 @@ def enabled(page, environ=None, preference=None):
 def safe_switch_target(value):
     """Only same-site page paths are valid redirect targets for the UI switch."""
     import re
-    if isinstance(value, str) and re.fullmatch(r"/(admin(/login)?|agentic|host(/new|/existing)?|deployed/[A-Za-z0-9_-]{1,64}|dev)?", value):
+    if isinstance(value, str) and re.fullmatch(r"/(home|admin(/login)?|agentic|host(/new|/existing)?|deployed/[A-Za-z0-9_-]{1,64}|dev)?", value):
         return value
     return "/admin"
 

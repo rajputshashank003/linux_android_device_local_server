@@ -105,3 +105,10 @@
 	width: 12px;
 	height: 12px;
 }
+
+.global-menu-hint {
+	margin: 6px 4px 2px;
+	color: var(--muted);
+	font-size: var(--text-xs);
+	line-height: 1.4;
+}

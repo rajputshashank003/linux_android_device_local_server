@@ -57,7 +57,10 @@ def _safe_public_probe_url(value):
 
 PUBLIC_PROBE_URL = _safe_public_probe_url(os.environ.get("MYFOREVER_PUBLIC_URL", ""))
 HEALTH_CHECK_INTERVAL_SECONDS = _int_setting("MYFOREVER_HEALTH_INTERVAL_SECONDS", 30, 10, 300)
-HEALTH_FAILURE_THRESHOLD = _int_setting("MYFOREVER_HEALTH_FAILURE_THRESHOLD", 3, 2, 10)
+# Five failed readiness probes (5 s timeout each) before a restart, since a restart ends every open terminal. While the
+# liveness endpoint still answers, the server is busy rather than stuck, so it gets twice as many probes.
+HEALTH_FAILURE_THRESHOLD = _int_setting("MYFOREVER_HEALTH_FAILURE_THRESHOLD", 5, 2, 10)
+READINESS_TIMEOUT_SECONDS = 5
 RESOURCE_CHECK_INTERVAL_SECONDS = 60
 DEFAULT_LOW_MEMORY_WARNING_BYTES = 256 * 1024 * 1024
 LOW_MEMORY_WARNING_BYTES = _int_setting(
@@ -352,8 +355,36 @@ def health_recovery_decision(state, consecutive_failures, threshold=HEALTH_FAILU
     return ("restart" if failures >= max(1, int(threshold)) else "wait"), failures
 
 
-def server_readiness(password_file=None, timeout=3):
-    """Probe authenticated local readiness without logging credentials or response data."""
+def restart_allowed(failures, alive, threshold=HEALTH_FAILURE_THRESHOLD):
+    """A server that fails readiness but still answers liveness is busy: restart only after twice the threshold."""
+    return not alive or failures >= 2 * max(1, int(threshold))
+
+
+def server_alive(password_file=None, timeout=READINESS_TIMEOUT_SECONDS):
+    """True when the authenticated liveness endpoint answers 200 (no database or other work behind it)."""
+    credential = _probe_credential(password_file)
+    if credential is None:
+        return False
+    conn = http.client.HTTPConnection("127.0.0.1", 8000, timeout=timeout)
+    try:
+        conn.request("GET", "/api/health/live", headers={"Authorization": "Basic " + credential})
+        response = conn.getresponse()
+        response.read(1024)
+        return response.status == 200
+    except (OSError, http.client.HTTPException, TimeoutError):
+        return False
+    finally:
+        conn.close()
+
+
+def _probe_credential(password_file=None):
+    try:
+        return _probe_credential_or_reason(password_file)[0]
+    except (OSError, UnicodeError):
+        return None
+
+
+def _probe_credential_or_reason(password_file=None):
     path = Path(password_file or os.environ.get(
         "TERMUX_SERVER_PASSWORD_FILE",
         str(Path.home() / ".config" / "myforever" / "server_password"),
@@ -362,14 +393,20 @@ def server_readiness(password_file=None, timeout=3):
         info = path.lstat()
         if (not stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode)
                 or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077):
-            return "unverified", "private password file permissions are invalid"
+            return None, "private password file permissions are invalid"
         password = path.read_text(encoding="utf-8").rstrip("\r\n")
         if not password or "\x00" in password:
-            return "unverified", "private password file is empty or invalid"
+            return None, "private password file is empty or invalid"
     except (OSError, UnicodeError):
-        return "unverified", "private password file is unavailable or invalid"
+        return None, "private password file is unavailable or invalid"
+    return base64.b64encode(("admin:" + password).encode("utf-8")).decode("ascii"), ""
 
-    credential = base64.b64encode(("admin:" + password).encode("utf-8")).decode("ascii")
+
+def server_readiness(password_file=None, timeout=READINESS_TIMEOUT_SECONDS):
+    """Probe authenticated local readiness without logging credentials or response data."""
+    credential, reason = _probe_credential_or_reason(password_file)
+    if credential is None:
+        return "unverified", reason
     conn = http.client.HTTPConnection("127.0.0.1", 8000, timeout=timeout)
     try:
         conn.request("GET", "/api/health/ready", headers={"Authorization": "Basic " + credential})
@@ -556,6 +593,65 @@ def mdns_response_valid(address):
         sock.close()
 
 
+PTY_HOST_RETRY_SECONDS = 30
+
+
+def running_pty_host_pid():
+    """The pid of a shell host that answers on the private socket, or None."""
+    try:
+        import pty_protocol
+    except ImportError:
+        return None
+    channel = pty_protocol.connect(timeout=1.0)
+    if channel is None:
+        return None
+    channel.close()
+    pid = getattr(channel, "hello", {}).get("pid")
+    return pid if isinstance(pid, int) and pid > 0 else None
+
+
+def start_pty_host():
+    """Start the shell host (pty_host.py) that keeps terminals alive across backend restarts.
+
+    A host that already answers (left by a supervisor that was killed) is kept, so its shells survive too. Returns the
+    process this supervisor started, or None. Without a host the server runs shells itself, as before."""
+    if os.environ.get("MYFOREVER_PTY_HOST", "1") == "0" or not (ROOT / "pty_host.py").is_file():
+        return None
+    existing = running_pty_host_pid()
+    if existing is not None:
+        print(f"Shell host is already running (pid {existing}); its shells are kept.", flush=True)
+        return None
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("TERMUX_SERVER_PASSWORD", "TERMUX_SERVER_PASSWORD_FILE", "OPENROUTER_API_KEY")}
+    proc = subprocess.Popen([sys.executable, "-u", str(ROOT / "pty_host.py")], cwd=ROOT, env=env,
+                            stdin=subprocess.DEVNULL, start_new_session=True)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            print(f"Shell host failed to start (exit {proc.returncode}); terminals run inside the server.", flush=True)
+            return None
+        if running_pty_host_pid() == proc.pid:
+            print(f"Started shell host (pid {proc.pid}); terminals survive backend restarts.", flush=True)
+            return proc
+        time.sleep(0.1)
+    print("Shell host did not answer in time; terminals run inside the server until it does.", flush=True)
+    return proc
+
+
+def stop_pty_host(proc):
+    """Stop the host this supervisor started, or an adopted one that answers on the socket (ends every shell)."""
+    if proc is not None:
+        stop(proc)
+        return
+    pid = running_pty_host_pid()
+    if pid is not None:
+        try:
+            if "pty_host.py" in Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace"):
+                os.kill(pid, signal.SIGTERM)
+        except OSError:
+            pass
+
+
 def start_mdns(previous_identity=None):
     adopted = adopt_managed_process(previous_identity, _script_matcher(ROOT / "mdns_advertise.py"), "mDNS responder") if previous_identity else None
     if adopted is not None:
@@ -689,7 +785,8 @@ def main():
                    serviceState={"overall": "RECOVERING", "backend": "starting", "database": "checking", "tunnel": "starting"})
     journal.record_event("INFO", "supervisor", "supervisor_started", "Supervisor process started; local backend recovery is independent of tunnel connectivity.")
 
-    server = proxy = mdns = tunnel = None
+    server = proxy = mdns = tunnel = pty_host = None
+    pty_host_retry_at = 0.0
     owns_server = False
     stopping = False
     bound_address = None
@@ -757,6 +854,8 @@ def main():
             print("Persistent shared storage is missing or not writable; preserving data and reporting degraded startup.", flush=True)
         else:
             print("Persistent shared storage is accessible.", flush=True)
+        pty_host = start_pty_host() if args.manage_server else None
+        pty_host_retry_at = time.monotonic() + PTY_HOST_RETRY_SECONDS
         try:
             server = ensure_server(args.manage_server, previous_pids.get("backend"))
             owns_server = server is not None
@@ -883,6 +982,10 @@ def main():
                     journal.update(serviceState={"overall": "RECOVERING", "backend": "unhealthy", "database": "unknown", "tunnel": "unchanged"})
                     journal.record_event("WARN", "backend", "readiness_failed", f"Local readiness failed ({health_failures}/{HEALTH_FAILURE_THRESHOLD}); backend recovery threshold is enforced.")
                     print(f"Backend readiness check failed ({health_failures}/{HEALTH_FAILURE_THRESHOLD}): {detail}.", flush=True)
+                    if action == "restart" and not restart_allowed(health_failures, server_alive()):
+                        action = "wait"
+                        journal.record_event("WARN", "backend", "readiness_busy", f"Readiness failed {health_failures} times but the server still answers liveness; treating it as busy, not restarting yet.")
+                        print("Backend is busy (liveness answers); not restarting yet.", flush=True)
                     if action == "restart":
                         delay = jittered_restart_delay(restart_count)
                         print(f"Backend process is alive but repeatedly unhealthy; restarting only its managed server child after {delay}s.", flush=True)
@@ -961,6 +1064,16 @@ def main():
                         proxy_retry_at = now + PROXY_RETRY_SECONDS
                 else:
                     print("Proxy is waiting for a private Wi-Fi IPv4 address.", flush=True)
+
+            if args.manage_server and pty_host is not None and pty_host.poll() is not None:
+                journal.record_event("WARN", "terminal", "shell_host_exited", f"Shell host exited (status {pty_host.returncode}); its shells ended. Restarting it.")
+                print(f"Shell host exited (status {pty_host.returncode}); restarting it.", flush=True)
+                pty_host = start_pty_host()
+                pty_host_retry_at = now + PTY_HOST_RETRY_SECONDS
+            elif args.manage_server and pty_host is None and now >= pty_host_retry_at:
+                pty_host_retry_at = now + PTY_HOST_RETRY_SECONDS
+                if running_pty_host_pid() is None:
+                    pty_host = start_pty_host()
 
             if mdns is None and now >= mdns_retry_at:
                 mdns = start_mdns(previous_pids.get("mdns"))
@@ -1134,6 +1247,9 @@ def main():
             print("Stopped the file server started by this supervisor.", flush=True)
         else:
             print("Left the pre-existing file server running.", flush=True)
+        if args.manage_server:
+            # The shell host belongs to the managed service: it stops with the supervisor (and its shells with it).
+            stop_pty_host(pty_host)
         # Only this handler marks a clean end; a kill skips it, so the next start reports the gap as an outage.
         journal.update(managedPids={"backend": None, "proxy": None, "mdns": None, "tunnel": None}, cleanShutdown=True)
         lock.close()

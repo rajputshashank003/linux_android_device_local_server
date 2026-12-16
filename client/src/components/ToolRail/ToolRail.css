@@ -174,8 +174,11 @@
 	bottom: 0;
 	left: 0;
 	z-index: 95;
+	/* Chrome applies align-self to fixed boxes: the rail's flex-start would shrink the drawer to its (absolute,
+	   zero-height) content, leaving the links floating over the page with no surface. Stretch it top to bottom. */
+	align-self: stretch;
 	width: min(280px, 82vw);
-	height: auto;
+	height: 100dvh;
 	border-right: 0;
 }
 .tool-rail[data-variant='drawer'] .tool-rail-surface {

@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Check, Github, History, Laptop, Menu, Moon, Sun } from 'lucide-react';
+import { Check, Feather, Github, History, Laptop, Menu, Moon, Sparkles, Sun } from 'lucide-react';
 import { useTheme } from '../../context/ThemeContext';
 import { REPOSITORY_URL } from '../../constants';
+import { read_lite_preference, set_lite_preference, type LitePreference } from '../../utils/lite_mode';
 import './GlobalMenu.css';
 
 const THEMES = [
 	{ value: 'light', label: 'Light', icon: Sun },
 	{ value: 'dark', label: 'Dark', icon: Moon },
 	{ value: 'system', label: 'System', icon: Laptop },
+] as const;
+
+const EFFECTS = [
+	{ value: 'auto', label: 'Auto', icon: Laptop },
+	{ value: 'off', label: 'Full', icon: Sparkles },
+	{ value: 'on', label: 'Lite', icon: Feather },
 ] as const;
 
 export function legacySwitchHref(pathname: string): string {
@@ -21,6 +28,11 @@ export default function GlobalMenu(): React.JSX.Element {
 	const trigger = useRef<HTMLButtonElement>(null);
 	const [open, setOpen] = useState(false);
 	const { preference, setThemePreference } = useTheme();
+	const [lite, setLite] = useState<LitePreference>(read_lite_preference);
+	const chooseEffects = useCallback((value: LitePreference) => {
+		set_lite_preference(value);
+		setLite(value);
+	}, []);
 	const close = useCallback((restoreFocus: boolean) => {
 		setOpen(false);
 		if (restoreFocus) trigger.current?.focus();
@@ -67,6 +79,16 @@ export default function GlobalMenu(): React.JSX.Element {
 							</button>
 						))}
 					</div>
+					<p className='global-menu-label'>Effects</p>
+					<div className='global-menu-themes' role='radiogroup' aria-label='Effects'>
+						{EFFECTS.map(({ value, label, icon: Icon }) => (
+							<button key={value} type='button' role='radio' aria-checked={lite === value} onClick={() => chooseEffects(value)}>
+								<Icon aria-hidden='true' />
+								{label}
+							</button>
+						))}
+					</div>
+					<p className='global-menu-hint'>Lite uses solid surfaces and no animation. Auto picks it on low-memory devices.</p>
 					<div className='global-menu-sep' />
 					<a className='global-menu-item' role='menuitem' href={legacySwitchHref(location.pathname)}>
 						<History aria-hidden='true' />

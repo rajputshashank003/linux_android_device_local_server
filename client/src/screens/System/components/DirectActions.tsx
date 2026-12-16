@@ -45,7 +45,7 @@ export default function DirectActions({ direct }: DirectActionsProps): React.JSX
 							onClick={action.onClick}
 							disabled={action.disabled || direct.busy !== null}
 							aria-busy={busy}
-							title={action.hint}>
+							data-tooltip={action.hint}>
 							{busy && <span className='spinner' aria-hidden='true' />}
 							{action.label}
 						</button>

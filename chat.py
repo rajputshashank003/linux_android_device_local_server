@@ -7,6 +7,10 @@ import server_logs
 
 GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 MAX_FRAME, MAX_TEXT, MAX_CLIENTS, HISTORY_LIMIT = 4096, 500, 40, 60
+# Cloudflare closes a WebSocket after 100 s without traffic, so the server pings well inside that. A peer that sends
+# nothing (not even the browser's automatic pong) for DEAD_AFTER is gone; a send that cannot finish in SEND_TIMEOUT
+# (a stalled phone) drops that peer instead of blocking every other member.
+PING_INTERVAL, DEAD_AFTER, SEND_TIMEOUT = 25.0, 75.0, 10.0
 RATE_WINDOW, RATE_COUNT = 8.0, 5
 NAME_RE = re.compile(r'^[A-Za-z0-9_. -]{2,24}$')
 
@@ -60,7 +64,8 @@ class WSClient:
     def __init__(self, handler):
         self.sock=handler.connection; self.lock=threading.Lock(); self.closed=False
         self.name='Guest'; self.joined=False; self.times=[]
-        self.client_ip=handler.client_address[0]
+        self.client_ip=handler.client_address[0]; self.last_seen=time.monotonic()
+        self.sock.settimeout(SEND_TIMEOUT)
     def send_frame(self, opcode, payload=b''):
         if self.closed: raise OSError('socket closed')
         n=len(payload)
@@ -76,10 +81,21 @@ class WSClient:
     def exact(self,n):
         data=bytearray()
         while len(data)<n:
-            part=self.sock.recv(n-len(data))
+            try: part=self.sock.recv(n-len(data))
+            except socket.timeout:
+                # The socket timeout bounds sends; reads only give up when the peer has been silent for DEAD_AFTER.
+                if self.closed or time.monotonic()-self.last_seen>DEAD_AFTER: raise EOFError from None
+                continue
             if not part: raise EOFError
+            self.last_seen=time.monotonic()
             data.extend(part)
         return bytes(data)
+    def keepalive(self):
+        while not self.closed:
+            time.sleep(PING_INTERVAL)
+            if self.closed: return
+            try: self.send_frame(9,b'')
+            except (OSError,ValueError): self.close_socket(); return
     def read_frame(self):
         a,b=self.exact(2)
         if a&0x70 or not a&0x80 or not b&0x80: raise ValueError('invalid frame')
@@ -87,9 +103,10 @@ class WSClient:
         if size==126: size=struct.unpack('!H',self.exact(2))[0]
         elif size==127: size=struct.unpack('!Q',self.exact(8))[0]
         if size>MAX_FRAME or (opcode>=8 and size>125): raise ValueError('frame too large')
-        mask=self.exact(4); data=bytearray(self.exact(size))
-        for i in range(size): data[i]^=mask[i%4]
-        return opcode,bytes(data)
+        mask=self.exact(4); raw=self.exact(size)
+        if not size: return opcode,b''
+        key=(mask*(size//4+1))[:size]
+        return opcode,(int.from_bytes(raw,'big')^int.from_bytes(key,'big')).to_bytes(size,'big')
 
 def handle_websocket(handler):
     """Called only after FileHandler.authenticate() succeeds."""
@@ -114,6 +131,7 @@ def handle_websocket(handler):
         handler.send_response(101,'Switching Protocols')
         for name,value in [('Upgrade','websocket'),('Connection','Upgrade'),('Sec-WebSocket-Accept',accept),('Cache-Control','no-store')]: handler.send_header(name,value)
         handler.end_headers(); handler.wfile.flush(); client.send_json(initial)
+        threading.Thread(target=client.keepalive,name='chat-keepalive',daemon=True).start()
         while True:
             opcode,payload=client.read_frame()
             if opcode==8:

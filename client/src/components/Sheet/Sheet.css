@@ -1,0 +1,96 @@
+.sheet-scrim {
+	position: fixed;
+	inset: 0;
+	z-index: 80;
+	background: color-mix(in srgb, #000 38%, transparent);
+	animation: sheet-fade var(--dur-slow) var(--ease-out);
+}
+.sheet {
+	--sheet-height: 52dvh;
+	position: fixed;
+	right: 0;
+	bottom: var(--sheet-keyboard, 0px);
+	left: 0;
+	z-index: 81;
+	display: flex;
+	flex-direction: column;
+	height: var(--sheet-height);
+	max-height: calc(100dvh - var(--sheet-keyboard, 0px) - env(safe-area-inset-top, 0px) - 8px);
+	padding-bottom: env(safe-area-inset-bottom, 0px);
+	border: 1px solid var(--glass-border);
+	border-bottom: 0;
+	border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+	background: var(--glass-bg-strong);
+	box-shadow: var(--glass-shadow), var(--glass-highlight);
+	transform: translate3d(0, var(--sheet-drag, 0px), 0);
+	transition:
+		transform var(--dur-slow) var(--ease-out),
+		height var(--dur-slow) var(--ease-out);
+	animation: sheet-rise var(--dur-slow) var(--ease-out);
+	-webkit-backdrop-filter: var(--glass-blur);
+	backdrop-filter: var(--glass-blur);
+	overscroll-behavior: contain;
+}
+.sheet[data-snap='full'] {
+	--sheet-height: calc(100dvh - env(safe-area-inset-top, 0px) - 8px);
+}
+.sheet[data-dragging='true'] {
+	transition: none;
+}
+.sheet-grab {
+	display: grid;
+	flex: none;
+	height: 28px;
+	touch-action: none;
+	cursor: grab;
+}
+/* The whole strip is the button (a 44 x 5 px pill alone is too small to tap); the pill is drawn inside it. */
+.sheet-handle {
+	display: grid;
+	place-items: center;
+	width: 100%;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+	background: transparent;
+	cursor: pointer;
+}
+.sheet-handle::before {
+	content: '';
+	width: 44px;
+	height: 5px;
+	border-radius: var(--radius-pill);
+	background: var(--line-strong);
+}
+.sheet-handle:focus-visible {
+	outline: none;
+}
+.sheet-handle:focus-visible::before {
+	box-shadow: var(--ring);
+}
+.sheet:focus {
+	outline: none;
+}
+.sheet-body {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+@keyframes sheet-rise {
+	from {
+		transform: translate3d(0, 100%, 0);
+	}
+}
+@keyframes sheet-fade {
+	from {
+		opacity: 0;
+	}
+}
+
+/* Landscape notches: the sheet's content stays clear of the cut-outs. */
+.sheet {
+	padding-left: env(safe-area-inset-left, 0px);
+	padding-right: env(safe-area-inset-right, 0px);
+}

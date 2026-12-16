@@ -667,3 +667,31 @@ console.log(JSON.stringify([...Object.values(extraKeySequences),...Object.values
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class ConnectionKeepaliveTests(unittest.TestCase):
+    def test_state_is_sent_on_change_or_as_a_keepalive(self):
+        state = {'id': 'a', 'cwd': '/home', 'sequence': 3}
+        self.assertTrue(dev_terminal.state_due(None, state, 0, 100))
+        self.assertFalse(dev_terminal.state_due(state, dict(state), 100, 102))
+        self.assertTrue(dev_terminal.state_due(state, {**state, 'sequence': 4}, 100, 102))
+        self.assertTrue(dev_terminal.state_due(state, dict(state), 100, 100 + dev_terminal.STATE_KEEPALIVE))
+
+    def test_live_tabs_always_renew_the_lease_before_it_lapses(self):
+        # The browser answers each server ping with a pong, which renews the lease; two pings fit in one lease.
+        self.assertLess(dev_terminal.PING_INTERVAL * 2, dev_terminal.CONTROLLER_LEASE + 1)
+        self.assertLess(dev_terminal.CONTROLLER_LEASE, 45)
+        self.assertGreater(dev_terminal.PONG_TIMEOUT, dev_terminal.PING_INTERVAL * 3)
+
+    def test_close_frame_is_best_effort_on_a_dead_socket(self):
+        left, right = socket.socketpair()
+        right.close()
+        dev_terminal._try_close(left, 1011)  # must not raise
+        left.close()
+        left, right = socket.socketpair()
+        try:
+            dev_terminal._try_close(left, 4002)
+            self.assertEqual(right.recv(4), b'\x88\x02' + struct.pack('!H', 4002))
+        finally:
+            left.close()
+            right.close()

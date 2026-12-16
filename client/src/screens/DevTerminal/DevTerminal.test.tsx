@@ -279,6 +279,13 @@ describe('DevTerminal', () => {
 		expect(FakeTerminal.last.options.fontSize).toBe(20);
 	});
 
+	it('says in Settings whether shells survive a server restart', async () => {
+		vi.mocked(terminalApi.status).mockResolvedValue({ ...status, persistentSessions: false });
+		await connected();
+		await userEvent.click(screen.getByRole('button', { name: 'Terminal settings' }));
+		expect(screen.getByText(/Shells end if the server restarts/)).toBeInTheDocument();
+	});
+
 	it('follows fullscreenchange so the label never goes stale after Esc', async () => {
 		Object.defineProperty(document, 'fullscreenEnabled', { configurable: true, value: true });
 		await connected();

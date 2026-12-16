@@ -121,3 +121,23 @@
 		opacity: 0;
 	}
 }
+.tool-panel-section {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	color: var(--muted);
+	font-weight: 500;
+}
+.tool-panel-section::before {
+	content: '';
+	width: 3px;
+	height: 3px;
+	border-radius: 50%;
+	background: var(--faint);
+}
+/* In the phone sheet the panel fills the sheet body. */
+.sheet .tool-panel {
+	height: 100%;
+	border: 0;
+	background: transparent;
+}

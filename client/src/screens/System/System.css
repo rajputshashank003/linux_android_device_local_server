@@ -1,5 +1,6 @@
 .sys-panel {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr); /* never wider than the page (audit L1/L2) */
 	gap: 16px;
 	min-width: 0;
 }
@@ -72,6 +73,7 @@
 .sys-tile {
 	position: relative;
 	display: grid;
+	grid-template-columns: minmax(0, 1fr); /* the tile never grows past its grid cell (audit L2) */
 	gap: 4px;
 	min-width: 0;
 	padding: 14px 16px 16px;
@@ -126,8 +128,9 @@
 }
 .sys-spark {
 	width: 84px;
+	min-width: 0;
 	height: 26px;
-	flex: none;
+	flex: 0 1 84px; /* shrinks inside a narrow tile instead of pushing the page sideways */
 }
 .sys-spark.is-empty {
 	display: block;

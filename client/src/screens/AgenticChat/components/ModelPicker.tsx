@@ -4,6 +4,7 @@ import { modelReadiness } from '../../Agent/helpers';
 import { useAgenticContext } from '../context';
 import LocalModelAction from './LocalModelAction';
 import usePopover from './usePopover';
+import { usePillTabs } from '../../../components/PillTabs/usePillTabs';
 
 const PROVIDERS: Array<{ value: AgentProvider; label: string }> = [
 	{ value: 'openrouter', label: 'OpenRouter' },
@@ -14,6 +15,7 @@ const PROVIDERS: Array<{ value: AgentProvider; label: string }> = [
 export default function ModelPicker(): React.JSX.Element {
 	const { models: m } = useAgenticContext();
 	const { open, setOpen, ref } = usePopover<HTMLDivElement>();
+	const tabsRef = usePillTabs(m.provider);
 	const options = m.models.filter((entry) => entry.provider === m.provider);
 	const label = m.current?.label ?? (m.loaded ? 'Choose a model' : 'Loading models…');
 	return (
@@ -31,7 +33,7 @@ export default function ModelPicker(): React.JSX.Element {
 			</button>
 			{open && (
 				<div className='agentic-popover agentic-models' role='dialog' aria-label='Choose model'>
-					<div className='pill-tabs' role='tablist' aria-label='Provider'>
+					<div ref={tabsRef} className='pill-tabs' role='tablist' aria-label='Provider'>
 						{PROVIDERS.map((entry) => (
 							<button
 								key={entry.value}

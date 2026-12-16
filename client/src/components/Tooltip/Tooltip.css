@@ -1,0 +1,51 @@
+.tooltip-bubble {
+	position: fixed;
+	top: 0;
+	left: 0;
+	z-index: 10000;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	max-width: min(280px, calc(100vw - 16px));
+	padding: 6px 10px;
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-sm);
+	background: color-mix(in srgb, var(--ink) 92%, transparent);
+	color: var(--bg);
+	box-shadow: var(--shadow);
+	font-size: var(--text-xs);
+	font-weight: 500;
+	line-height: 1.35;
+	pointer-events: none;
+	opacity: 0;
+	transition: opacity var(--dur-fast) var(--ease);
+	will-change: transform, opacity;
+	-webkit-backdrop-filter: var(--glass-blur);
+	backdrop-filter: var(--glass-blur);
+}
+.tooltip-bubble[data-open='true'] {
+	opacity: 1;
+}
+/* Gliding from one icon to the next: the bubble slides instead of disappearing. */
+.tooltip-bubble[data-glide='true'] {
+	transition:
+		opacity var(--dur-fast) var(--ease),
+		transform var(--dur-slow) var(--ease-out);
+}
+.tooltip-bubble kbd {
+	padding: 1px 5px;
+	border-radius: 4px;
+	background: color-mix(in srgb, var(--bg) 18%, transparent);
+	color: inherit;
+	font: 500 11px var(--font-mono);
+}
+.tooltip-bubble kbd[hidden] {
+	display: none;
+}
+
+/* Touch: a long press shows our tooltip, so iOS must not also open its link/copy callout on the same press. */
+@media (pointer: coarse) {
+	[data-tooltip] {
+		-webkit-touch-callout: none;
+	}
+}

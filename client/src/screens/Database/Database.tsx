@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Database as DatabaseIcon, RefreshCw, Search } from 'lucide-react';
+import { Database as DatabaseIcon, RefreshCw } from 'lucide-react';
+import SearchField from '../../components/SearchField/SearchField';
 import { formatBytes } from '../../utils/format';
 import DataGrid from './components/DataGrid';
 import RecordModal from './components/RecordModal';
@@ -58,17 +59,13 @@ export default function Database(): React.JSX.Element {
 					<TableList tables={tables} selected={db.selected} onSelect={db.setSelected} />
 					<div className='db-main'>
 						<div className='db-toolbar'>
-							<label className='db-search'>
-								<Search aria-hidden='true' />
-								<input
-									className='input'
-									type='search'
-									aria-label='Search records'
-									placeholder={`Search ${db.selected || 'records'}`}
-									value={db.search}
-									onChange={(event) => db.setSearch(event.target.value)}
-								/>
-							</label>
+							<SearchField
+								className='db-search'
+								value={db.search}
+								onChange={db.setSearch}
+								label='Search records'
+								placeholder={`Search ${db.selected || 'records'}`}
+							/>
 							<span className='db-total'>
 								{db.loadingTable && <span className='spinner' aria-label='Loading records' />}
 								{table ? `${table.total.toLocaleString()} rows` : ''}

@@ -17,7 +17,8 @@ const RENDERER_LABELS: Record<RendererMode, string> = { auto: 'Automatic (GPU wh
 
 /** Terminal preferences (shared by both panes); every change applies immediately and is saved. */
 export default function SettingsDialog(): React.JSX.Element {
-	const { settingsApi, setSettingsOpen } = useTerminalPageContext();
+	const { settingsApi, setSettingsOpen, sessions } = useTerminalPageContext();
+	const persistent = sessions.service?.persistentSessions;
 	const { settings, update, reset } = settingsApi;
 	const close = () => setSettingsOpen(false);
 	return (
@@ -137,6 +138,13 @@ export default function SettingsDialog(): React.JSX.Element {
 				<input type='checkbox' checked={settings.cursorBlink} onChange={(event) => update({ cursorBlink: event.target.checked })} />
 				<span>Blinking cursor</span>
 			</label>
+			{persistent !== undefined && (
+				<p className='term-settings-note' data-persistent={persistent || undefined}>
+					{persistent
+						? 'Shells keep running if the server restarts or is updated.'
+						: 'Shells end if the server restarts: the separate shell host is not running.'}
+				</p>
+			)}
 		</Modal>
 	);
 }

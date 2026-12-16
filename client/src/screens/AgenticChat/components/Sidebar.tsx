@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { Plus, Search, X } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
+import SearchField from '../../../components/SearchField/SearchField';
 import { useAgenticContext } from '../context';
 import { groupConversations } from '../helpers';
 import ConversationItem from './ConversationItem';
@@ -25,17 +26,14 @@ export default function Sidebar(): React.JSX.Element {
 						<X aria-hidden='true' />
 					</button>
 				</div>
-				<label className='agentic-search'>
-					<Search aria-hidden='true' />
-					<span className='sr-only'>Search conversations</span>
-					<input
-						type='search'
-						className='input'
-						placeholder='Search chats'
-						value={conversations.search}
-						onChange={(event) => conversations.setSearch(event.target.value)}
-					/>
-				</label>
+				<SearchField
+					className='agentic-search'
+					size='sm'
+					value={conversations.search}
+					onChange={conversations.setSearch}
+					label='Search conversations'
+					placeholder='Search chats'
+				/>
 				<nav className='agentic-history' aria-label='Saved conversations'>
 					{conversations.listState === 'loading' &&
 						[0, 1, 2, 3].map((key) => <div key={key} className='skeleton agentic-history-skeleton' />)}

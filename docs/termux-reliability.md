@@ -34,6 +34,15 @@ The live state before this additional layer was healthy: supervisor PID 21298, b
 
 The state journal stores no prompts, user content, database paths, passwords, API keys, tunnel token, or raw process command lines. If the state filesystem becomes unavailable/full, state writes report an unavailable status and do not terminate the supervisor. Logs are diagnostic only; they do not grant management control.
 
+## Terminal shells survive backend restarts
+
+- **Process model.** `lan_host.py` starts `pty_host.py` (the shell host) before `server.py`. The host owns the terminal shells (PTYs), their 1 MiB output buffers with sequence numbers and terminal modes. The server keeps tickets, controller leases, sign-in renewal, flow control and the browser WebSocket, and mirrors each shell's output from the host (`RemoteSession` in `dev_terminal.py`).
+- **Restart.** When the backend restarts (crash, failed health checks, `myforever_service.sh restart` (restarts the server only), a server-only deploy), the new server lists the host's shells, mirrors them again, and browsers reconnect and resume from their last sequence number. Running commands (Codex, builds) keep running.
+- **What still ends shells.** Stopping the whole service (`myforever_service.sh stop`), the host exiting or being killed, Android killing Termux, a reboot, and **a deploy that changes `pty_host.py`, `pty_protocol.py` or the `Session` class in `dev_terminal.py`**: restart the supervisor for those (`stop` then `start`, from the Termux app), which ends every shell. A deploy that changes only other server files keeps them.
+- **Security.** The host listens only on a Unix socket (`~/.local/state/myforever/pty-host.sock`, mode 0600 in a 0700 directory), never a TCP port. The server connects only to a socket owned by the same user in a private directory, and only when both speak the same protocol version (`pty_protocol.PROTOCOL`). On Linux the host also checks the connecting process's user. Server secrets are removed from the host's environment.
+- **Fallback.** Without a host (`MYFOREVER_PTY_HOST=0`, `pty_host.py` missing, a different protocol version, or the server started without the supervisor) the server runs shells itself, as before, and they end with it. `GET /api/dev/status` reports `persistentSessions`.
+- **Supervision.** If the host exits, the supervisor records a `shell_host_exited` WARN and starts it again. A host left running by a supervisor that was killed is kept, with its shells, and stopped with the service.
+
 ## Outage recording
 
 The supervisor (`lan_host.py`) records every gap in its own life, so an outage leaves a trace even when nothing could run during it:

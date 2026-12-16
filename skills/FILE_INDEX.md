@@ -12,9 +12,13 @@
 | main_navigation.html | Shared admin navigation injected by server page rendering. |
 | app_db.py | SQLite connection/migrations (v1–v5), conversations/messages, index jobs/chunks, hosted metadata and the smart clipboard (entries, folders). |
 | agent.py, agent_activity.py | OpenRouter file agent and bounded in-memory Agentic activity. |
+| context_mentions.py | "@" mentions for agent questions: validation, clipboard context within a budget, secret masking and the cloud preview ([docs/clipboard-mentions.md](../docs/clipboard-mentions.md)). |
 | local_ai.py, rag.py | Fixed local model lifecycle/inference and local document indexing/retrieval. |
-| chat.py | Authenticated in-memory WebSocket chat. |
-| dev_terminal.py | PTY, ticket/session manager, WebSocket protocol and cleanup. |
+| chat.py | Authenticated in-memory WebSocket chat; server pings every 25 s and drops dead or stalled peers. |
+| jobs.py | In-memory background jobs for slow POSTs (`"async": true`, GET /api/jobs/<id>), so AI answers outlast the proxy's 100 s limit. |
+| dev_terminal.py | PTY, ticket/session manager, WebSocket protocol and cleanup; `RemoteSession` mirrors a shell kept by the shell host. |
+| pty_host.py | Shell host started by lan_host.py: owns the PTYs so terminals survive server restarts; Unix socket only. |
+| pty_protocol.py | Framing, socket path and safety checks shared by the shell host and the server. |
 | hosting.py, hosting_registry.py, hosting_runtimes.py | Validation, Docker Hub manifest preflight, runtime adapter, app lifecycle and proxy. |
 | db_explorer.py | Read-only redacted SQLite inspection. |
 | health.py, server_logs.py, reliability_state.py | Measurements, redacted event logs and atomic reliability state. |
@@ -32,14 +36,27 @@
 | client/ | Staged React/Vite source and committed build; current screens are previews, not a full replacement. |
 | client/src/App.tsx | React admin route tree (default interface; legacy pages switchable). |
 | client/src/screens/ | React landing, workspace, Agent, database, Agentic Chat, hosting and Dev terminal screens (the default UI). |
+| client/src/screens/Home/ | Signed-in home at `/home` (MyFile logo, Home tab): greeting, live status chips (server, tunnel, memory, storage, model), launch cards for Tools/Agentic/Terminal/Hosting with what is running, recent clipboard with copy, quick actions. `useHomeData.ts` polls every 20 s; each source fails on its own and features that are off are neither shown nor fetched. |
 | client/src/screens/Agent/ | Agent screen, hook, typed context, file/model/RAG workflows, and focused behavior tests. |
-| client/src/screens/DevTerminal/ | `/dev` terminal: `DevTerminal.tsx` page (split layout, `useTerminalPage.ts` shared state, `useSessions.ts` shared list + per-pane selection), `components/TerminalPane.tsx` (one pane = `useDevTerminal.ts`: xterm, socket, clipboard, fullscreen), `connection.ts`/`keepalive.ts`/`protocol.ts` (PTY WebSocket, take-over), `resizeScheduler.ts` (per-frame fit, settled PTY resize, holds small resizes while typing), `webglRenderer.ts` (WebGL renderer + fallback), `touchScroller.ts` (touch momentum, alternate-screen wheel notches), `outputBatcher.ts` (per-frame output, flow-control acks). See skills/modules/TERMINAL_AND_RELIABILITY.md. |
+| client/src/screens/DevTerminal/ | `/dev` terminal: `DevTerminal.tsx` page (split layout, `useTerminalPage.ts` shared state, `useSessions.ts` shared list + per-pane selection), `components/TerminalPane.tsx` (one pane = `useDevTerminal.ts`: xterm, socket, clipboard, fullscreen), `connection.ts`/`keepalive.ts`/`protocol.ts` (PTY WebSocket, take-over), `resizeScheduler.ts` (per-frame fit, settled PTY resize, holds small resizes while typing), `webglRenderer.ts` (WebGL renderer + fallback), `touchScroller.ts` (touch momentum, alternate-screen wheel notches), `outputBatcher.ts` (per-frame output, flow-control acks). `terminalLinks.ts` (clickable http(s) links via xterm's link-provider API, no extra addon; Ctrl/Cmd-click, or `linkPrompt.tsx` asks on touch). `resizeScheduler.ts` also reports at most every 250 ms during a long divider drag so full-screen programs follow it live. See skills/modules/TERMINAL_AND_RELIABILITY.md. |
 | client/src/components/SplitPane/ | Generic two-pane resizable splitter: `SplitPane.tsx`, `useSplitDrag.ts` (pointer capture, one rAF write per frame, commit + localStorage on pointerup, WAI-ARIA window-splitter keys), `splitMath.ts`, `SplitPane.css` (hairline, wide hit area, drag overlay, global resize cursor). Used by the `/dev` split terminal. |
-| client/src/components/AppShell/ | Admin layout: header + primary nav, tool rail, and the page/tool split (`<main key={pathname}>` is the split's primary side; the tool panel lives outside it). |
+| client/src/components/AppShell/ | Admin layout: glass header + primary nav (Tools, Agentic, Hosting, Terminal), the "Open beside" rail, and the page/tool split (`<main key={pathname}>` is the split's primary side; the tool panel lives outside it). `AppLink.tsx` + `navigation.ts` change page without a reload when React serves the target (`/api/capabilities` `reactAdmin/reactHost/reactDev`), closing a panel copy of that tool first. Narrow screens: `MobileTabBar.tsx` (bottom tab bar, hidden while typing via `useTyping.ts` or while a sheet is open) and the tool panel in a `Sheet`. |
 | client/src/components/SidePanelSplit/ | Side panel split (px-sized pane beside the page, collapse, swap side) + `useSidePanelDrag` WAI-ARIA window splitter (pointer capture, rAF CSS-variable writes, keyboard, snap-collapse, persisted size). No dependency. |
 | client/src/components/ToolPanel/ | Tool side panel: `tools.ts` registry, `useToolPanel` (persisted tool/side/path), `ToolHost` (separate React root + MemoryRouter, bridged Theme/Capabilities), `embedded.ts` (`useIsEmbedded`, `ownsShortcut`). |
 | client/src/components/ToolRail/ | Chrome-style vertical tool rail: collapsed icons, hover/keyboard peek overlay, pin (persisted), drawer variant for narrow screens. |
-| client/src/utils/api_request/ | Same-origin typed client API modules and upload request boundary. |
+| client/src/components/Tooltip/ | One app-wide tooltip (`TooltipLayer` + `tooltips.ts`): shows `data-tooltip` (or an icon button's `aria-label`) on hover after 450 ms, instantly when gliding between controls, on keyboard focus, and on long-press for touch. `data-tooltip=""` opts out. |
+| client/src/components/SearchField/ | Shared search box: icon, input and clear/hint in a grid so the icon can never overlap the text; Escape clears. Used by every screen's search. |
+| client/src/components/PillTabs/ | `usePillTabs` ref callback: sliding active indicator and edge fades for `.pill-tabs` rows; scrolls the active tab into view. |
+| client/src/components/Sheet/ | Bottom sheet for phones: half/full snap points, drag handle with flick, Escape, keyboard-aware (visualViewport), focus in on open and back on close, Tab trapped at full height. Hosts the tool panel on narrow screens. |
+| client/src/components/PageErrorBoundary/ | Catches a page that fails to render (usually its code could not be downloaded) and offers Reload; wraps routes in AppShell and the tool panel. |
+| client/src/components/ThemeToggle/ | Glass light/dark switch with a circular View Transitions reveal (instant without support, in lite mode or with reduced motion). |
+| client/src/context/ActiveContext.ts | False for a screen kept mounted but hidden (recent Workspace sections): `usePolling` pauses and shortcuts stand down. |
+| client/src/routes/lazy_pages.ts | Code-split pages (Home, Agentic, Terminal, Hosting) with hover/focus/idle prefetch (skipped in lite mode); `with_retry` fetches failed page code once more. |
+| client/src/screens/Agent/useUnmountSignal.ts | AbortSignal that aborts on unmount (stops `apiJob` polling when a chat page closes) and `is_abort`. |
+| client/src/utils/lite_mode.ts | Lite effects mode (no blur/glow/long animations): Auto (low-memory, Save-Data or 2-core devices), Full or Lite from the menu; `data-lite` on `<html>`. |
+| client/src/utils/api_request/ | Same-origin typed client API modules and upload request boundary; maps proxy/HTML errors to short messages, default GET timeout, `apiJob` for background jobs. |
+| client/src/utils/connection_state.ts | App-wide reachability, shared poll backoff (`poll_delay`) used by `usePolling`. |
+| client/src/components/ConnectionStatus/ | Header pill shown only while offline or the server is unreachable. |
 | client/dist/ | Local Vite build output (git-ignored). Served when a React page is selected; missing → classic pages. |
 | frontend_serving.py | Opt-in Vite manifest asset allowlist and public/admin entry closure. |
 | skills/migration/ | Generated source inventory, parity matrix, test/divergence ledgers and lessons. |
@@ -72,7 +89,7 @@
 
 ## Tests and docs
 
-test_platform.py covers routes/auth/files/DB/health/RAG; test_local_ai.py covers local model workflows; test_hosting.py covers deployment validation/lifecycle; test_dev_terminal.py covers PTY/tickets/reconnect; test_execution_engine.py covers controlled probes; test_server_logs.py covers redaction; test_termux_persistence.py covers supervisor policy; test_outage_recorder.py covers heartbeat, kill and pause detection and the Logs page outage sources. Full tests live in tests/.
+test_platform.py covers routes/auth/files/DB/health/RAG; test_local_ai.py covers local model workflows; test_hosting.py covers deployment validation/lifecycle; test_dev_terminal.py covers PTY/tickets/reconnect; test_execution_engine.py covers controlled probes; test_server_logs.py covers redaction; test_termux_persistence.py covers supervisor policy; test_outage_recorder.py covers heartbeat, kill and pause detection and the Logs page outage sources; test_pty_host.py covers the shell host (restart survival, protocol, socket safety, supervision); test_jobs.py and test_backend_hot_paths.py cover background jobs and the S2 hot paths. Full tests live in tests/.
 
 README.md is end-user setup; context.md is historical handoff; docs/ contains hosting/security/reliability reports. Verify historical claims before presenting them as current.
 

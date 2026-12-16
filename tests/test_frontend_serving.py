@@ -116,11 +116,13 @@ class FrontendServingTests(unittest.TestCase):
         self.addCleanup(lambda: (http.shutdown(), http.server_close(), thread.join(timeout=2)))
         return f'http://127.0.0.1:{http.server_port}'
 
-    def _status(self, url, auth=False):
+    def _status(self, url, auth=False, cookie=None):
         import base64
         from urllib.error import HTTPError
         from urllib.request import Request, urlopen
         headers = {'Authorization': 'Basic ' + base64.b64encode(b'admin:test-password').decode()} if auth else {}
+        if cookie:
+            headers['Cookie'] = cookie
         try:
             with urlopen(Request(url, headers=headers), timeout=3) as response:
                 return response.status, response.headers, response.read()
@@ -151,7 +153,7 @@ class FrontendServingTests(unittest.TestCase):
             status, headers, _ = self._status(base + '/')
             self.assertEqual(headers.get_all('Cache-Control'), ['no-store'])
             self.assertIn("connect-src 'self';", headers.get('Content-Security-Policy'))
-            for path in ('/admin', '/admin/login', '/agentic', '/?view=agentic'):
+            for path in ('/home', '/admin', '/admin/login', '/agentic', '/?view=agentic'):
                 self.assertEqual(self._status(base + path)[0], 401, path)
                 status, headers, body = self._status(base + path, auth=True)
                 self.assertEqual(status, 200, path)
@@ -169,6 +171,22 @@ class FrontendServingTests(unittest.TestCase):
             status, _, body = self._status(base + '/admin', auth=True)
             self.assertEqual(status, 200)
             self.assertNotIn(b'<div id="root"></div>', body)
+            # /home has no classic page: it falls back to the classic workspace.
+            status, _, body = self._status(base + '/home', auth=True)
+            self.assertEqual(status, 200)
+            self.assertNotIn(b'<div id="root"></div>', body)
+
+    def test_capabilities_report_which_pages_react_serves(self):
+        base = self._serve()
+        env = {k: v for k, v in __import__('os').environ.items() if k not in ('MYFOREVER_REACT_PAGES', 'MYFOREVER_FRONTEND')}
+        with patch.dict('os.environ', env, clear=True):
+            caps = json.loads(self._status(base + '/api/capabilities', auth=True)[2])
+            self.assertEqual((caps['reactAdmin'], caps['reactHost'], caps['reactDev']), (True, True, True))
+            legacy = json.loads(self._status(base + '/api/capabilities', auth=True, cookie='myforever_ui=legacy')[2])
+            self.assertEqual((legacy['reactAdmin'], legacy['reactHost'], legacy['reactDev']), (False, False, False))
+        with patch.dict('os.environ', {'MYFOREVER_REACT_PAGES': 'landing,admin'}):
+            staged = json.loads(self._status(base + '/api/capabilities', auth=True)[2])
+            self.assertEqual((staged['reactAdmin'], staged['reactHost'], staged['reactDev']), (True, False, False))
 
     def test_react_is_default_and_legacy_is_a_server_switch(self):
         self.assertEqual(frontend_serving.enabled_pages({}), set(frontend_serving.ALL_PAGES))
@@ -186,6 +204,7 @@ class FrontendServingTests(unittest.TestCase):
         self.assertIsNone(frontend_serving.preference_from_cookie(None))
         self.assertEqual(frontend_serving.safe_switch_target('/deployed/a1'), '/deployed/a1')
         self.assertEqual(frontend_serving.safe_switch_target('/dev'), '/dev')
+        self.assertEqual(frontend_serving.safe_switch_target('/home'), '/home')
         for bad in ('//evil.example', 'https://evil.example', '/admin/../x', '/api/list', '', None):
             self.assertEqual(frontend_serving.safe_switch_target(bad), '/admin', bad)
 

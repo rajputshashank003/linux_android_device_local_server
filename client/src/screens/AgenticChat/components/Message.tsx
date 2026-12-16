@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { AtSign, Check, ClipboardList, Copy } from 'lucide-react';
 import { toast } from 'react-hot-toast';
 import MarkdownText from '../../../components/MarkdownText/MarkdownText';
 import type { ConversationMessage } from '../../../utils/api_request/agent';
@@ -21,6 +21,12 @@ export default function Message({ message }: { message: ConversationMessage }): 
 	if (message.role === 'user')
 		return (
 			<div className='agentic-message is-user'>
+				{(message.metadata?.mentions?.length ?? 0) > 0 && (
+					<p className='agentic-mentions'>
+						<AtSign aria-hidden='true' />
+						Clipboard context
+					</p>
+				)}
 				<p className='agentic-bubble'>{message.content}</p>
 				{time && <time className='agentic-meta'>{time}</time>}
 			</div>
@@ -32,7 +38,10 @@ export default function Message({ message }: { message: ConversationMessage }): 
 			{sources.length > 0 && (
 				<ul className='agentic-sources' aria-label='Sources'>
 					{sources.map((source, index) => (
-						<li key={`${source.path ?? source.name}-${index}`}>{source.name || source.path}</li>
+						<li key={`${source.kind ?? 'file'}-${source.id ?? source.path ?? source.name}-${index}`}>
+							{source.kind === 'clipboard' && <ClipboardList aria-label='Clipboard entry' />}
+							{source.name || source.path}
+						</li>
 					))}
 				</ul>
 			)}

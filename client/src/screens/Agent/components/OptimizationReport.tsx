@@ -1,11 +1,11 @@
 import { X } from 'lucide-react';
 import { formatBytes } from '../../../utils/format';
-import { useAgentContext } from '../context';
+import { useLocalModelView } from '../localModelView';
 import { optimizationSummary } from '../helpers';
 
 /** Measured before/after values from `/api/local-ai/memory/optimize` (legacy renderOptimization). */
 export default function OptimizationReport(): React.JSX.Element | null {
-	const { localModel } = useAgentContext();
+	const { localModel } = useLocalModelView();
 	const result = localModel.optimization;
 	if (!result) return null;
 	const summary = optimizationSummary(result);

@@ -24,8 +24,8 @@ export default function LogEntry({ entry }: { entry: AgentLogEntry }): React.JSX
 			{entry.sources && entry.sources.length > 0 && (
 				<ul className='agent-sources' aria-label='Sources'>
 					{entry.sources.map((source, index) => (
-						<li key={`${source.path ?? source.name}-${index}`} className='agent-chip'>
-							{source.name || source.path}
+						<li key={`${source.kind ?? 'file'}-${source.id ?? source.path ?? source.name}-${index}`} className='agent-chip'>
+							{source.kind === 'clipboard' ? `Clipboard: ${source.name}` : source.name || source.path}
 						</li>
 					))}
 				</ul>

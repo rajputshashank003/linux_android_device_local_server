@@ -36,24 +36,6 @@
 .agentic-drawer-close {
 	display: none;
 }
-.agentic-search {
-	position: relative;
-	display: block;
-}
-.agentic-search svg {
-	position: absolute;
-	top: 50%;
-	left: 10px;
-	width: 14px;
-	height: 14px;
-	color: var(--faint);
-	transform: translateY(-50%);
-	pointer-events: none;
-}
-.agentic-search .input {
-	width: 100%;
-	padding-left: 30px;
-}
 .agentic-history {
 	flex: 1;
 	min-height: 0;
@@ -360,22 +342,37 @@
 	display: flex;
 	flex-wrap: wrap;
 	justify-content: center;
-	gap: 8px;
-	margin-top: 6px;
+	gap: 6px;
+	margin-top: 4px;
 }
+/* Compact chips: one line each, shortened with an ellipsis rather than wrapping into a tall two-line pill. */
 .agentic-suggestion {
-	min-height: 34px;
-	padding: 0 14px;
+	max-width: 100%;
+	min-height: 28px;
+	padding: 0 11px;
+	overflow: hidden;
 	border: 1px solid var(--line);
 	border-radius: var(--radius-pill);
 	background: color-mix(in srgb, var(--surface) 70%, transparent);
-	color: var(--ink-soft);
-	font-size: 13px;
+	color: var(--muted);
+	font-size: 12px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 	cursor: pointer;
-	transition: background var(--dur) var(--ease);
+	transition:
+		background var(--dur) var(--ease),
+		color var(--dur) var(--ease),
+		border-color var(--dur) var(--ease);
 }
 .agentic-suggestion:hover {
+	border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
 	background: var(--surface-hover);
+	color: var(--ink);
+}
+@media (pointer: coarse) {
+	.agentic-suggestion {
+		min-height: 32px; /* a comfortable tap target without the bulky look */
+	}
 }
 
 /* Messages */
@@ -479,6 +476,11 @@
 	list-style: none;
 }
 .agentic-sources li {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	max-width: 100%;
+	overflow-wrap: anywhere;
 	padding: 2px 9px;
 	border: 1px solid var(--line);
 	border-radius: var(--radius-pill);
@@ -545,6 +547,7 @@
 
 /* Composer */
 .agentic-composer {
+	position: relative;
 	display: grid;
 	gap: 4px;
 	padding: 10px 10px 8px 14px;
@@ -950,7 +953,7 @@
 @media (max-width: 900px) {
 	.agentic-page {
 		grid-template-columns: minmax(0, 1fr);
-		--agentic-h: calc(100dvh - var(--header-h, 56px) - 40px);
+		--agentic-h: calc(100dvh - var(--header-h, 56px) - 40px - var(--tabbar-space, 0px));
 	}
 	.agentic-sidebar {
 		position: fixed;
@@ -962,10 +965,18 @@
 		border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
 		box-shadow: var(--shadow-lg);
 		transform: translateX(-104%);
-		transition: transform 200ms var(--ease);
+		/* Closed: also out of the Tab order and the accessibility tree, once it has slid away. */
+		visibility: hidden;
+		transition:
+			transform 200ms var(--ease),
+			visibility 0s linear 200ms;
 	}
 	.agentic-sidebar[data-open] {
 		transform: none;
+		visibility: visible;
+		transition:
+			transform 200ms var(--ease),
+			visibility 0s;
 	}
 	.agentic-scrim {
 		position: fixed;
@@ -986,7 +997,7 @@
 @container tool-panel (max-width: 900px) {
 	.agentic-page {
 		grid-template-columns: minmax(0, 1fr);
-		--agentic-h: calc(100dvh - var(--header-h, 56px) - 40px);
+		--agentic-h: calc(100dvh - var(--header-h, 56px) - 40px - var(--tabbar-space, 0px));
 	}
 	.agentic-sidebar {
 		position: fixed;
@@ -998,10 +1009,18 @@
 		border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
 		box-shadow: var(--shadow-lg);
 		transform: translateX(-104%);
-		transition: transform 200ms var(--ease);
+		/* Closed: also out of the Tab order and the accessibility tree, once it has slid away. */
+		visibility: hidden;
+		transition:
+			transform 200ms var(--ease),
+			visibility 0s linear 200ms;
 	}
 	.agentic-sidebar[data-open] {
 		transform: none;
+		visibility: visible;
+		transition:
+			transform 200ms var(--ease),
+			visibility 0s;
 	}
 	.agentic-scrim {
 		position: fixed;
@@ -1074,5 +1093,112 @@
 	}
 	.agentic-scroll {
 		scroll-behavior: auto;
+	}
+}
+
+.agentic-sources li svg {
+	width: 12px;
+	height: 12px;
+	flex: none;
+	color: var(--accent);
+}
+.agentic-mentions {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	margin: 0 0 4px;
+	align-self: flex-end;
+	color: var(--accent);
+	font-size: 12px;
+}
+.agentic-mentions svg {
+	width: 12px;
+	height: 12px;
+}
+.agentic-model-panel {
+	margin-bottom: 10px;
+	animation: fade-in var(--dur) var(--ease);
+}
+.agentic-model-panel .agent-card {
+	margin: 0;
+}
+
+/* Very narrow phones (and a very narrow tool panel): the header pills show only their icons. The label stays in the
+   accessibility tree (visually hidden, not display:none) and each pill has a tooltip. */
+@media (max-width: 360px) {
+	.agentic-pill-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.agentic-header-actions {
+		gap: 4px;
+	}
+	/* The ≤560 px rule hides a pill's icon when it also has text; with the text hidden, the icon is what shows. */
+	.agentic-header-actions .agentic-pill > svg:not(:only-child) {
+		display: block;
+	}
+}
+@container tool-panel (max-width: 360px) {
+	.agentic-pill-label {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	.agentic-header-actions {
+		gap: 4px;
+	}
+	/* The ≤560 px rule hides a pill's icon when it also has text; with the text hidden, the icon is what shows. */
+	.agentic-header-actions .agentic-pill > svg:not(:only-child) {
+		display: block;
+	}
+}
+
+/* Phones: a popover anchored to its small button started part-way across and ran off the right edge at
+   360 px and below. Anchor it to the whole composer instead, so it spans the composer's width. */
+@media (max-width: 560px) {
+	.agentic-composer {
+		position: relative;
+		grid-template-columns: minmax(0, 1fr); /* an auto column grew to the long cloud model name: page scrolled sideways */
+	}
+	.agentic-composer .agentic-hint {
+		display: none; /* no Enter/Shift-Enter on a touch keyboard */
+	}
+	.agentic-composer .agentic-popover-wrap {
+		position: static;
+	}
+	.agentic-composer .agentic-popover {
+		right: 0;
+		left: 0;
+		width: auto;
+	}
+	/* Open upward even on the empty chat: downward it ran under the bottom tab bar. */
+	.agentic-main.is-empty .agentic-composer .agentic-popover {
+		top: auto;
+		bottom: calc(100% + 8px);
+		max-height: min(420px, 40dvh); /* the composer can sit high on short screens: never run off the top */
+	}
+	/* One row: the model name shortens instead of the send button wrapping to its own line. */
+	.agentic-composer-bar {
+		flex-wrap: nowrap;
+	}
+	.agentic-composer-tools {
+		flex: 1 1 auto;
+	}
+	.agentic-composer .agentic-popover-wrap:has(.agentic-model-pill) {
+		min-width: 0;
+	}
+	.agentic-model-pill {
+		max-width: 100%;
+		min-width: 0;
+	}
+	.agentic-composer-send {
+		flex: none;
 	}
 }
