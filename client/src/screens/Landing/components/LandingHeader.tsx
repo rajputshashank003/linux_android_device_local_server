@@ -8,9 +8,9 @@ export default function LandingHeader(): React.JSX.Element {
 	return (
 		<header className='land-header'>
 			<div className='land-wrap land-header-inner'>
-				<a className='land-brand' href='#home' aria-label='MyFile home'>
+				<a className='land-brand' href='#home' aria-label='YouNode home'>
 					<BrandMark size={26} />
-					<span>MyFile</span>
+					<span>YouNode</span>
 				</a>
 				<nav className='land-nav' aria-label='Page sections'>
 					{NAV_LINKS.map((link) => (
@@ -25,7 +25,7 @@ export default function LandingHeader(): React.JSX.Element {
 						href={REPOSITORY_URL}
 						target='_blank'
 						rel='noopener noreferrer'
-						aria-label='Star MyFile on GitHub (opens in a new tab)'>
+						aria-label='Star YouNode on GitHub (opens in a new tab)'>
 						<Github aria-hidden='true' />
 						<span className='land-gh-label'>GitHub</span>
 						<Star aria-hidden='true' className='land-gh-star' />

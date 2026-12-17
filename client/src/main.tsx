@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
 const root = document.getElementById('root');
-if (!root) throw new Error('MyForever root element is missing.');
+if (!root) throw new Error('YouNode root element is missing.');
 createRoot(root).render(
 	<React.StrictMode>
 		<App />

@@ -111,7 +111,7 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 	useEffect(() => {
 		// The workspace (/admin) titles itself per section; parent effects run after the child's, so stay out of its way.
 		const title = TITLES.find(([match]) => match(location.pathname))?.[1];
-		if (title) document.title = `${title} · MyFile`;
+		if (title) document.title = `${title} · YouNode`;
 	}, [location.pathname]);
 	useEffect(() => {
 		if (!narrow) setDrawerOpen(false);
@@ -204,9 +204,9 @@ export default function AppShell({ panelRoutes = null }: AppShellProps): React.J
 			</a>
 			<header className='app-header' data-scrolled={scrolled || undefined}>
 				<div className='app-header-inner'>
-					<AppLink className='app-brand' href='/home' label='MyFile home' onNavigate={go}>
+					<AppLink className='app-brand' href='/home' label='YouNode home' onNavigate={go}>
 						<BrandMark />
-						<span>MyFile</span>
+						<span>YouNode</span>
 					</AppLink>
 					{!narrow && (
 						<nav ref={navRef} className='app-nav' aria-label='Primary'>

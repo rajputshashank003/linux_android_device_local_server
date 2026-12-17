@@ -9,7 +9,7 @@ type Props = {
 };
 
 const OPTIONS = [
-	{ value: 'private' as const, title: 'Private', description: 'Reachable only after signing in to MyFile.', icon: Lock },
+	{ value: 'private' as const, title: 'Private', description: 'Reachable only after signing in to YouNode.', icon: Lock },
 	{
 		value: 'public' as const,
 		title: 'Public',
@@ -49,7 +49,7 @@ export default function VisibilityField({ value, onChange, publicUnavailable }: 
 			</div>
 			{publicUnavailable && <p className='host-hint'>{publicUnavailable}</p>}
 			{value === 'public' && (
-				<p className='notice warning'>Public apps bypass MyFile authentication. Only publish applications you trust.</p>
+				<p className='notice warning'>Public apps bypass YouNode authentication. Only publish applications you trust.</p>
 			)}
 		</fieldset>
 	);

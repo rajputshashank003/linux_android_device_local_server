@@ -1,12 +1,12 @@
-# MyForever / MyFile — Project Context and Reliability Handoff
+# YouNode — Project Context and Reliability Handoff
 
 Updated: 2026-10-20. This document is a handoff for the next coding agent. It records repository evidence and the latest device-side checks available at the time of writing. Older rollout notes are historical; Android lifecycle behaviors not physically exercised remain unverified.
 
 ## 1. Project overview
 
-MyForever is a local-first file server and AI platform, with a self-hosted application hosting feature. The checked-out repository is `$HOME/myforever-checkout`; the live deployment is a separate copy in `$HOME` (the Termux home directory). Do not assume edits to this checkout alter the live service. The live source of truth is the installed files under `$HOME`, its private configuration, and the SQLite database. See [README.md](README.md), [docs/hosting-platform-progress.md](docs/hosting-platform-progress.md), and [docs/termux-reliability.md](docs/termux-reliability.md).
+YouNode is a local-first file server and AI platform, with a self-hosted application hosting feature. The checked-out repository is `$HOME/myforever-checkout`; the live deployment is a separate copy in `$HOME` (the Termux home directory). Do not assume edits to this checkout alter the live service. The live source of truth is the installed files under `$HOME`, its private configuration, and the SQLite database. See [README.md](README.md), [docs/hosting-platform-progress.md](docs/hosting-platform-progress.md), and [docs/termux-reliability.md](docs/termux-reliability.md).
 
-Verified device details from the edge-case audit: test tablet, ARM64, Android 16/API 36, non-root Termux Google Play build `googleplay.2026.10.09`. This differs from earlier project requests describing Android 10; re-check device details before relying on platform assumptions. The MyFile backend runs directly in Termux as Python, not inside Docker or PRoot. PRoot-Distro is used separately by the hosting engine for hosted workloads. `server.py` uses Python's standard-library threaded HTTP server, serves port 8000 and defaults to `0.0.0.0` (`MYFOREVER_BIND_ADDRESS` can override it). Existing authentication is retained; an unauthenticated request to `/` returns HTTP 401 as the expected password challenge.
+Verified device details from the edge-case audit: test tablet, ARM64, Android 16/API 36, non-root Termux Google Play build `googleplay.2026.10.09`. This differs from earlier project requests describing Android 10; re-check device details before relying on platform assumptions. The YouNode backend runs directly in Termux as Python, not inside Docker or PRoot. PRoot-Distro is used separately by the hosting engine for hosted workloads. `server.py` uses Python's standard-library threaded HTTP server, serves port 8000 and defaults to `0.0.0.0` (`MYFOREVER_BIND_ADDRESS` can override it). Existing authentication is retained; an unauthenticated request to `/` returns HTTP 401 as the expected password challenge.
 
 `server.py` contains backend routes and serves `ui.html` plus separate hosting documents. It handles file upload/download, previews and file operations, AI/chat APIs, health APIs, and authenticated hosting management. `ui.html` is the main application UI. `hosting.py`, `hosting_runtimes.py`, `hosting_registry.py`, `hosting.html`, and `execution_engine/` implement hosting. Hosting includes administrator-managed local PRoot/OCI and source deployments, per-app lifecycle/logs/health, SQLite metadata, and `/hosted/<id>/` proxy routes. PRoot is not Docker-equivalent or kernel-isolated; do not represent it as a secure sandbox for arbitrary multi-tenant images. Optional local AI and OpenRouter features remain distinct from core file hosting.
 
@@ -166,7 +166,7 @@ There is no `backup` or `restore` subcommand in `myforever_service.sh`. Earlier 
 
 ### Implemented
 
-- MyFile file/AI/chat/hosting functions and authenticated APIs.
+- YouNode file/AI/chat/hosting functions and authenticated APIs.
 - Termux detached manager and one supervisor for backend, LAN proxy, mDNS and existing tunnel.
 - PID/start-time-safe child tracking/adoption, duplicate-start lock, backend-only recovery, health/readiness checks, tunnel-only recovery, network-layer diagnostics, bounded retries/logs/state, RAM/storage and optional-job guards.
 - Executable Termux boot hook and persisted Android JobScheduler watchdog.

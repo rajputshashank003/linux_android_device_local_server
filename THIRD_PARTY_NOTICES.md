@@ -1,6 +1,6 @@
 # Third-party notices
 
-MyForever is released under the [MIT License](LICENSE). It redistributes the following third-party software. Each component stays under its own license; the license texts are kept next to the files.
+YouNode is released under the [MIT License](LICENSE). It redistributes the following third-party software. Each component stays under its own license; the license texts are kept next to the files.
 
 ## Vendored in `assets/`
 

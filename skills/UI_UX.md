@@ -1,6 +1,6 @@
 # UI/UX knowledge base
 
-How MyFile's React interface should look, move and behave, and how to check a change before it ships. It is a living
+How YouNode's React interface should look, move and behave, and how to check a change before it ships. It is a living
 document: when you learn something the hard way (a layout bug, a slow effect on a phone, a confusing control), add it
 under **Lessons** with the fix, so the next agent does not repeat it. Verify every detail in source; where this file and
 the code disagree, the code wins and this file gets fixed.
@@ -47,6 +47,7 @@ Read with [modules/FRONTEND_REACT.md](modules/FRONTEND_REACT.md) (structure and 
 | Search box | `components/SearchField` | Icon outside the input, clear button, Escape clears. Never put an absolutely positioned icon over a plain input. |
 | Tabs / filters | `components/PillTabs` or `.pill-tabs` | Scroll sideways inside themselves with an edge fade; the active pill has the sliding indicator, drawn with `--chip-active-bg` and `--chip-active-shadow` (a green glass chip, accent icon). The top nav (`.app-nav`) and the phone tab bar use the same chip; never paint a selected tab with solid `--ink`. |
 | Bottom sheet / drawer | `components/Sheet` | Half or full height, drag to resize or close, Escape or the scrim closes it, follows the on-screen keyboard (`visualViewport`). `role=dialog`, modal only at full height (half height leaves the page usable). Focus moves into it on open and back on close; at full height Tab stays inside; Escape inside a menu is left to the menu. |
+| Logo | `components/BrandMark` | The YouNode mark: a Y drawn as three connected nodes on an `--ink` tile, the root node in `--accent`. Classic pages show a plain "Y" letter tile. Write the name as **YouNode** in text and `younode` in URLs and handles. |
 | Theme switch | `components/ThemeToggle` | Glass toggle, follows the system until the user chooses. |
 | Menu / segmented switch | `components/GlobalMenu` | Frosted glass panel (`--menu-glass` + `backdrop-filter`). A three-way switch draws one sliding highlight from `--segment-index`/`--segment-on` set on the radiogroup. |
 | Bare text field | class `bare-input` on an `<input>` | Opts out of the global `.app-main input` box (border, background, ring) when the field sits inside its own styled bar (Home Ask bar). |

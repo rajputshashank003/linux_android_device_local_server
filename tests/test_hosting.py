@@ -458,7 +458,7 @@ class HostedProxyTests(unittest.TestCase):
                 self.assertEqual(denied.exception.code,401)
                 with urlopen(Request(self.base+route,headers={'Authorization':token}),timeout=3) as response:
                     self.assertEqual(response.status,200)
-                    page=response.read();self.assertIn(b'id=\"hostMain\"',page);self.assertNotIn(b'id=\"managerCard\"',page);self.assertNotIn(b'id=\"filesTab\"',page);self.assertIn(b'Hosting navigation',page);self.assertIn(b'id="hostMenuToggle"',page);self.assertIn(b'id="menuHomeLink"',page);self.assertNotIn(b'Back to MyFile',page);
+                    page=response.read();self.assertIn(b'id=\"hostMain\"',page);self.assertNotIn(b'id=\"managerCard\"',page);self.assertNotIn(b'id=\"filesTab\"',page);self.assertIn(b'Hosting navigation',page);self.assertIn(b'id="hostMenuToggle"',page);self.assertIn(b'id="menuHomeLink"',page);self.assertNotIn(b'Back to YouNode',page);
                     menu=re.search(rb'<div id="globalMenu".*?</div>\s*<nav class="host-nav"',page,re.S)
                     self.assertIsNotNone(menu)
                     menu=menu.group(0)

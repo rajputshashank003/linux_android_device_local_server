@@ -24,7 +24,7 @@ export default function Logs(): React.JSX.Element {
 	const paused = logs.autoRefresh && !logs.following;
 	const onDownload = () => {
 		try {
-			downloadText(`myfile-${new Date().toISOString().replace(/[:.]/g, '-')}.log`, rowsToLogFile(logs.rows));
+			downloadText(`younode-${new Date().toISOString().replace(/[:.]/g, '-')}.log`, rowsToLogFile(logs.rows));
 		} catch {
 			toast.error('Could not create the log file.');
 		}

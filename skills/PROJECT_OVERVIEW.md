@@ -2,7 +2,11 @@
 
 ## Purpose
 
-MyForever (repository name linux_android_device_local_server) is a self-hosted file workspace and application server. Its core is a Python http.server application that serves files from the repository shared/ directory and provides an authenticated browser UI. It is designed for Android Termux and ordinary Python environments.
+YouNode (repository name linux_android_device_local_server) is a self-hosted file workspace and application server. Its core is a Python http.server application that serves files from the repository shared/ directory and provides an authenticated browser UI. It is designed for Android Termux and ordinary Python environments.
+
+## Name
+
+YouNode was previously called MyForever, and its interface showed the name MyFile. Only the name people see changed: scripts, environment variables and saved browser settings keep their `myforever` names (`run_myforever.sh`, `myforever_service.sh`, `MYFOREVER_*`, `myforever-*` keys), so existing installs and Termux services keep working.
 
 ## Features in tracked source
 

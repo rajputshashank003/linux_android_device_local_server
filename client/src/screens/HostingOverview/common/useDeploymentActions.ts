@@ -46,7 +46,7 @@ export default function useDeploymentActions({ onSettled, onDeleted }: Options =
 				return confirm({
 					title: 'Make this application public?',
 					message:
-						'Public applications bypass MyFile authentication and are reachable by anyone with the link. Only publish applications you trust.',
+						'Public applications bypass YouNode authentication and are reachable by anyone with the link. Only publish applications you trust.',
 					confirmLabel: 'Publish',
 					danger: true,
 				});

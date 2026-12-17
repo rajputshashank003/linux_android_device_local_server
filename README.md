@@ -1,11 +1,13 @@
-# MyForever — local file server for Termux and Python
+# YouNode — local file server for Termux and Python
 
 
 ## Repository knowledge for coding agents
 
 AI coding agents should begin with [AGENTS.md](AGENTS.md), [skills/README.md](skills/README.md), and [skills/agents/UNIVERSAL_AGENT_INSTRUCTIONS.md](skills/agents/UNIVERSAL_AGENT_INSTRUCTIONS.md). The portable [summary.md](summary.md) provides a compact handoff; task-specific architecture, API, database, security, operations, and test notes are indexed in skills/. Keep relevant docs current when implementation changes.
 
-MyForever is a password-protected file manager that runs on your device. It uses Python's standard library, so the core server does not need pip packages, a database, root access, or a Cloudflare account.
+YouNode was previously called MyForever, and its interface showed the name MyFile. Only the name people see changed: scripts, environment variables and saved browser settings keep their `myforever` names (`run_myforever.sh`, `myforever_service.sh`, `MYFOREVER_*`, `myforever-*` keys), so existing installs and Termux services keep working.
+
+YouNode is a password-protected file manager that runs on your device. It uses Python's standard library, so the core server does not need pip packages, a database, root access, or a Cloudflare account.
 
 The server listens on port `8000` and serves files from the `shared/` folder beside the scripts. The public landing page is at `/`; the existing password-protected application is at `/admin` (and the existing dedicated routes remain available). The first run creates the Shared folder if needed and asks you to choose a password for the current server session. Sign in with username `admin` and that password. An optional **Agent** tab can search supported documents and answer questions through OpenRouter; it requires your own OpenRouter API key and sends selected excerpts to that provider.
 
@@ -44,7 +46,7 @@ The public landing page is available at `http://127.0.0.1:8000/`. Keep the termi
 
 4. Optional, for the new interface: install Node.js (`pkg install nodejs-lts`). `run_myforever.sh` then builds the React client automatically, in the background after the server has started (the classic interface is shown until it is ready; reload the page afterwards). Without Node.js the classic interface is served; you can also download the prebuilt bundle from the [Releases](https://github.com/rajputshashank003/linux_android_device_local_server/releases) page instead of cloning.
 
-5. Start MyForever:
+5. Start YouNode:
 
    ```sh
    bash run_myforever.sh
@@ -52,9 +54,9 @@ The public landing page is available at `http://127.0.0.1:8000/`. Keep the termi
 
 6. Open `http://127.0.0.1:8000/admin` to sign in to the private application, or `/` for the public landing page.
 
-To use Android shared storage, copy files into the repository's `shared/` directory using a file manager, or grant Termux storage access with `termux-setup-storage` and copy files from the resulting `~/storage/shared/` path. MyForever only serves files inside its own `shared/` folder.
+To use Android shared storage, copy files into the repository's `shared/` directory using a file manager, or grant Termux storage access with `termux-setup-storage` and copy files from the resulting `~/storage/shared/` path. YouNode only serves files inside its own `shared/` folder.
 
-## Keep MyForever running in Termux
+## Keep YouNode running in Termux
 
 The Termux deployment uses the existing `lan_host.py --manage-server` supervisor. It manages the app server, LAN proxy, mDNS, and the already-configured Cloudflare connector; it does not create another tunnel. The detached manager uses `setsid` when available (with a `nohup` fallback) so it is not tied to the interactive shell or terminal session. It retries an exited `server.py` with bounded exponential backoff, checks the authenticated local API/database readiness every 30 seconds, and restarts only its own backend child after three consecutive application-health failures. A database-unavailable or authentication-unverified response is logged and does not trigger a blind restart loop. It also checks aggregate available RAM and storage once per minute; low memory causes a warning only, never termination of unrelated apps or automatic file cleanup. Set `MYFOREVER_HEALTH_INTERVAL_SECONDS` (10–300), `MYFOREVER_HEALTH_FAILURE_THRESHOLD` (2–10), and `MYFOREVER_LOW_MEMORY_WARNING_MB` (128–2048) before starting to tune these checks.
 
@@ -138,7 +140,7 @@ Open `http://127.0.0.1:8000/`. To stop the server, press **Ctrl+C** in PowerShel
 
 Cloudflare is **not needed** for local or same-Wi-Fi access. For access from outside your home network, use your own Cloudflare account and tunnel; do not share your tunnel token or put it in this repository.
 
-1. Start MyForever and leave it running.
+1. Start YouNode and leave it running.
 2. Install `cloudflared` for your operating system using Cloudflare's official instructions.
 3. In Cloudflare Zero Trust, create or select a tunnel and configure a public hostname to forward to:
 
@@ -147,7 +149,7 @@ Cloudflare is **not needed** for local or same-Wi-Fi access. For access from out
    ```
 
 4. Use Cloudflare's own connector instructions to run that tunnel on the same device. Keep the tunnel credential private.
-5. Visit the HTTPS hostname Cloudflare assigns/configures. MyForever should still ask for its `admin` password.
+5. Visit the HTTPS hostname Cloudflare assigns/configures. YouNode should still ask for its `admin` password.
 
 A custom domain requires a domain managed by the relevant Cloudflare zone and an appropriate DNS route. This repository does not create tunnels, edit DNS, or contain anyone's Cloudflare credentials. The server must stay running for the tunnel to reach it.
 
@@ -163,7 +165,7 @@ The Agent tab lists and lets you tag files/folders in `shared/`, then searches u
    ```
 
    Paste the key when the terminal asks; input is hidden. The script stores it outside the repository in `~/.config/myforever/openrouter_key` with private file permissions. Never put a key in `server.py`, `ui.html`, chat, or GitHub.
-3. Start MyForever and open the **Agent** tab. The key is read by the server and never sent to the browser.
+3. Start YouNode and open the **Agent** tab. The key is read by the server and never sent to the browser.
 4. For PDF question answering, install the optional pure-Python extractor, then restart the server:
 
    ```sh
@@ -264,9 +266,9 @@ On Termux, install the lightweight native runtime once:
 pkg install llama-cpp
 ```
 
-Restart MyForever using the existing startup method so its authenticated Local AI routes are loaded. In the Agent tab, choose **Local AI**, review device memory and storage status, press **Download model**, then **Load model**. No model is downloaded or loaded at startup. Loading is blocked unless at least 1,200 MiB is currently available. Defaults are a 1,536-token context, two CPU threads, one request slot, a 384-token output cap, and a five-minute inference timeout. These are conservative settings, not a promise of performance or memory use; Android may still terminate an inference process under memory pressure. Use **Unload model** to release it. Deletion requires a separate confirmation.
+Restart YouNode using the existing startup method so its authenticated Local AI routes are loaded. In the Agent tab, choose **Local AI**, review device memory and storage status, press **Download model**, then **Load model**. No model is downloaded or loaded at startup. Loading is blocked unless at least 1,200 MiB is currently available. Defaults are a 1,536-token context, two CPU threads, one request slot, a 384-token output cap, and a five-minute inference timeout. These are conservative settings, not a promise of performance or memory use; Android may still terminate an inference process under memory pressure. Use **Unload model** to release it. Deletion requires a separate confirmation.
 
-The app verifies the downloaded model with its published SHA-256 before installation. Local inference requests go only to a `llama-server` process bound to `127.0.0.1:8765`; that port is not added to the website or tunnel. All model-management and chat routes use the existing MyForever authentication. Local AI has no fallback to OpenRouter. Selected text and PDFs are parsed locally; scanned PDFs require OCR, which this text-only model does not provide. Image pixels are not sent to Local AI. PDF summarization is chunked and capped at 40,000 extracted characters / 20 chunks and uses temporary request memory only. The separate Agentic Chat history is persisted in a private SQLite database. Existing Agent tab request state remains bounded; local retrieval uses a small lexical index rather than an embedding/vector service.
+The app verifies the downloaded model with its published SHA-256 before installation. Local inference requests go only to a `llama-server` process bound to `127.0.0.1:8765`; that port is not added to the website or tunnel. All model-management and chat routes use the existing YouNode authentication. Local AI has no fallback to OpenRouter. Selected text and PDFs are parsed locally; scanned PDFs require OCR, which this text-only model does not provide. Image pixels are not sent to Local AI. PDF summarization is chunked and capped at 40,000 extracted characters / 20 chunks and uses temporary request memory only. The separate Agentic Chat history is persisted in a private SQLite database. Existing Agent tab request state remains bounded; local retrieval uses a small lexical index rather than an embedding/vector service.
 
 Model download requires internet once. After a verified download, the model itself can run without internet; the website must still be reachable by the browser through your existing local or public hosting path. When you access the website through Cloudflare Tunnel, site traffic still uses that existing network route; Local AI simply avoids calls to external AI providers. No DNS, tunnel, server port, or authentication configuration is changed for this feature. OpenRouter remains a separate provider and still sends its prompts/selected files to external model services.
 
@@ -305,6 +307,6 @@ Database initialization is included in server startup and is safe to repeat. Exi
 
 ## Optional: Hosting trusted OCI images on this device
 
-The authenticated **Host** page at `/host` is served as a separate document from the home application and uses Termux PRoot-Distro to pull and run ARM64-compatible OCI images locally. It supports multiple concurrent deployments, each with its own stable deployment ID, reserved loopback host port, runtime process, logs, and `/hosted/<id>/` route. Ports are selected from 20000–29999 after checking persisted assignments, reserved MyFile services, and current listeners. Available RAM and storage warnings are advisory; device resources still limit practical capacity. The deployment uses the local SQLite database and keeps app logs/configuration in private Termux storage. The `nginx:alpine` deployment, local proxy, stop/restart, and delete path were exercised on a test tablet (Android 16, ARM64).
+The authenticated **Host** page at `/host` is served as a separate document from the home application and uses Termux PRoot-Distro to pull and run ARM64-compatible OCI images locally. It supports multiple concurrent deployments, each with its own stable deployment ID, reserved loopback host port, runtime process, logs, and `/hosted/<id>/` route. Ports are selected from 20000–29999 after checking persisted assignments, reserved YouNode services, and current listeners. Available RAM and storage warnings are advisory; device resources still limit practical capacity. The deployment uses the local SQLite database and keeps app logs/configuration in private Termux storage. The `nginx:alpine` deployment, local proxy, stop/restart, and delete path were exercised on a test tablet (Android 16, ARM64).
 
-This is not Docker-equivalent isolation: PRoot shares the host kernel/network namespace and has no CPU/RAM cgroups. OCI image ports may be directly reachable to LAN clients; source-based Node.js apps bind their assigned host ports to loopback. Only deploy trusted images; do not use it for untrusted or multi-tenant workloads. Publishing an app bypasses the MyFile password for that specific path. Existing Cloudflare Tunnel/DNS were not changed and external reachability was not verified. See [the hosting platform guide](docs/hosting-platform.md) and [execution-engine details](execution_engine/README.md).
+This is not Docker-equivalent isolation: PRoot shares the host kernel/network namespace and has no CPU/RAM cgroups. OCI image ports may be directly reachable to LAN clients; source-based Node.js apps bind their assigned host ports to loopback. Only deploy trusted images; do not use it for untrusted or multi-tenant workloads. Publishing an app bypasses the YouNode password for that specific path. Existing Cloudflare Tunnel/DNS were not changed and external reachability was not verified. See [the hosting platform guide](docs/hosting-platform.md) and [execution-engine details](execution_engine/README.md).

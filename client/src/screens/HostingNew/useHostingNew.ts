@@ -76,7 +76,7 @@ export default function useHostingNew() {
 				const accepted = await confirm({
 					title: 'Publish this application publicly?',
 					message:
-						'Public applications bypass MyFile authentication and are reachable by anyone with the link. Continue only for an application you trust.',
+						'Public applications bypass YouNode authentication and are reachable by anyone with the link. Continue only for an application you trust.',
 					confirmLabel: 'Deploy publicly',
 					danger: true,
 				});

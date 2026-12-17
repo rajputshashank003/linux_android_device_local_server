@@ -23,5 +23,5 @@ if [ -x "$MANAGER" ]; then
     # Boot recovery prioritizes the backend; build the React client separately after startup.
     MYFOREVER_SKIP_CLIENT_BUILD=1 "$PREFIX/bin/bash" "$MANAGER" start >> "$LOG" 2>&1
 else
-    printf '[%s] MyForever manager missing at configured path; no server started.\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" >> "$LOG"
+    printf '[%s] YouNode manager missing at configured path; no server started.\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" >> "$LOG"
 fi

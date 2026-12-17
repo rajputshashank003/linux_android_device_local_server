@@ -911,14 +911,14 @@ def _try_close(connection,code):
 def api_status(handler):handler.json_reply(200,MANAGER.status())
 def api_sessions(handler,owner="admin"):handler.json_reply(200,{"sessions":MANAGER.list(owner)})
 def create_session(handler,data,owner="admin"):
-    if not same_origin(handler):handler.json_reply(403,{"error":"Terminal requests must come from this MyFile site."});return
+    if not same_origin(handler):handler.json_reply(403,{"error":"Terminal requests must come from this YouNode site."});return
     if data:handler.json_reply(400,{"error":"Terminal session creation accepts no command or path."});return
     try:handler.json_reply(201,MANAGER.create(owner))
     except RuntimeError as exc:handler.json_reply(503,{"error":str(exc)})
     except OSError:handler.json_reply(503,{"error":"The Termux shell could not be started."})
 def issue_ticket(handler,data,owner="admin"):
     origin=same_origin(handler)
-    if not origin:handler.json_reply(403,{"error":"Terminal requests must come from this MyFile site."});return
+    if not origin:handler.json_reply(403,{"error":"Terminal requests must come from this YouNode site."});return
     try:
         sid=data.get("sessionId");purpose=data.get("purpose","connect")
         value=MANAGER.issue(owner,sid,purpose,origin)
@@ -933,6 +933,6 @@ def issue_ticket(handler,data,owner="admin"):
         handler.json_reply(409,{"error":str(exc)})
     except RuntimeError as exc:handler.json_reply(429,{"error":str(exc)})
 def close_session(handler,sid,owner="admin"):
-    if not same_origin(handler):handler.json_reply(403,{"error":"Terminal requests must come from this MyFile site."});return
+    if not same_origin(handler):handler.json_reply(403,{"error":"Terminal requests must come from this YouNode site."});return
     if not MANAGER.close(owner,sid):handler.json_reply(404,{"error":"Terminal session is unavailable."});return
     handler.json_reply(200,{"closed":True})

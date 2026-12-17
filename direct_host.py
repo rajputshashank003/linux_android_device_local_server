@@ -431,7 +431,7 @@ def _start_caddy(confirmation):
         return {"running": True, "pid": pid, "message": "Managed direct Caddy service is already running."}
     report = diagnose()
     if not report["localServer"]["responding"]:
-        raise RuntimeError("Existing MyForever server at port 8000 did not respond; proxy not started.")
+        raise RuntimeError("Existing YouNode server at port 8000 did not respond; proxy not started.")
     if not report["dnsMatchesObservedPublicAddress"]:
         raise RuntimeError("Dedicated DNS A/AAAA record does not match the current public address; no proxy was started and DNS was not changed.")
     conflicts = [port for port in (443, HTTP_PORT) if not _port_free(port)]
@@ -451,7 +451,7 @@ def _start_caddy(confirmation):
         log.close()
     time.sleep(.8)
     if proc.poll() is not None:
-        raise RuntimeError("Caddy exited at startup; inspect its log. MyForever and Cloudflare were not stopped.")
+        raise RuntimeError("Caddy exited at startup; inspect its log. YouNode and Cloudflare were not stopped.")
     _save(CADDY_PID, json.dumps({"pid": proc.pid}) + "\n")
     return {"running": True, "pid": proc.pid, "message": "Caddy started; public reachability and HTTPS still require external verification."}
 

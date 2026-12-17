@@ -2,7 +2,7 @@
 
 ## Project shape
 
-MyForever is a Python HTTP file server. Its default UI is the React + TypeScript client in `client/` (built locally into `client/dist`, which is not committed); the classic pages (`ui.html`, `landing.html`, `hosting.html`, `dev.html`) remain selectable with `MYFOREVER_FRONTEND=legacy` or `/ui?mode=legacy`. It is designed to run on Android through Termux, as well as ordinary Python environments. Core server code uses the Python standard library; optional document and local inference features are isolated in modules such as `agent.py`, `local_ai.py`, `rag.py`, and `health.py`.
+YouNode is a Python HTTP file server. Its default UI is the React + TypeScript client in `client/` (built locally into `client/dist`, which is not committed); the classic pages (`ui.html`, `landing.html`, `hosting.html`, `dev.html`) remain selectable with `MYFOREVER_FRONTEND=legacy` or `/ui?mode=legacy`. It is designed to run on Android through Termux, as well as ordinary Python environments. Core server code uses the Python standard library; optional document and local inference features are isolated in modules such as `agent.py`, `local_ai.py`, `rag.py`, and `health.py`.
 
 ## Preserve existing behavior
 

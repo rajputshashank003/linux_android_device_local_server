@@ -34,7 +34,7 @@ function FakeScreen({ name, title }: { name: string; title?: string }): React.JS
 
 const SCREENS = (
 	<>
-		<Route path='/admin' element={<FakeScreen name='workspace' title='Health · MyFile' />} />
+		<Route path='/admin' element={<FakeScreen name='workspace' title='Health · YouNode' />} />
 		<Route path='/agentic' element={<FakeScreen name='agentic' />} />
 		<Route path='/dev' element={<FakeScreen name='terminal' />} />
 		<Route path='/host' element={<FakeScreen name='hosting' />} />
@@ -78,12 +78,12 @@ describe('AppShell document title', () => {
 	it('leaves the workspace section title alone (regression: every section showed "Files")', () => {
 		renderAt('/admin');
 		expect(screen.getByText('workspace screen')).toBeInTheDocument();
-		expect(document.title).toBe('Health · MyFile');
+		expect(document.title).toBe('Health · YouNode');
 	});
 
 	it('titles fixed routes itself', () => {
 		renderAt('/dev');
-		expect(document.title).toBe('Terminal · MyFile');
+		expect(document.title).toBe('Terminal · YouNode');
 	});
 
 	it('marks the current area in the primary navigation, where Files is now Tools', () => {
@@ -118,7 +118,7 @@ describe('AppShell tool side panel', () => {
 		expect(within(region).getByText('Clipboard')).toBeInTheDocument(); // the section is named in the header
 		expect(screen.getByText('terminal screen')).toBeInTheDocument();
 		expect(mounts.count['terminal:page']).toBe(1);
-		expect(document.title).toBe('Terminal · MyFile');
+		expect(document.title).toBe('Terminal · YouNode');
 		expect(screen.getByRole('separator', { name: 'Resize tool panel' })).toHaveAttribute('aria-controls', 'tool-panel');
 		expect(railButton('Open Tools beside this page')).toHaveAttribute('aria-pressed', 'true');
 	});

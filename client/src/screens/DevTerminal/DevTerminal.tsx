@@ -29,7 +29,7 @@ export default function DevTerminal(): React.JSX.Element {
 					<div className='empty-state term-empty card'>
 						<TerminalSquare size={22} aria-hidden='true' />
 						<strong>Shell unavailable</strong>
-						<p>The Termux shell is not available on this server. The terminal works when MyFile runs inside Termux.</p>
+						<p>The Termux shell is not available on this server. The terminal works when YouNode runs inside Termux.</p>
 						<button type='button' className='button sm' onClick={retry}>
 							<RefreshCw size={14} aria-hidden='true' /> Check again
 						</button>

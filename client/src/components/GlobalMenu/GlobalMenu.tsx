@@ -72,7 +72,7 @@ export default function GlobalMenu(): React.JSX.Element {
 				<Menu aria-hidden='true' />
 			</button>
 			{open && (
-				<div className='global-menu-panel' role='menu' aria-label='MyFile menu'>
+				<div className='global-menu-panel' role='menu' aria-label='YouNode menu'>
 					<p className='global-menu-label'>Theme</p>
 					<div
 						className='global-menu-themes'

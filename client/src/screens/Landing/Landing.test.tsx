@@ -49,7 +49,7 @@ describe('Landing', () => {
 			expect(within(about).getByRole('heading', { name: principle.title })).toBeInTheDocument();
 		}
 		const github = document.getElementById('github') as HTMLElement;
-		expect(within(github).getByRole('heading', { name: /explore myfile on github/i })).toBeInTheDocument();
+		expect(within(github).getByRole('heading', { name: /explore younode on github/i })).toBeInTheDocument();
 		expect(within(github).getByRole('link', { name: /view repository/i })).toHaveAttribute('href', REPOSITORY_URL);
 	});
 

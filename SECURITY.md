@@ -1,6 +1,6 @@
 # Security policy
 
-MyForever serves your private files and can run a terminal and host apps on your device, so security reports are taken seriously.
+YouNode serves your private files and can run a terminal and host apps on your device, so security reports are taken seriously.
 
 ## Reporting a vulnerability
 

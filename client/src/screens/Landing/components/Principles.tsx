@@ -8,7 +8,7 @@ export default function Principles(): React.JSX.Element {
 					<span className='land-kicker'>Built for ownership</span>
 					<h2 id='land-about-title'>Your workspace, on infrastructure you control.</h2>
 					<p>
-						MyFile runs on the owner’s own machine. This page is only an introduction; file access and administration stay behind the
+						YouNode runs on the owner’s own machine. This page is only an introduction; file access and administration stay behind the
 						server’s existing authentication.
 					</p>
 				</div>

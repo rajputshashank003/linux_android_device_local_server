@@ -1,5 +1,5 @@
 /*
- * MyFile design tokens. Light is the default; [data-theme='dark'] overrides; [data-lite='true'] (low-end devices,
+ * YouNode design tokens. Light is the default; [data-theme='dark'] overrides; [data-lite='true'] (low-end devices,
  * set before first paint in index.html/admin.html) swaps glass and motion for solid, instant equivalents.
  *
  * Breakpoints (one set, use these only): 480 phone, 760 large phone / small tablet (mobile layout at or below),
