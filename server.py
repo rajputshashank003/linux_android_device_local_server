@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import socket
 import sqlite3
 import stat
 import subprocess
@@ -24,6 +25,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, urlsplit, parse_qs
 
+import handover
 import server_logs
 
 USERNAME = "admin"
@@ -209,13 +211,96 @@ def _gzipped(body, cache_key=None):
 REQUEST_QUEUE_SIZE = 64
 
 
+class _HandoverServer:
+    """Mixin for the production server: shares its port with the next server during a hand-over (SO_REUSEPORT, see
+    handover.py) and counts requests in progress, so a stopping server can finish them before it exits."""
+
+    request_queue_size = REQUEST_QUEUE_SIZE
+
+    def __init__(self, *args, **kwargs):
+        self._active_lock = threading.Lock()
+        self._active = 0
+        self._long_lived = set()
+        self.reuse_port = False
+        super().__init__(*args, **kwargs)
+
+    def server_bind(self):
+        self.reuse_port = handover.enable_reuse_port(self.socket)
+        super().server_bind()
+
+    def process_request_thread(self, request, client_address):
+        with self._active_lock:
+            self._active += 1
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            with self._active_lock:
+                self._active -= 1
+                self._long_lived.discard(threading.get_ident())
+
+    def mark_long_lived(self):
+        """A WebSocket: it reconnects on its own, so draining does not wait for it."""
+        with self._active_lock:
+            self._long_lived.add(threading.get_ident())
+
+    def busy(self):
+        """Ordinary requests still running (WebSockets excluded)."""
+        with self._active_lock:
+            return max(0, self._active - len(self._long_lived))
+
+    def stop_accepting(self):
+        """Take the connections already queued on this socket, then close it, so the next server gets every new one."""
+        try:
+            self.socket.setblocking(False)
+            while True:
+                try:
+                    request, client_address = self.socket.accept()
+                except (BlockingIOError, InterruptedError):
+                    break
+                request.setblocking(True)
+                if self.verify_request(request, client_address):
+                    self.process_request(request, client_address)
+                else:
+                    self.shutdown_request(request)
+        except OSError:
+            pass
+        try:
+            self.socket.close()
+        except OSError:
+            pass
+
+    def drain(self, timeout):
+        """Wait (at most `timeout` seconds) for ordinary requests to finish. Returns how many were still running."""
+        deadline = time.monotonic() + timeout
+        while self.busy() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        return self.busy()
+
+
 def MyForeverHTTPServer(address, handler):
-    """The module's ThreadingHTTPServer with a deeper accept queue: a page load opens many parallel requests, and the
-    default queue of 5 can refuse some. Looked up by name at call time, so tests can still replace that class."""
+    """The module's ThreadingHTTPServer with a deeper accept queue (a page load opens many parallel requests, and the
+    default queue of 5 can refuse some) and hand-over support. Looked up by name at call time, so tests can still
+    replace that class."""
     base = ThreadingHTTPServer
     if isinstance(base, type):
-        base = type("MyForeverHTTPServer", (base,), {"request_queue_size": REQUEST_QUEUE_SIZE})
+        base = type("MyForeverHTTPServer", (_HandoverServer, base), {})
     return base(address, handler)
+
+
+def _long_lived(handler):
+    mark = getattr(handler.server, "mark_long_lived", None)
+    if mark:
+        mark()
+
+
+def port_in_use(host, port):
+    """True when something already answers on host:port (another YouNode server, before a hand-over)."""
+    probe = "127.0.0.1" if host in ("0.0.0.0", "") else ("::1" if host == "::" else host)
+    try:
+        with socket.create_connection((probe, port), timeout=1):
+            return True
+    except OSError:
+        return False
 
 
 class FileHandler(BaseHTTPRequestHandler):
@@ -340,6 +425,7 @@ class FileHandler(BaseHTTPRequestHandler):
         route = urlsplit(self.path)
         if route.path == "/ws/dev":
             import dev_terminal
+            _long_lived(self)
             dev_terminal.websocket(self)
             return
         import frontend_serving
@@ -538,6 +624,7 @@ class FileHandler(BaseHTTPRequestHandler):
             self.serve_pdfjs_asset(route.path)
         elif route.path == "/ws/chat":
             from chat import handle_websocket
+            _long_lived(self)
             handle_websocket(self)
         elif route.path in ("/api/clipboard", "/api/clipboard/history", "/api/clipboard/folders") or CLIPBOARD_ROUTE.fullmatch(route.path):
             self.clipboard_get(route)
@@ -1557,36 +1644,72 @@ def main():
     if notice:
         print(f"[WARN] {notice}", flush=True)
     try:
-        server = MyForeverHTTPServer((args.host, args.port), FileHandler)
-    except OSError as exc:
-        raise SystemExit(f"Could not bind server: {exc}")
-    server.password = password
-    try:
         # Keep the in-process terminal gateway available with the supervised
         # server. Import failure must not prevent ordinary file hosting.
         import dev_terminal  # noqa: F401
     except Exception as exc:
         print(f"[WARN] Dev terminal gateway unavailable: {type(exc).__name__}", flush=True)
+    def recover_hosted_apps(wait):
+        # Run-once work: during a hand-over the previous server holds the primary lock until it has drained.
+        if wait:
+            handover.acquire_primary(block=True)
+        try:
+            import hosting
+            recovered=hosting.recover_applications()
+            if recovered:print(f"Recovered {len(recovered)} previously active hosted application(s).",flush=True)
+        except Exception as exc:
+            print(f"[WARN] Hosted application recovery unavailable: {type(exc).__name__}",flush=True)
+    if handover.acquire_primary(block=False):
+        recover_hosted_apps(False)
+    else:
+        print("Waiting for the previous server to finish before recovering hosted applications.", flush=True)
+        threading.Thread(target=recover_hosted_apps, args=(True,), name="myforever-primary-wait", daemon=True).start()
+    stopping = threading.Event()
+    listening = {}
+
+    def request_stop(_signum, _frame):
+        # SIGTERM (the supervisor, a hand-over): stop serving and drain instead of dying mid-request.
+        if "server" not in listening:
+            raise SystemExit(0)
+        if not stopping.is_set():
+            stopping.set()
+            threading.Thread(target=listening["server"].shutdown, name="myforever-stop", daemon=True).start()
+
+    import signal
+    signal.signal(signal.SIGTERM, request_stop)
+    # Bind last: during a hand-over the port is shared, so a connection that reaches this socket must not wait on
+    # imports or recovery. With SO_REUSEPORT a second server could also bind the port silently and split the
+    # traffic; only a hand-over (started by the supervisor with a ready file) may do that, anything else is refused.
+    if handover.supported() and not os.environ.get(handover.READY_ENV) and port_in_use(args.host, args.port):
+        raise SystemExit(f"Could not bind server: port {args.port} is already in use by another server.")
     try:
-        import hosting
-        recovered=hosting.recover_applications()
-        if recovered:print(f"Recovered {len(recovered)} previously active hosted application(s).",flush=True)
-    except Exception as exc:
-        print(f"[WARN] Hosted application recovery unavailable: {type(exc).__name__}",flush=True)
+        server = MyForeverHTTPServer((args.host, args.port), FileHandler)
+    except OSError as exc:
+        raise SystemExit(f"Could not bind server: {exc}")
+    server.password = password
+    listening["server"] = server
     print(f"Serving {ROOT} on {args.host}:{args.port}")
     print("Open http://127.0.0.1:%d/ on this device." % args.port)
     if args.host in ("0.0.0.0", "::"):
         print("For other LAN devices, use this device's Wi-Fi IP and the same port.")
-    print(f"Sign in as {USERNAME}. Press Ctrl+C to stop.")
+    print(f"Sign in as {USERNAME}. Press Ctrl+C to stop.", flush=True)
+    handover.announce_ready()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\nStopping server.")
     finally:
         import sys
+        # Terminal sockets first (close 1012: the browser reconnects at once, to the next server); the shells keep
+        # running in the shell host.
         terminal = sys.modules.get("dev_terminal")
         if terminal is not None:
             terminal.shutdown()
+        server.stop_accepting()
+        left = server.drain(handover.DRAIN_SECONDS)
+        if stopping.is_set():
+            print(f"Stopped serving; {left} request(s) were still running after {handover.DRAIN_SECONDS:g}s." if left
+                  else "Stopped serving after finishing the requests in progress.", flush=True)
         server.server_close()
 
 

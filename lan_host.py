@@ -24,6 +24,7 @@ from urllib.parse import urlsplit
 
 from reliability_state import ReliabilityState, describe_last_seen, detect_unclean_stop, pause_gap
 from lan_network import current_wifi_ipv4
+import handover
 
 ROOT = Path(__file__).resolve().parent
 def _int_setting(name, default, minimum, maximum):
@@ -510,7 +511,7 @@ def ensure_server(manage_server, previous_identity=None):
         raise
 
 
-def stop(proc):
+def stop(proc, timeout=5):
     if proc is None:
         return
     if proc.poll() is not None:
@@ -520,7 +521,7 @@ def stop(proc):
         return
     proc.terminate()
     try:
-        proc.wait(timeout=5)
+        proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         proc.kill()
         proc.wait(timeout=3)
@@ -528,6 +529,48 @@ def stop(proc):
         close = getattr(proc, "close", None)
         if close:
             close()
+
+
+HANDOVER_STOP_GRACE = 10  # seconds beyond the old server's own drain before it is killed
+
+
+def handover_server(old, start_timeout=SERVER_START_TIMEOUT, popen=subprocess.Popen, sleep=time.sleep):
+    """Zero-downtime restart: start the next server.py while `old` keeps serving, wait until it says it is ready
+    (handover.py), then stop `old` (SIGTERM: it stops accepting and drains). Returns (process, outcome, message);
+    on any failure the new process is stopped and `old` is returned, still serving."""
+    started = time.monotonic()
+    ready_file = handover.state_dir() / f"server-ready-{os.getpid()}.json"
+    try:
+        ready_file.unlink()
+    except OSError:
+        pass
+    env = dict(os.environ)
+    env[handover.READY_ENV] = str(ready_file)
+    try:
+        new = popen([sys.executable, "-u", str(ROOT / "server.py")], cwd=ROOT, env=env)
+    except OSError as exc:
+        return old, "failed", f"Could not start the new server ({type(exc).__name__}); the current one keeps serving."
+    try:
+        deadline = time.monotonic() + start_timeout
+        while True:
+            if new.poll() is not None:
+                stop(new)
+                return old, "failed", (f"The new server exited during startup (status {new.returncode}); "
+                                       "the current one keeps serving. Check the server output.")
+            if handover.ready_pid(ready_file) == new.pid:
+                break
+            if time.monotonic() >= deadline:
+                stop(new)
+                return old, "failed", (f"The new server was not ready within {start_timeout}s; "
+                                       "the current one keeps serving.")
+            sleep(0.2)
+    finally:
+        try:
+            ready_file.unlink()
+        except OSError:
+            pass
+    stop(old, timeout=handover.DRAIN_SECONDS + HANDOVER_STOP_GRACE)
+    return new, "ok", f"Handed over to the new server in {time.monotonic() - started:.1f}s without closing port 8000."
 
 
 def proxy_response(address):
@@ -855,6 +898,8 @@ def main():
         else:
             print("Persistent shared storage is accessible.", flush=True)
         pty_host = start_pty_host() if args.manage_server else None
+        if args.manage_server:
+            handover.announce_supervisor(os.getpid())
         pty_host_retry_at = time.monotonic() + PTY_HOST_RETRY_SECONDS
         try:
             server = ensure_server(args.manage_server, previous_pids.get("backend"))
@@ -896,7 +941,26 @@ def main():
                 journal.update(lastHeartbeat=last_heartbeat)
             if restart_requested:
                 restart_requested = False
-                if owns_server and server is not None:
+                if owns_server and server is not None and handover.supported():
+                    print("Requested file-server restart; starting the new server beside the current one (hand-over).", flush=True)
+                    old_pid = server.pid
+                    began = time.monotonic()
+                    server, outcome, message = handover_server(server)
+                    handover.record_result(outcome, message, old_pid=old_pid, new_pid=server.pid,
+                                           seconds=round(time.monotonic() - began, 1))
+                    journal.record_event("INFO" if outcome == "ok" else "ERROR", "backend",
+                                         "handover_succeeded" if outcome == "ok" else "handover_failed", message)
+                    print(message, flush=True)
+                    if outcome == "ok":
+                        previous_pids["backend"] = process_identity(server)
+                        record_managed_pids()
+                        server_started_at = time.monotonic()
+                        stable_uptime_recorded = False
+                        restart_count = 0
+                        health_failures = 0
+                elif owns_server and server is not None:
+                    handover.record_result("restarting", "Hand-over unavailable; stopping and starting the server.",
+                                           old_pid=server.pid)
                     print("Requested file-server restart; stopping only the server child managed by this supervisor.", flush=True)
                     stop(server)
                     server = None
@@ -938,6 +1002,9 @@ def main():
                                        serviceState={"overall": "DEGRADED", "backend": "healthy", "database": "checking", "tunnel": "unchanged"})
                         journal.record_event("INFO", "backend", "recovery_succeeded", "Managed backend HTTP listener recovered.")
                         print("Managed file server recovered and is responding on port 8000.", flush=True)
+                        if (handover.read_json(handover.result_path()) or {}).get("outcome") == "restarting":
+                            handover.record_result("ok", "Stopped and started the server (hand-over unavailable).",
+                                                   new_pid=server.pid)
                     else:
                         server_retry_at = now + POLL_SECONDS
                 except RuntimeError as exc:

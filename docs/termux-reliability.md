@@ -37,11 +37,49 @@ The state journal stores no prompts, user content, database paths, passwords, AP
 ## Terminal shells survive backend restarts
 
 - **Process model.** `lan_host.py` starts `pty_host.py` (the shell host) before `server.py`. The host owns the terminal shells (PTYs), their 1 MiB output buffers with sequence numbers and terminal modes. The server keeps tickets, controller leases, sign-in renewal, flow control and the browser WebSocket, and mirrors each shell's output from the host (`RemoteSession` in `dev_terminal.py`).
-- **Restart.** When the backend restarts (crash, failed health checks, `myforever_service.sh restart` (restarts the server only), a server-only deploy), the new server lists the host's shells, mirrors them again, and browsers reconnect and resume from their last sequence number. Running commands (Codex, builds) keep running.
+- **Restart.** When the backend restarts (crash, failed health checks, `myforever_service.sh restart`/`deploy` (a hand-over: see "Zero-downtime restarts and deploys"), a server-only deploy), the new server lists the host's shells, mirrors them again, and browsers reconnect and resume from their last sequence number. Running commands (Codex, builds) keep running.
 - **What still ends shells.** Stopping the whole service (`myforever_service.sh stop`), the host exiting or being killed, Android killing Termux, a reboot, and **a deploy that changes `pty_host.py`, `pty_protocol.py` or the `Session` class in `dev_terminal.py`**: restart the supervisor for those (`stop` then `start`, from the Termux app), which ends every shell. A deploy that changes only other server files keeps them.
 - **Security.** The host listens only on a Unix socket (`~/.local/state/myforever/pty-host.sock`, mode 0600 in a 0700 directory), never a TCP port. The server connects only to a socket owned by the same user in a private directory, and only when both speak the same protocol version (`pty_protocol.PROTOCOL`). On Linux the host also checks the connecting process's user. Server secrets are removed from the host's environment.
 - **Fallback.** Without a host (`MYFOREVER_PTY_HOST=0`, `pty_host.py` missing, a different protocol version, or the server started without the supervisor) the server runs shells itself, as before, and they end with it. `GET /api/dev/status` reports `persistentSessions`.
 - **Supervision.** If the host exits, the supervisor records a `shell_host_exited` WARN and starts it again. A host left running by a supervisor that was killed is kept, with its shells, and stopped with the service.
+
+## Zero-downtime restarts and deploys
+
+- **Hand-over.** `myforever_service.sh restart`/`deploy` send SIGUSR1 to the supervisor. Instead of stopping
+  `server.py` and then starting a new one (port 8000 closed for several seconds), `lan_host.handover_server` starts
+  the new server first with `MYFOREVER_READY_FILE` set. Both servers listen on port 8000 at once (`SO_REUSEPORT`,
+  `handover.enable_reuse_port`). The new server binds as its last startup step, after imports and the database, and
+  writes the ready file (its pid) just before serving. Only then does the supervisor send SIGTERM to the old server.
+- **Drain.** On SIGTERM `server.py` stops its accept loop, closes terminal sockets with 1012 (browsers reconnect at
+  once, to the new server; shells keep running in the shell host), takes any connections already queued on its socket
+  and then closes it, and waits up to `MYFOREVER_DRAIN_SECONDS` (default 15, 1–60) for ordinary requests in progress
+  (uploads, downloads, API calls) to finish. WebSockets are not waited for; they reconnect. The supervisor kills the
+  old process only if it is still running 10 s after that.
+- **Failure keeps the old server.** If the new server exits during startup or is not ready within
+  `SERVER_START_TIMEOUT` (120 s), it is stopped and the old server keeps serving: a broken deploy no longer causes an
+  outage. The outcome is in `~/.local/state/myforever/handover.json` (outcome, message, pids, seconds; no secrets) and
+  the journal (`handover_succeeded` / `handover_failed`).
+- **Run once.** Hosted-app recovery waits for the primary lock (`server-primary.lock`, `fcntl.flock`), which the old
+  server holds until it exits, so the two servers never recover apps at the same time. SQLite is already in WAL mode
+  with a 5 s busy timeout, so the brief overlap is safe.
+- **No accidental twins.** With `SO_REUSEPORT` a second server could share the port silently. `server.py` refuses to
+  start when the port already answers, unless the supervisor started it for a hand-over (ready file set).
+- **Deploy.** `deploy` refuses when tracked files have local changes, runs `git pull --ff-only`, compiles the changed
+  Python files (a file that does not compile stops the deploy before any restart and prints the `git reset --hard`
+  to go back), rebuilds the client only when `client/` changed, then hands over and reports the result. It lists
+  changed supervisor/shell-host files, which need a full restart (ends shells) to take effect.
+- **Old browser tabs.** `scripts/build_client.sh` keeps the previous build's files (from its manifest, one build back)
+  beside the new ones, so a page opened before a deploy can still load screens it has not opened yet.
+- **Compatibility.** The supervisor writes `supervisor.json` (pid, `handover`) at start; `restart`/`deploy` use the
+  old stop-then-start, with a message, when the running supervisor predates hand-over or the system has no
+  `SO_REUSEPORT`. `MYFOREVER_HANDOVER=0` turns hand-over off. Windows has neither and keeps the old behaviour.
+- **Limits.** On Linux, a connection that arrives in the microseconds between the old server's last accept and its
+  close is reset (the kernel cannot move it to the other socket without the root-only `net.ipv4.tcp_migrate_req`);
+  browsers and cloudflared retry such a request. The supervisor, the shell host and Android killing Termux are not
+  covered.
+- **Verified** on macOS with the real supervisor and shell host: hand-over in 0.3 s, 1,851 requests during the switch
+  with none failed, and a shell loop kept counting and was listed by the new server. Not yet verified on the Android
+  tablet. Tests: `tests/test_handover.py`, `tests/test_deploy_command.py`.
 
 ## Outage recording
 

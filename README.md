@@ -73,10 +73,15 @@ bash start_myserver.sh             # detached persistent supervisor
 bash myforever_service.sh status
 bash myforever_service.sh health  # authenticated API/database, memory, storage, tunnel metrics
 bash myforever_service.sh logs
-bash myforever_service.sh restart  # restarts only its managed file-server child
+bash myforever_service.sh restart  # restarts only the file server, without downtime (hand-over)
+bash myforever_service.sh deploy   # git pull --ff-only, check, rebuild the client if needed, restart without downtime
 bash myforever_service.sh recovery-test # intentionally restarts the managed backend and waits for health
 bash myforever_service.sh stop     # stops its supervisor and owned children
 ```
+
+### Updating without downtime
+
+`bash myforever_service.sh deploy` pulls the latest code, checks that the changed Python files compile, rebuilds the React client if it changed (the current build is served until the new one is ready), then restarts the server with a **hand-over**: the new server starts beside the old one on port 8000 and the old one stops only once the new one is ready, finishing the requests it was serving. The site never refuses a request, terminal shells keep running (a browser terminal reconnects within a second or two), and a new server that fails to start is stopped while the old one keeps serving. It is safe to run from the browser terminal, for example by asking Codex to deploy. Changes to the supervisor or the terminal shell host (`lan_host.py`, `pty_host.py`, `pty_protocol.py`, `dev_terminal.py`, `reliability_state.py`, `lan_network.py`, `handover.py`) take full effect only after a full restart (`stop`, then `start`, from the Termux app), which ends open shells; `deploy` says when that is needed. The first deploy of this feature itself is restarted the old way; restart the supervisor once to enable hand-overs. Details: docs/termux-reliability.md, "Zero-downtime restarts and deploys".
 
 For an interactive foreground supervisor, use `bash start_myserver.sh --foreground`. `bash run_myforever.sh` remains the standalone foreground server command; it is not crash-supervised and does not start the LAN/tunnel manager.
 

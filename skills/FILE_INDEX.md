@@ -17,6 +17,7 @@
 | chat.py | Authenticated in-memory WebSocket chat; server pings every 25 s and drops dead or stalled peers. |
 | jobs.py | In-memory background jobs for slow POSTs (`"async": true`, GET /api/jobs/<id>), so AI answers outlast the proxy's 100 s limit. |
 | dev_terminal.py | PTY, ticket/session manager, WebSocket protocol and cleanup; `RemoteSession` mirrors a shell kept by the shell host. |
+| handover.py | Zero-downtime restarts: SO_REUSEPORT, ready file, primary lock, handover.json result, supervisor.json capability. |
 | pty_host.py | Shell host started by lan_host.py: owns the PTYs so terminals survive server restarts; Unix socket only. |
 | pty_protocol.py | Framing, socket path and safety checks shared by the shell host and the server. |
 | hosting.py, hosting_registry.py, hosting_runtimes.py | Validation, Docker Hub manifest preflight, runtime adapter, app lifecycle and proxy. |
@@ -90,7 +91,7 @@
 
 ## Tests and docs
 
-test_platform.py covers routes/auth/files/DB/health/RAG; test_local_ai.py covers local model workflows; test_hosting.py covers deployment validation/lifecycle; test_dev_terminal.py covers PTY/tickets/reconnect; test_execution_engine.py covers controlled probes; test_server_logs.py covers redaction; test_termux_persistence.py covers supervisor policy; test_outage_recorder.py covers heartbeat, kill and pause detection and the Logs page outage sources; test_pty_host.py covers the shell host (restart survival, protocol, socket safety, supervision); test_jobs.py and test_backend_hot_paths.py cover background jobs and the S2 hot paths. Full tests live in tests/.
+test_platform.py covers routes/auth/files/DB/health/RAG; test_local_ai.py covers local model workflows; test_hosting.py covers deployment validation/lifecycle; test_dev_terminal.py covers PTY/tickets/reconnect; test_execution_engine.py covers controlled probes; test_server_logs.py covers redaction; test_termux_persistence.py covers supervisor policy; test_outage_recorder.py covers heartbeat, kill and pause detection and the Logs page outage sources; test_pty_host.py covers the shell host (restart survival, protocol, socket safety, supervision); test_handover.py covers zero-downtime hand-overs with two real servers under load, a shell through a hand-over, draining and supervisor decisions; test_deploy_command.py covers `myforever_service.sh deploy`/`restart`; test_jobs.py and test_backend_hot_paths.py cover background jobs and the S2 hot paths. Full tests live in tests/.
 
 README.md is end-user setup; context.md is historical handoff; docs/ contains hosting/security/reliability reports. Verify historical claims before presenting them as current.
 
