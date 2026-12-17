@@ -84,10 +84,15 @@ The state journal stores no prompts, user content, database paths, passwords, AP
 - **Compatibility.** The supervisor writes `supervisor.json` (pid, `handover`) at start; `restart`/`deploy` use the
   old stop-then-start, with a message, when the running supervisor predates hand-over or the system has no
   `SO_REUSEPORT`. `MYFOREVER_HANDOVER=0` turns hand-over off. Windows has neither and keeps the old behaviour.
-- **Limits.** On Linux, a connection that arrives in the microseconds between the old server's last accept and its
-  close is reset (the kernel cannot move it to the other socket without the root-only `net.ipv4.tcp_migrate_req`);
-  browsers and cloudflared retry such a request. The supervisor, the shell host and Android killing Termux are not
-  covered.
+- **No connection caught in the closing socket (Linux).** The kernel spreads new connections over both sockets, and
+  one queued on the old socket in the instant it closes is reset (CI hit this once in a few thousand requests). The new
+  server therefore attaches a one-instruction classic BPF program to the port's `SO_REUSEPORT` group
+  (`handover.steer_new_connections`, `SO_ATTACH_REUSEPORT_CBPF`, unprivileged) that sends every new connection to it,
+  so the old socket receives none before it closes. Measured: without it the old socket took 34 of 64 new
+  connections, with it none. Once the old socket is gone the program falls back to the kernel's normal choice. Where
+  it is unavailable the hand-over still works, with that rare reset (browsers and cloudflared retry). macOS never
+  showed it.
+- **Limits.** The supervisor, the shell host and Android killing Termux are not covered.
 - **Memory.** Each server uses about 40 MB after start (measured on Linux), so the overlap costs about 40 MB more
   for a second, or for as long as the old server finishes AI answers.
 - **Verified** with the real supervisor and shell host on macOS (hand-over in 0.3 s, 1,851 requests during the switch,

@@ -1691,6 +1691,9 @@ def main():
         raise SystemExit(f"Could not bind server: {exc}")
     server.password = password
     listening["server"] = server
+    if os.environ.get(handover.READY_ENV):
+        # Linux: new connections now come only to this server, so none can be caught in the old one's closing queue.
+        handover.steer_new_connections(server.socket)
     print(f"Serving {ROOT} on {args.host}:{args.port}")
     print("Open http://127.0.0.1:%d/ on this device." % args.port)
     if args.host in ("0.0.0.0", "::"):

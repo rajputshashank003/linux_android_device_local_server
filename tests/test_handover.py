@@ -364,6 +364,60 @@ class DrainTests(unittest.TestCase):
             httpd.server_close()
 
 
+@unittest.skipUnless(sys.platform.startswith("linux") and SUPPORTED, "SO_REUSEPORT steering is Linux-only")
+class SteeringTests(unittest.TestCase):
+    """Closes the Linux race CI hit: a connection queued on the old socket as it closes is reset."""
+
+    def listener(self, port=0):
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.addCleanup(sock.close)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+        sock.bind(("127.0.0.1", port))
+        sock.listen(128)
+        sock.setblocking(False)
+        return sock
+
+    def queued(self, sock):
+        count = 0
+        while True:
+            try:
+                conn, _ = sock.accept()
+            except BlockingIOError:
+                return count
+            conn.close()
+            count += 1
+
+    def test_new_connections_go_only_to_the_new_socket(self):
+        old = self.listener()
+        port = old.getsockname()[1]
+        new = self.listener(port)
+        self.assertTrue(handover.steer_new_connections(new))
+        clients = []
+        for _ in range(64):  # different source ports: without steering about half would land on the old socket
+            client = socket.create_connection(("127.0.0.1", port), timeout=2)
+            clients.append(client)
+        time.sleep(0.2)
+        try:
+            self.assertEqual(self.queued(old), 0, "the old socket must receive no new connections")
+            self.assertEqual(self.queued(new), 64)
+        finally:
+            for client in clients:
+                client.close()
+
+    def test_steering_is_harmless_once_the_old_socket_closes(self):
+        old = self.listener()
+        port = old.getsockname()[1]
+        new = self.listener(port)
+        self.assertTrue(handover.steer_new_connections(new))
+        old.close()
+        client = socket.create_connection(("127.0.0.1", port), timeout=2)
+        time.sleep(0.1)
+        try:
+            self.assertEqual(self.queued(new), 1)
+        finally:
+            client.close()
+
+
 class FakeProc:
     def __init__(self, pid, exit_after=None):
         self.pid, self.returncode, self.exit_after, self.terminated, self.polls = pid, None, exit_after, False, 0

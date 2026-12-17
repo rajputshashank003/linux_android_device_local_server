@@ -53,6 +53,37 @@ def enable_reuse_port(sock: socket.socket) -> bool:
         return False
 
 
+# Linux SO_ATTACH_REUSEPORT_CBPF (include/uapi/asm-generic/socket.h); Python's socket module does not export it.
+_SO_ATTACH_REUSEPORT_CBPF = 51
+_steer_program = None  # kept alive: the kernel copies it, but the buffer must exist during setsockopt
+
+
+def steer_new_connections(sock: socket.socket) -> bool:
+    """Linux only, during a hand-over: send every new connection on the shared port to this (the new) socket.
+
+    Without this the kernel spreads new connections over both sockets, and one that lands in the old server's queue
+    in the instant between its last accept and its close is reset (seen on CI). A one-instruction classic BPF program
+    attached to the port's SO_REUSEPORT group returns index 1: the newer of the two sockets (sockets are indexed in
+    the order they joined). Once the old socket closes the group has one socket, index 1 is out of range and the
+    kernel falls back to its normal choice, so the program is harmless afterwards; the next hand-over replaces it.
+    Unprivileged. Returns False (and changes nothing) where unsupported."""
+    global _steer_program
+    if not sys.platform.startswith("linux") or not supported():
+        return False
+    try:
+        import ctypes
+        import struct
+        # struct sock_filter {u16 code; u8 jt; u8 jf; u32 k}: BPF_RET | BPF_K (0x06) with k = 1.
+        program = ctypes.create_string_buffer(struct.pack("HBBI", 0x06, 0, 0, 1))
+        # struct sock_fprog {unsigned short len; struct sock_filter *filter} with native alignment.
+        fprog = struct.pack("@HP", 1, ctypes.addressof(program))
+        sock.setsockopt(socket.SOL_SOCKET, _SO_ATTACH_REUSEPORT_CBPF, fprog)
+    except (OSError, ImportError, ValueError):
+        return False
+    _steer_program = program
+    return True
+
+
 def acquire_primary(block: bool = True) -> bool:
     """Take the machine-wide primary lock (held until this process exits). The previous server keeps it while it
     drains, so run-once work in the new server starts only after the old one is gone."""
