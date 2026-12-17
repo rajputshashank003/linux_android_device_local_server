@@ -1,0 +1,67 @@
+[
+ {
+  "id": "l01",
+  "at": 0.6,
+  "text": "That old phone in your drawer… is your new server."
+ },
+ {
+  "id": "l02",
+  "at": 6.0,
+  "text": "Meet YouNode."
+ },
+ {
+  "id": "l03c",
+  "at": 8.9,
+  "text": "Install Termux. Ask Codex to set it up… or run one command. Pure Python. No root. No database."
+ },
+ {
+  "id": "l04",
+  "at": 19.3,
+  "text": "Your files, in any browser, behind your own sign-in."
+ },
+ {
+  "id": "l05",
+  "at": 25.7,
+  "text": "Copy on your laptop… paste on your phone."
+ },
+ {
+  "id": "l06",
+  "at": 30.6,
+  "text": "An agent that reads your files and your clipboard… on your device, or with your own key."
+ },
+ {
+  "id": "l06k",
+  "at": 38.8,
+  "text": "Drop in your PDFs and documents… and it becomes your own knowledge base."
+ },
+ {
+  "id": "l07",
+  "at": 44.8,
+  "text": "Every tool, side by side. Files, chat and a real terminal, at once."
+ },
+ {
+  "id": "l08",
+  "at": 53.8,
+  "text": "Host your apps. Reach them from anywhere."
+ },
+ {
+  "id": "l09",
+  "at": 58.2,
+  "text": "If something crashes… it restarts itself."
+ },
+ {
+  "id": "l11p",
+  "at": 62.3,
+  "text": "It's your own private drive. Your data stays at your place… and it reaches you anywhere in the world."
+ },
+ {
+  "id": "l10p",
+  "at": 69.7,
+  "text": "Open source. Self-hosted. Private. Yours."
+ },
+ {
+  "id": "l12e",
+  "at": 75.2,
+  "text": "YouNode. Get it on GitHub, at rajput shashank zero zero three."
+ }
+]
