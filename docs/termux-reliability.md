@@ -53,8 +53,19 @@ The state journal stores no prompts, user content, database paths, passwords, AP
 - **Drain.** On SIGTERM `server.py` stops its accept loop, closes terminal sockets with 1012 (browsers reconnect at
   once, to the new server; shells keep running in the shell host), takes any connections already queued on its socket
   and then closes it, and waits up to `MYFOREVER_DRAIN_SECONDS` (default 15, 1–60) for ordinary requests in progress
-  (uploads, downloads, API calls) to finish. WebSockets are not waited for; they reconnect. The supervisor kills the
-  old process only if it is still running 10 s after that.
+  (uploads, downloads, API calls) to finish. WebSockets are not waited for; they reconnect.
+- **AI answers in progress.** Slow AI requests run as background jobs (`jobs.py`) that live in one server's memory,
+  while the browser polls `/api/jobs/<id>`. On SIGTERM the old server writes every job it knows to a private file
+  (`~/.local/state/myforever/jobs/<id>.json`, mode 0600) before it stops answering, keeps running until its jobs
+  finish (at most `MYFOREVER_JOB_DRAIN_SECONDS`, default 600, 0–900; it no longer holds the port), and writes each
+  result as it finishes. The new server answers polls for those ids from the files, and with 503 (the browser retries)
+  while the previous server is still running and may own the job. Files are removed 10 minutes after the result, or
+  when their server ended without finishing. Local models run in their own detached `llama-server`, which the new
+  server finds again, so a hand-over does not unload them.
+- **The supervisor does not wait for the old server.** It sends SIGTERM and moves on (`lan_host.retire`); each pass
+  of its loop forgets old servers that exited and kills one still running past its drain, job drain and a 10 s grace
+  (`reap_retired`). Stopping the supervisor stops them too. `restart`/`deploy` therefore return as soon as the new
+  server serves.
 - **Failure keeps the old server.** If the new server exits during startup or is not ready within
   `SERVER_START_TIMEOUT` (120 s), it is stopped and the old server keeps serving: a broken deploy no longer causes an
   outage. The outcome is in `~/.local/state/myforever/handover.json` (outcome, message, pids, seconds; no secrets) and
@@ -77,9 +88,15 @@ The state journal stores no prompts, user content, database paths, passwords, AP
   close is reset (the kernel cannot move it to the other socket without the root-only `net.ipv4.tcp_migrate_req`);
   browsers and cloudflared retry such a request. The supervisor, the shell host and Android killing Termux are not
   covered.
-- **Verified** on macOS with the real supervisor and shell host: hand-over in 0.3 s, 1,851 requests during the switch
-  with none failed, and a shell loop kept counting and was listed by the new server. Not yet verified on the Android
-  tablet. Tests: `tests/test_handover.py`, `tests/test_deploy_command.py`.
+- **Memory.** Each server uses about 40 MB after start (measured on Linux), so the overlap costs about 40 MB more
+  for a second, or for as long as the old server finishes AI answers.
+- **Verified** with the real supervisor and shell host on macOS (hand-over in 0.3 s, 1,851 requests during the switch,
+  none failed) and on Linux 6.12 in a container (0.4 s, 2,062 requests, none failed); in both a shell loop kept
+  counting and was listed by the new server. On Linux, 20 hand-overs in a row under 8 busy clients answered 23,444
+  requests with none failed. A background job started on the old server was answered after the hand-over with no
+  poll told it was gone. `deploy` finishes cleanly when the pull rewrites `myforever_service.sh` itself (git replaces
+  the file, so the running bash keeps reading the old one). Not yet verified on the Android tablet. Tests:
+  `tests/test_handover.py`, `tests/test_deploy_command.py`.
 
 ## Outage recording
 

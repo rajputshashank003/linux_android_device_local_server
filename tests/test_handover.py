@@ -123,6 +123,73 @@ class RealServerHandoverTests(unittest.TestCase):
         output = old.stdout.read().decode(errors="replace")
         self.assertIn("Stopped serving", output)
 
+    def test_background_job_survives_the_handover(self):
+        """An AI answer running as a background job on the old server is still answered after the hand-over: the
+        browser's polls reach the new server, which answers 503 (retry) until the old one hands the result over."""
+        import base64
+        import json
+        launcher = Path(self.tmp.name) / "slow_job_server.py"
+        launcher.write_text(
+            "import sys, time\n"
+            f"sys.path.insert(0, {str(ROOT)!r})\n"
+            "import server\n"
+            "def slow(self, route, data):\n"
+            "    time.sleep(float(data.get('seconds', 3)))\n"
+            "    self.json_reply(200, {'answer': 'finished', 'pid': __import__('os').getpid()})\n"
+            "server.FileHandler.handle_post = slow\n"
+            "sys.argv = ['server.py'] + sys.argv[1:]\n"
+            "server.main()\n")
+        auth = {"Authorization": "Basic " + base64.b64encode(b"admin:handover-test-password").decode()}
+
+        def start(ready=None):
+            env = dict(self.env)
+            if ready:
+                env[handover.READY_ENV] = str(ready)
+            proc = subprocess.Popen([sys.executable, "-u", str(launcher), "--host", "127.0.0.1", "--port", str(self.port)],
+                                    cwd=ROOT, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                    stderr=subprocess.STDOUT)
+            self.procs.append(proc)
+            return proc
+
+        def call(method, path, body=None):
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            try:
+                headers = dict(auth, Origin=f"http://127.0.0.1:{self.port}", Host=f"127.0.0.1:{self.port}")
+                if body is not None:
+                    headers["Content-Type"] = "application/json"
+                conn.request(method, path, body=json.dumps(body) if body is not None else None, headers=headers)
+                response = conn.getresponse()
+                return response.status, json.loads(response.read() or b"{}")
+            finally:
+                conn.close()
+
+        old = start()
+        self.assertTrue(self.wait_until(self.serving), "first server never answered")
+        status, reply = call("POST", "/api/local-ai/chat", {"async": True, "seconds": 4})
+        self.assertEqual(status, 202, reply)
+        job = reply["jobId"]
+        ready = Path(self.tmp.name) / "state" / "ready.json"
+        new = start(ready)
+        self.assertTrue(self.wait_until(lambda: handover.ready_pid(ready) == new.pid), "new server never said it was ready")
+        old.send_signal(signal.SIGTERM)
+        seen, result = set(), None
+        deadline = time.monotonic() + 30
+        while time.monotonic() < deadline:
+            status, body = call("GET", f"/api/jobs/{job}")
+            seen.add(status)
+            if status == 200 and body.get("state") == "done":
+                result = body
+                break
+            time.sleep(0.1)
+        self.assertNotIn(404, seen, "a poll was told the job is gone")
+        self.assertIsNotNone(result, f"the job never finished; statuses seen: {seen}")
+        self.assertEqual(result["result"]["answer"], "finished")
+        self.assertEqual(result["result"]["pid"], old.pid, "the answer must come from the server that ran the job")
+        self.assertEqual(old.wait(15), 0)
+        self.assertIn("handed to the next server", old.stdout.read().decode(errors="replace"))
+        status, body = call("GET", f"/api/jobs/{job}")
+        self.assertEqual((status, body.get("state")), (200, "done"), "the new server keeps the result after the old one exits")
+
     def test_second_server_without_handover_is_refused(self):
         self.start()
         self.assertTrue(self.wait_until(self.serving))
@@ -340,6 +407,42 @@ class SupervisorHandoverTests(unittest.TestCase):
         self.assertTrue(old.terminated)
         self.assertFalse(new.terminated)
         self.assertIn("without closing port 8000", message)
+
+    def test_supervisor_does_not_wait_for_the_old_server_to_drain(self):
+        """The old server may finish AI answers for minutes: the supervisor only signals it, keeps its loop running,
+        forgets it once it exits and kills it only past its deadline."""
+        class Draining(FakeProc):
+            def terminate(self):
+                self.terminated = True  # still running: it is draining
+
+            def wait(self, timeout=None):
+                if self.returncode is None:
+                    raise subprocess.TimeoutExpired("server.py", timeout)
+                return self.returncode
+
+        old, new = Draining(100), FakeProc(200)
+        lan_host._RETIRED.clear()
+        self.addCleanup(lan_host._RETIRED.clear)
+
+        def popen(args, cwd, env):
+            handover.write_json(Path(env[handover.READY_ENV]), {"pid": 200})
+            return new
+
+        proc, outcome, _message = lan_host.handover_server(old, popen=popen, sleep=lambda _s: None)
+        self.assertEqual((proc, outcome), (new, "ok"))
+        self.assertTrue(old.terminated)
+        self.assertIsNone(old.returncode, "handover_server must not wait for or kill the draining server")
+        lan_host.reap_retired(now=time.monotonic())
+        self.assertEqual(len(lan_host._RETIRED), 1, "still draining: kept")
+        lan_host.reap_retired(now=time.monotonic() + 10_000)
+        self.assertEqual(old.returncode, -9, "past its deadline it is killed")
+        self.assertEqual(lan_host._RETIRED, [])
+
+        finished = Draining(300)
+        lan_host.retire(finished)
+        finished.returncode = 0
+        lan_host.reap_retired()
+        self.assertEqual(lan_host._RETIRED, [], "an old server that exited on its own is forgotten")
 
     def test_new_server_that_exits_keeps_the_old_one(self):
         old, new = FakeProc(100), FakeProc(200, exit_after=2)

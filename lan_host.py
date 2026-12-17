@@ -569,8 +569,34 @@ def handover_server(old, start_timeout=SERVER_START_TIMEOUT, popen=subprocess.Po
             ready_file.unlink()
         except OSError:
             pass
-    stop(old, timeout=handover.DRAIN_SECONDS + HANDOVER_STOP_GRACE)
+    # The old server stops on its own once it has drained (requests, then background jobs). The supervisor does not
+    # wait for it here (that can take minutes); `reap_retired` checks on it every pass and kills it past its deadline.
+    try:
+        old.terminate()
+    except OSError:
+        pass
+    retire(old)
     return new, "ok", f"Handed over to the new server in {time.monotonic() - started:.1f}s without closing port 8000."
+
+
+_RETIRED = []  # (process, kill deadline): previous servers still finishing their work after a hand-over
+
+
+def retire(proc, now=None):
+    deadline = (now if now is not None else time.monotonic()) + handover.DRAIN_SECONDS + handover.JOB_DRAIN_SECONDS + HANDOVER_STOP_GRACE
+    _RETIRED.append((proc, deadline))
+
+
+def reap_retired(now=None, final=False):
+    """Forget previous servers that exited; kill those past their deadline (or all of them when `final`)."""
+    now = now if now is not None else time.monotonic()
+    for item in list(_RETIRED):
+        proc, deadline = item
+        if proc.poll() is not None:
+            _RETIRED.remove(item)
+        elif final or now >= deadline:
+            stop(proc, timeout=0 if not final else 5)
+            _RETIRED.remove(item)
 
 
 def proxy_response(address):
@@ -921,6 +947,7 @@ def main():
         print("LAN supervisor active. Press Ctrl+C to stop its children.", flush=True)
         while not stopping:
             now = time.monotonic()
+            reap_retired(now)
             wall = time.time()
             paused = pause_gap(last_wall, wall)
             if paused:
@@ -1307,6 +1334,7 @@ def main():
         stop(proxy)
         stop(mdns)
         stop(tunnel)
+        reap_retired(final=True)
         if owns_server:
             stop(server)
             journal.update(serviceState={"overall": "OFFLINE", "backend": "stopped", "database": "stopped", "tunnel": "stopping"})

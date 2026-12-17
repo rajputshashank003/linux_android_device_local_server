@@ -100,6 +100,17 @@ class DeployCommandTests(unittest.TestCase):
         self.assertEqual(self.signals(), 1)
         self.assertNotIn("full restart", result.stdout)
 
+    def test_deploy_that_rewrites_this_script_finishes_cleanly(self):
+        """git pull replaces myforever_service.sh while bash is running it."""
+        self.supervisor()
+        script = (self.writer / "myforever_service.sh").read_text()
+        self.push_change("myforever_service.sh", "#!/usr/bin/env bash\n# a much shorter header\n" + script.replace("Deployed", "Shipped") + "\n" * 50)
+        result = self.run_service("deploy")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("Deployed", result.stdout, "the run that started finishes with its own (old) text")
+        self.assertNotIn("syntax error", result.stderr)
+        self.assertEqual(self.signals(), 1)
+
     def test_up_to_date_does_not_restart(self):
         self.supervisor()
         result = self.run_service("deploy")

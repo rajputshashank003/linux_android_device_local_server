@@ -25,6 +25,9 @@ except ImportError:  # Windows: no hand-over, no lock
 
 READY_ENV = "MYFOREVER_READY_FILE"
 DRAIN_SECONDS = max(1.0, min(60.0, float(os.environ.get("MYFOREVER_DRAIN_SECONDS", "15") or 15)))
+# Background jobs (AI answers, jobs.py) may run for minutes; the stopping server keeps running until they finish,
+# at most this long (the browser waits up to 15 minutes for a job). It no longer holds the port while it waits.
+JOB_DRAIN_SECONDS = max(0.0, min(900.0, float(os.environ.get("MYFOREVER_JOB_DRAIN_SECONDS", "600") or 600)))
 _lock_handle = None
 
 
@@ -71,6 +74,11 @@ def acquire_primary(block: bool = True) -> bool:
         return False
     _lock_handle = handle
     return True
+
+
+def is_primary() -> bool:
+    """True once this process holds the primary lock, that is once no previous server is still running."""
+    return _lock_handle is not None or fcntl is None
 
 
 def write_json(path: Path, data: dict) -> None:

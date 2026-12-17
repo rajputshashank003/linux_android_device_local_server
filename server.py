@@ -596,6 +596,7 @@ class FileHandler(BaseHTTPRequestHandler):
             import jobs
             job = jobs.get(route.path.removeprefix("/api/jobs/"))
             if job is None: self.json_reply(404, {"error": "This request is no longer available. Send it again."})
+            elif job is jobs.PENDING: self.json_reply(503, {"error": "The server is restarting; this request is still running."})
             else: self.json_reply(200, job)
         elif route.path == "/api/agent/files":
             from agent import scan_files
@@ -1653,6 +1654,8 @@ def main():
         # Run-once work: during a hand-over the previous server holds the primary lock until it has drained.
         if wait:
             handover.acquire_primary(block=True)
+        import jobs
+        jobs.prune_handed_over()  # hand-over files that expired or whose server ended without finishing
         try:
             import hosting
             recovered=hosting.recover_applications()
@@ -1705,12 +1708,23 @@ def main():
         terminal = sys.modules.get("dev_terminal")
         if terminal is not None:
             terminal.shutdown()
+        jobs = sys.modules.get("jobs")
+        # Hand background jobs to the next server before this one stops answering polls.
+        pending_jobs = jobs.export_for_handover() if jobs is not None and stopping.is_set() else 0
         server.stop_accepting()
         left = server.drain(handover.DRAIN_SECONDS)
         if stopping.is_set():
             print(f"Stopped serving; {left} request(s) were still running after {handover.DRAIN_SECONDS:g}s." if left
                   else "Stopped serving after finishing the requests in progress.", flush=True)
         server.server_close()
+        if pending_jobs:
+            print(f"Finishing {pending_jobs} background request(s) (AI answers) for the next server.", flush=True)
+            deadline = time.monotonic() + handover.JOB_DRAIN_SECONDS
+            while jobs.running() and time.monotonic() < deadline:
+                time.sleep(0.2)
+            left_jobs = jobs.running()
+            print(f"{left_jobs} background request(s) were still running after {handover.JOB_DRAIN_SECONDS:g}s." if left_jobs
+                  else "Background requests finished and handed to the next server.", flush=True)
 
 
 if __name__ == "__main__":

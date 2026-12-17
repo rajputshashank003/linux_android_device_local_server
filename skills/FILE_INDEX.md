@@ -15,7 +15,7 @@
 | context_mentions.py | "@" mentions for agent questions: validation, clipboard context within a budget, secret masking and the cloud preview ([docs/clipboard-mentions.md](../docs/clipboard-mentions.md)). |
 | local_ai.py, rag.py | Fixed local model lifecycle/inference and local document indexing/retrieval. |
 | chat.py | Authenticated in-memory WebSocket chat; server pings every 25 s and drops dead or stalled peers. |
-| jobs.py | In-memory background jobs for slow POSTs (`"async": true`, GET /api/jobs/<id>), so AI answers outlast the proxy's 100 s limit. |
+| jobs.py | In-memory background jobs for slow POSTs (`"async": true`, GET /api/jobs/<id>), so AI answers outlast the proxy's 100 s limit; handed to the next server through private files during a zero-downtime restart. |
 | dev_terminal.py | PTY, ticket/session manager, WebSocket protocol and cleanup; `RemoteSession` mirrors a shell kept by the shell host. |
 | handover.py | Zero-downtime restarts: SO_REUSEPORT, ready file, primary lock, handover.json result, supervisor.json capability. |
 | pty_host.py | Shell host started by lan_host.py: owns the PTYs so terminals survive server restarts; Unix socket only. |
