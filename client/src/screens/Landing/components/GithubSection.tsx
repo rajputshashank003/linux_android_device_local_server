@@ -9,7 +9,7 @@ export default function GithubSection(): React.JSX.Element {
 				<div className='land-gh-card'>
 					<div className='land-gh-copy'>
 						<span className='land-kicker'>Built in the open</span>
-						<h2 id='land-github-title'>Explore MyFile on GitHub</h2>
+						<h2 id='land-github-title'>Explore YouNode on GitHub</h2>
 						<p>Read the source, follow development, open an issue or contribute a change.</p>
 						<span className='land-repo'>
 							<Github aria-hidden='true' />

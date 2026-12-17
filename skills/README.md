@@ -1,4 +1,4 @@
-# MyForever repository knowledge
+# YouNode repository knowledge
 
 This is the concise, source-checked reference for maintainers and AI coding agents. The project is a Python standard-library HTTP server with inline HTML/CSS/JavaScript, optional AI/hosting modules, and Termux operations. Begin here, then read only task-relevant documents.
 

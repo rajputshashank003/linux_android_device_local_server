@@ -189,7 +189,7 @@ def run_diagnostics() -> dict[str, object]:
     elif smoke_status == "PASS": status="BASIC RUNTIME AND ONE OCI IMAGE SMOKE TEST PASSED"
     else: status="BASIC RUNTIME TESTS PASSED; GENERAL OCI SUPPORT NOT VERIFIED"
     return {
-        "title": "MyForever Execution Engine Diagnostics",
+        "title": "YouNode Execution Engine Diagnostics",
         "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "system": _system_snapshot(), "runtime": runtime.as_dict(),
         "checks": checks, "overall": status, "runtimeReady": runtime_ok,

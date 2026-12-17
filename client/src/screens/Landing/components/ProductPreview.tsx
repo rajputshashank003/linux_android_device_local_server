@@ -16,7 +16,7 @@ const ROWS = [
 /** Decorative, static illustration of the workspace. Exposed to assistive tech as a single image. */
 export default function ProductPreview(): React.JSX.Element {
 	return (
-		<div className='land-window' role='img' aria-label='Illustration of the MyFile workspace with files and a terminal'>
+		<div className='land-window' role='img' aria-label='Illustration of the YouNode workspace with files and a terminal'>
 			<div className='land-window-bar' aria-hidden='true'>
 				<span className='land-window-dots'>
 					<i />
@@ -60,13 +60,13 @@ export default function ProductPreview(): React.JSX.Element {
 					</div>
 					<div className='land-term'>
 						<div>
-							<span className='land-term-prompt'>~/myforever $</span> bash run_myforever.sh
+							<span className='land-term-prompt'>~/younode $</span> bash run_myforever.sh
 						</div>
 						<div className='land-term-out'>
 							<span className='land-term-ok'>●</span> serving shared/ on port 8000
 						</div>
 						<div>
-							<span className='land-term-prompt'>~/myforever $</span>
+							<span className='land-term-prompt'>~/younode $</span>
 							<span className='land-caret' />
 						</div>
 					</div>

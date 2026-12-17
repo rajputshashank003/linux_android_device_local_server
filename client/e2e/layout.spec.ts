@@ -97,7 +97,7 @@ for (const width of [320, 390]) {
 		test('the menu is frosted glass and stays on screen', async ({ page }) => {
 			await page.goto('/home');
 			await page.getByRole('button', { name: 'Open menu' }).click();
-			const panel = page.getByRole('menu', { name: 'MyFile menu' });
+			const panel = page.getByRole('menu', { name: 'YouNode menu' });
 			await expect(panel).toBeVisible();
 			await page.waitForTimeout(350); // past the open animation
 			const box = await panel.boundingBox();

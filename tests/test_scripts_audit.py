@@ -269,7 +269,7 @@ class ServiceManagerTests(unittest.TestCase):
     def test_restart_without_supervisor_falls_through_to_start(self):
         result = self.run_service("restart")
         # start runs (and refuses because the app files are absent) instead of failing to exec "$0".
-        self.assertIn("Required MyForever file is missing", result.stderr)
+        self.assertIn("Required YouNode file is missing", result.stderr)
 
     def test_status_recognises_running_supervisor_without_proc(self):
         # /proc is absent on macOS; the pid check must still identify the supervisor there.
@@ -312,13 +312,13 @@ class ServiceManagerTests(unittest.TestCase):
     def test_start_launches_the_supervisor_before_the_client_build(self):
         state = self.prepare_start()
         result = self.run_service("start", skip_build=False)
-        self.assertIn("Started MyForever supervisor", result.stdout, result.stderr)
+        self.assertIn("Started YouNode supervisor", result.stdout, result.stderr)
         self.assertEqual(self.record.read_text().split(), ["--detach", "yes", str(state)])
 
     def test_start_skips_the_client_build_when_asked(self):
         self.prepare_start()
         result = self.run_service("start", skip_build=True)
-        self.assertIn("Started MyForever supervisor", result.stdout, result.stderr)
+        self.assertIn("Started YouNode supervisor", result.stdout, result.stderr)
         self.assertFalse(self.record.exists())
 
 

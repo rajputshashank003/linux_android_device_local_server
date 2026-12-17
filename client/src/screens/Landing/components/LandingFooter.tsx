@@ -9,9 +9,9 @@ export default function LandingFooter(): React.JSX.Element {
 				<div className='land-footer-brand'>
 					<a className='land-brand' href='#home' aria-label='Back to top'>
 						<BrandMark size={22} />
-						<span>MyFile</span>
+						<span>YouNode</span>
 					</a>
-					<small>© {year} MyFile · Personal file workspace that runs on hardware you control.</small>
+					<small>© {year} YouNode · Personal file workspace that runs on hardware you control.</small>
 				</div>
 				<nav className='land-footer-links' aria-label='Footer'>
 					<a href='#about'>About</a>

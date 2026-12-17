@@ -273,7 +273,7 @@ def memory_snapshot():
                    "usagePercent": round(used * 100 / total, 1) if used is not None and total else None,
                    "swapTotalBytes": mem.get("SwapTotal"), "swapFreeBytes": mem.get("SwapFree")},
         "process": {"rssBytes": backend, "virtualBytes": _process_memory(os.getpid())["virtualBytes"],
-                    "name": "MyForever Python server", "cpuPercent": _process_cpu(),
+                    "name": "YouNode Python server", "cpuPercent": _process_cpu(),
                     "inferenceRssBytes": inference["rssBytes"],
                     "inferenceVirtualBytes": inference["virtualBytes"], "inferenceProcess": "llama-server (validated active model process)" if inference_pid and inference["rssBytes"] is not None else None},
         "model": {"name": model_name, "id": active, "loaded": bool(model_status.get("loaded")),

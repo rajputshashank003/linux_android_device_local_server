@@ -16,7 +16,7 @@ usage() {
     cat <<'HELP'
 Usage: bash myforever_service.sh COMMAND
   configure-password  Save the existing/desired server password privately for unattended starts
-  start               Start one detached MyForever/LAN/Cloudflare supervisor
+  start               Start one detached YouNode/LAN/Cloudflare supervisor
   stop                Stop that supervisor and only the children it owns
   restart             Restart its managed server child (does not restart the tunnel)
   status              Check supervisor, authenticated server response, and tunnel metrics
@@ -86,7 +86,7 @@ case "${1:-}" in
         "$PYTHON" - "$PASSFILE" <<'PY'
 import getpass, os, sys
 path=sys.argv[1]
-a=getpass.getpass('Enter the MyForever password to retain for unattended restarts: ')
+a=getpass.getpass('Enter the YouNode password to retain for unattended restarts: ')
 b=getpass.getpass('Confirm password: ')
 if not a or a != b:
  print('Passwords are empty or do not match; no file written.', file=sys.stderr); sys.exit(1)
@@ -115,7 +115,7 @@ PY
         if command -v flock >/dev/null 2>&1; then
             exec 9>"$STATE/start.lock"
             if ! flock -n 9; then
-                printf 'Another MyForever start request is in progress; no duplicate was launched.\n'
+                printf 'Another YouNode start request is in progress; no duplicate was launched.\n'
                 exit 0
             fi
         else
@@ -124,7 +124,7 @@ PY
             if ! mkdir "$start_lock" 2>/dev/null; then
                 holder="$(cat "$start_lock/pid" 2>/dev/null || true)"
                 if [[ "$holder" =~ ^[0-9]+$ ]] && kill -0 "$holder" 2>/dev/null; then
-                    printf 'Another MyForever start request is in progress; no duplicate was launched.\n'
+                    printf 'Another YouNode start request is in progress; no duplicate was launched.\n'
                     exit 0
                 fi
                 rm -rf "$start_lock"; mkdir "$start_lock" 2>/dev/null || { printf 'Could not take the start lock.\n' >&2; exit 1; }
@@ -133,11 +133,11 @@ PY
             trap 'rm -rf "$start_lock"' EXIT
         fi
         for file in server.py lan_host.py lan_access.py mdns_advertise.py; do
-            [ -f "$ROOT/$file" ] || { printf 'Required MyForever file is missing: %s\n' "$file" >&2; exit 1; }
+            [ -f "$ROOT/$file" ] || { printf 'Required YouNode file is missing: %s\n' "$file" >&2; exit 1; }
         done
         [ -d "$ROOT/shared" ] || { printf 'Shared file directory is missing; refusing startup.\n' >&2; exit 1; }
         if pid="$(verified_supervisor)"; then
-            printf 'MyForever supervisor is already running (pid %s). No duplicate started.\n' "$pid"
+            printf 'YouNode supervisor is already running (pid %s). No duplicate started.\n' "$pid"
             exit 0
         fi
         [ -s "$PASSFILE" ] || { printf 'Unattended start requires a private password file. Run: bash myforever_service.sh configure-password\n' >&2; exit 1; }
@@ -161,7 +161,7 @@ PY
         (umask 077; printf '%s\n' "$pid" > "$PIDFILE")
         sleep 2
         if verified_supervisor >/dev/null; then
-            printf 'Started MyForever supervisor (pid %s). Check: bash myforever_service.sh status\n' "$pid"
+            printf 'Started YouNode supervisor (pid %s). Check: bash myforever_service.sh status\n' "$pid"
             # The server is already up; a missing or stale React build is made in the background
             # (classic pages are served meanwhile). Never inherits the start lock (fd 9).
             if [ "${MYFOREVER_SKIP_CLIENT_BUILD:-}" != 1 ] && [ -f "$ROOT/scripts/build_client.sh" ]; then
@@ -174,7 +174,7 @@ PY
         ;;
     stop)
         if ! pid="$(verified_supervisor)"; then
-            printf 'No verified MyForever supervisor is running. Existing unmanaged processes were left untouched.\n'
+            printf 'No verified YouNode supervisor is running. Existing unmanaged processes were left untouched.\n'
             exit 0
         fi
         kill -TERM "$pid" 2>/dev/null || { printf 'Could not signal verified supervisor pid %s.\n' "$pid" >&2; exit 1; }
@@ -205,8 +205,8 @@ PY
         if [ -n "$PYTHON" ]; then
             result="$(probe_server 2>/dev/null)"; rc=$?
             if [ "$rc" -eq 0 ]; then
-                case "$result" in 401) printf 'MyForever port 8000: responding; HTTP 401 is the expected unauthenticated password challenge.\n' ;; *) printf 'MyForever port 8000: responding (HTTP %s).\n' "$result" ;; esac
-            else printf 'MyForever port 8000: not responding as the expected service.\n'; fi
+                case "$result" in 401) printf 'YouNode port 8000: responding; HTTP 401 is the expected unauthenticated password challenge.\n' ;; *) printf 'YouNode port 8000: responding (HTTP %s).\n' "$result" ;; esac
+            else printf 'YouNode port 8000: not responding as the expected service.\n'; fi
         fi
         "$PYTHON" - <<'PY'
 import http.client
@@ -256,7 +256,7 @@ PY
             printf 'No verified managed supervisor is running; refusing to disturb the server.\n' >&2
             exit 1
         fi
-        printf 'Requesting a controlled restart of only the supervisor-managed MyFile backend.\n'
+        printf 'Requesting a controlled restart of only the supervisor-managed YouNode backend.\n'
         kill -USR1 "$pid" 2>/dev/null || { printf 'Could not request the managed backend restart.\n' >&2; exit 1; }
         ready_count=0
         for _ in $(seq 1 60); do

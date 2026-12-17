@@ -23,7 +23,7 @@ if [[ "${MYFOREVER_SKIP_CLIENT_BUILD:-}" != 1 && -f "$ROOT/scripts/build_client.
     bash "$ROOT/scripts/build_client.sh" --detach || true
 fi
 cd "$ROOT"
-printf '[INFO] Starting MyForever locally on port 8000.\n'
+printf '[INFO] Starting YouNode locally on port 8000.\n'
 printf '[INFO] Open http://127.0.0.1:8000/ on this device.\n'
 printf '[INFO] Choose a password when prompted. Sign in with username: admin\n'
 printf '[INFO] Press Ctrl+C to stop.\n'

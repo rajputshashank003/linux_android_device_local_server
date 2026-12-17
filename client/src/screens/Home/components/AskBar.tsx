@@ -59,7 +59,7 @@ export default function AskBar(): React.JSX.Element {
 	};
 	return (
 		<div className='home-ask'>
-			<form className='home-ask-bar' aria-label='Ask MyFile' onSubmit={open} data-active={focused || Boolean(text) || undefined}>
+			<form className='home-ask-bar' aria-label='Ask YouNode' onSubmit={open} data-active={focused || Boolean(text) || undefined}>
 				<Sparkles className='home-ask-spark' aria-hidden='true' />
 				<label className='sr-only' htmlFor='home-ask-input'>
 					Ask the agent

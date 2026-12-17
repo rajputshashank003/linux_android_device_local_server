@@ -137,7 +137,7 @@ export default function Workspace(): React.JSX.Element {
 	}, [requested]);
 	useEffect(() => {
 		// In the tool side panel the page behind owns the tab title.
-		if (!embedded) document.title = `${section.label} · MyFile`;
+		if (!embedded) document.title = `${section.label} · YouNode`;
 	}, [embedded, section.label]);
 	return (
 		<div className='ws-screen'>

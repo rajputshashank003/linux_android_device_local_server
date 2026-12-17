@@ -22,11 +22,11 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 
 - `aria-hidden=true`
 - `aria-label=Footer links`
-- `aria-label=Illustrative preview of the private MyFile file manager`
-- `aria-label=MyFile home`
+- `aria-label=Illustrative preview of the private YouNode file manager`
 - `aria-label=Open private admin portal`
 - `aria-label=Public navigation`
 - `aria-label=Switch color theme`
+- `aria-label=YouNode home`
 
 ### `ui.html`
 
@@ -223,8 +223,8 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 - `aria-haspopup=menu`
 - `aria-hidden=true`
 - `aria-label=Hosting navigation`
-- `aria-label=MyFile home`
-- `aria-label=Open MyFile navigation`
+- `aria-label=Open YouNode navigation`
+- `aria-label=YouNode home`
 
 ### `dev.html`
 
@@ -285,7 +285,7 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 - `aria-label=Escape`
 - `aria-label=Interactive Termux terminal`
 - `aria-label=Left arrow`
-- `aria-label=Open MyFile menu`
+- `aria-label=Open YouNode menu`
 - `aria-label=Right arrow`
 - `aria-label=Scroll to latest output`
 - `aria-label=Tab`
@@ -324,8 +324,8 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 - `aria-expanded=false`
 - `aria-hidden=true`
 - `aria-label=Dedicated pages`
-- `aria-label=MyFile navigation menu`
 - `aria-label=Theme`
+- `aria-label=YouNode navigation menu`
 
 ## Client paths found
 

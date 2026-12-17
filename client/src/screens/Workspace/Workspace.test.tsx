@@ -217,7 +217,7 @@ describe('Workspace embedded in the tool side panel', () => {
 	}
 
 	it('does not change the tab title', async () => {
-		document.title = 'Terminal · MyFile';
+		document.title = 'Terminal · YouNode';
 		render(
 			<CapabilitiesProvider value={ALL}>
 				<EmbeddedContext.Provider value={true}>
@@ -228,7 +228,7 @@ describe('Workspace embedded in the tool side panel', () => {
 			</CapabilitiesProvider>,
 		);
 		expect(await screen.findByText('health section')).toBeInTheDocument();
-		expect(document.title).toBe('Terminal · MyFile');
+		expect(document.title).toBe('Terminal · YouNode');
 	});
 
 	it('leaves "/" and Ctrl+K to the page unless focus is inside the panel', async () => {

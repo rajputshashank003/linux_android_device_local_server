@@ -106,7 +106,7 @@ export default function OverviewTab({ app, onAction, busyAction }: Props): React
 						</>
 					) : (
 						<>
-							<p>Private. This route requires MyFile authentication.</p>
+							<p>Private. This route requires YouNode authentication.</p>
 							<div className='host-url-row'>
 								<code className='mono host-truncate'>{route}</code>
 								<CopyButton text={route} label='Copy private route' what='Route' />

@@ -84,7 +84,7 @@ def init():
     with _connect() as db:
         version = db.execute('PRAGMA user_version').fetchone()[0]
         if version > SCHEMA_VERSION:
-            raise RuntimeError('MyForever database is newer than this server version.')
+            raise RuntimeError('YouNode database is newer than this server version.')
         if version < 1:
             db.executescript('''
                 CREATE TABLE conversations (

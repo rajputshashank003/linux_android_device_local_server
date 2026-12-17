@@ -1,6 +1,6 @@
-# Contributing to MyForever
+# Contributing to YouNode
 
-Thanks for helping. MyForever (shown in the UI as **MyFile**) is a self-hosted file workspace that runs on Android through Termux and on ordinary Linux or macOS. Bug reports, fixes, docs and UI polish are all welcome.
+Thanks for helping. YouNode (formerly MyForever, shown in older builds as MyFile) is a self-hosted file workspace that runs on Android through Termux and on ordinary Linux or macOS. Bug reports, fixes, docs and UI polish are all welcome.
 
 ## Before you start
 

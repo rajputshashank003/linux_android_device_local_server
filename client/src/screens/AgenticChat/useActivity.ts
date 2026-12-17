@@ -10,7 +10,7 @@ type Connection = { state: 'connecting' | 'connected' | 'error'; message: string
 
 const connectionError = (error: unknown): string => {
 	const status = (error as { status?: number } | null)?.status;
-	if (status === 404) return 'Activity endpoint returned HTTP 404. Restart MyForever to load the updated backend route.';
+	if (status === 404) return 'Activity endpoint returned HTTP 404. Restart YouNode to load the updated backend route.';
 	if (status === 401) return 'Activity endpoint authentication failed (HTTP 401). Sign in again.';
 	if (status === 503) return 'Activity service returned HTTP 503. Check the server log.';
 	return `Activity connection failed${status ? ` (HTTP ${status})` : ''}`;

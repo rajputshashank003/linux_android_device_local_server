@@ -1,4 +1,4 @@
-# MyForever Execution Engine — Phase 1
+# YouNode Execution Engine — Phase 1
 
 This module is a diagnostic foundation for evaluating local application execution on Termux. It is deliberately independent of `server.py`, file operations, authentication, and the existing `myforever_service.sh` supervisor. It adds no HTTP endpoint and installs no packages.
 
@@ -47,4 +47,4 @@ The diagnostics read current RAM and Termux-home filesystem values when run; the
 
 ## Phase 2 boundary
 
-This phase does not add a Host UI, public application URLs, image registry credentials, image pulls, deployments, multi-user access, or a deployment API. Before Phase 2, verify a small trusted ARM64 OCI image and its actual entrypoint on-device, measure resource behavior alongside MyForever, review storage/network constraints, and define an explicit threat model. Do not use PRoot as isolation for hostile code.
+This phase does not add a Host UI, public application URLs, image registry credentials, image pulls, deployments, multi-user access, or a deployment API. Before Phase 2, verify a small trusted ARM64 OCI image and its actual entrypoint on-device, measure resource behavior alongside YouNode, review storage/network constraints, and define an explicit threat model. Do not use PRoot as isolation for hostile code.

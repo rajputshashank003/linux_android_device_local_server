@@ -198,7 +198,7 @@ def _allocate_host_port(rows, *, requested=None, exclude_id=None):
             if requested is not None:
                 raise
     if requested is not None:
-        raise ValueError(f"Host port {requested} is reserved by another deployment, MyFile, or another host process. Choose a different application port that the image supports.")
+        raise ValueError(f"Host port {requested} is reserved by another deployment, YouNode, or another host process. Choose a different application port that the image supports.")
     raise RuntimeError(f"No free hosting port is available in {HOST_PORT_MIN}-{HOST_PORT_MAX}.")
 
 
@@ -1127,9 +1127,9 @@ def recover_applications():
             if _owned_process_alive(app):
                 continue
             app_id=app["id"]
-            _append_log(app_id,"Recovering previously active application after MyFile server startup.")
+            _append_log(app_id,"Recovering previously active application after YouNode server startup.")
             app_db.update_hosted_app(app_id,OWNER,status="stopped",process_pid=None,process_start_ticks=None,
-                                    error="The previous runtime process was unavailable during MyFile startup; attempting recovery.")
+                                    error="The previous runtime process was unavailable during YouNode startup; attempting recovery.")
             try:
                 result=start_application(app_id)
                 if result:recovered.append(app_id)
@@ -1146,7 +1146,7 @@ def runtime_status():
         if app["status"] in ("queued","pulling"):
             with _LOCK: tracked=app["id"] in _JOBS
             if not tracked:
-                app_db.update_hosted_app(app["id"],OWNER,status="failed",error="Image preparation was interrupted by a MyFile server restart. Retry with Redeploy.")
+                app_db.update_hosted_app(app["id"],OWNER,status="failed",error="Image preparation was interrupted by a YouNode server restart. Retry with Redeploy.")
     try: free=shutil.disk_usage(_runtime_storage()).free
     except OSError: free=None
     resources=_resource_snapshot()

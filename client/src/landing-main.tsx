@@ -5,7 +5,7 @@ import Landing from './screens/Landing/Landing';
 import TooltipLayer from './components/Tooltip/TooltipLayer';
 import './index.css';
 const root = document.getElementById('root');
-if (!root) throw new Error('MyForever root element is missing.');
+if (!root) throw new Error('YouNode root element is missing.');
 createRoot(root).render(
 	<React.StrictMode>
 		<ThemeProvider>
