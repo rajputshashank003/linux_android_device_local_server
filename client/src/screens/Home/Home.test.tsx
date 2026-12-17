@@ -102,6 +102,33 @@ describe('Home', () => {
 		expect(screen.getByText('auto 2')).toBeInTheDocument(); // no custom title: the automatic one
 	});
 
+	it('hands an Ask bar request to Agentic as a draft, kept out of the URL', async () => {
+		const navigate = renderHome();
+		const user = userEvent.setup();
+		await user.click(screen.getByRole('button', { name: 'Write a command' }));
+		const field = screen.getByRole('textbox', { name: 'Ask the agent' });
+		expect(field).toHaveFocus();
+		await user.type(field, 'lists big files{Enter}');
+		expect(window.sessionStorage.getItem('myforever-agentic-draft')).toBe('Write a shell command that lists big files');
+		expect(navigate).toHaveBeenCalledWith('/agentic');
+		window.sessionStorage.clear();
+	});
+
+	it('an empty Ask bar does not navigate', async () => {
+		const navigate = renderHome();
+		await userEvent.click(screen.getByRole('button', { name: 'Open in Agentic Chat' }));
+		expect(navigate).not.toHaveBeenCalled();
+		expect(screen.getByRole('textbox', { name: 'Ask the agent' })).toHaveFocus();
+	});
+
+	it('the device brief lists what needs attention from live status', async () => {
+		renderHome();
+		const brief = screen.getByRole('region', { name: 'Device brief' });
+		expect(await within(brief).findByText('1 app stopped')).toBeInTheDocument();
+		expect(within(brief).getByText('Local model is off')).toBeInTheDocument();
+		expect(within(brief).getByRole('link', { name: 'Open deployments: 1 app stopped' })).toHaveAttribute('href', '/host/existing');
+	});
+
 	it('changes page in place through the shell', async () => {
 		const navigate = renderHome();
 		await userEvent.click(screen.getByRole('link', { name: /^Agentic:/ }));

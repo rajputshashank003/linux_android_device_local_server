@@ -81,6 +81,17 @@ describe('AgenticChat', () => {
 		expect(within(screen.getByRole('group', { name: 'Suggestions' })).getAllByRole('button')).toHaveLength(3);
 	});
 
+	it('takes a draft handed over from Home into the composer without sending it', async () => {
+		window.sessionStorage.setItem('myforever-agentic-draft', 'Plan my day');
+		renderChat();
+		const box = screen.getByRole('textbox', { name: 'Message' });
+		await waitFor(() => expect(box).toHaveValue('Plan my day'));
+		expect(window.sessionStorage.getItem('myforever-agentic-draft')).toBeNull();
+		await screen.findByText('No saved conversations yet.');
+		expect(agenticApi.ask).not.toHaveBeenCalled();
+		expect(agenticApi.create).not.toHaveBeenCalled();
+	});
+
 	it('creates a conversation, sends, then shows the saved answer', async () => {
 		vi.mocked(agenticApi.conversation).mockResolvedValue({
 			id: 'c1',

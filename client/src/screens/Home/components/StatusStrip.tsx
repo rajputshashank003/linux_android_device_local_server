@@ -1,6 +1,6 @@
 import { Cpu, Gauge, HardDrive, Radio, Server } from 'lucide-react';
 import type { HealthSnapshot } from '../../../utils/api_request/health';
-import { memory_percent, storage_percent, tone_of, uptime_label, type Tone } from '../helpers';
+import { links_label, memory_percent, storage_percent, tone_of, uptime_label, type Tone } from '../helpers';
 
 type StatusStripProps = {
 	health: HealthSnapshot | null;
@@ -31,7 +31,7 @@ export default function StatusStrip({ health, loaded }: StatusStripProps): React
 		{
 			key: 'tunnel',
 			label: 'Tunnel',
-			value: health?.tunnel?.readyConnections ? `${health.tunnel.readyConnections} links` : (health?.tunnel?.state ?? '—'),
+			value: health?.tunnel?.readyConnections ? links_label(health.tunnel.readyConnections) : (health?.tunnel?.state ?? '—'),
 			tone: tone_of(health?.tunnel?.state),
 			icon: Radio,
 		},

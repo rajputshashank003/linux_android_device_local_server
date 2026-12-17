@@ -7,36 +7,293 @@
 	min-width: 0;
 	isolation: isolate;
 }
-/* Soft green mesh behind the greeting; off in lite mode. */
-.home-glow {
-	position: absolute;
-	inset: -120px 0 auto; /* never wider than the page: a wider glow makes phones zoom the whole page out */
+/*
+ * Ambient light: three soft colour fields, fixed behind the whole screen (the header's thin glass included), fading out
+ * by mid-screen. Only transform moves, slowly; lite mode and reduced motion keep it still (lite mode also has no mesh).
+ */
+.home-aurora {
+	--aurora-1: color-mix(in srgb, var(--accent) 22%, transparent);
+	--aurora-2: color-mix(in srgb, #22d3ee 14%, transparent);
+	--aurora-3: color-mix(in srgb, #a78bfa 14%, transparent);
+	position: fixed;
+	inset: 0;
 	z-index: -1;
-	height: 420px;
-	background:
-		radial-gradient(40% 60% at 20% 30%, var(--mesh-1), transparent 70%), radial-gradient(35% 55% at 75% 10%, var(--mesh-2), transparent 70%);
-	filter: blur(20px);
-	opacity: 0.9;
+	overflow: hidden;
 	pointer-events: none;
+	-webkit-mask-image: linear-gradient(180deg, #000 0, #000 22%, transparent 70%);
+	mask-image: linear-gradient(180deg, #000 0, #000 22%, transparent 70%);
 }
-[data-lite='true'] .home-glow {
+.home-aurora > span {
+	position: absolute;
+	width: 70vmax;
+	height: 70vmax;
+	border-radius: 50%;
+	will-change: transform;
+}
+.home-aurora > span:nth-child(1) {
+	top: -42vmax;
+	left: -18vmax;
+	background: radial-gradient(closest-side, var(--aurora-1), transparent);
+	animation: aurora-a 26s ease-in-out infinite alternate;
+}
+.home-aurora > span:nth-child(2) {
+	top: -46vmax;
+	right: -24vmax;
+	background: radial-gradient(closest-side, var(--aurora-2), transparent);
+	animation: aurora-b 32s ease-in-out infinite alternate;
+}
+.home-aurora > span:nth-child(3) {
+	top: -50vmax;
+	left: 30%;
+	background: radial-gradient(closest-side, var(--aurora-3), transparent);
+	animation: aurora-c 38s ease-in-out infinite alternate;
+}
+@keyframes aurora-a {
+	to {
+		transform: translate3d(14vmax, 6vmax, 0) scale(1.1);
+	}
+}
+@keyframes aurora-b {
+	to {
+		transform: translate3d(-12vmax, 8vmax, 0) scale(0.92);
+	}
+}
+@keyframes aurora-c {
+	to {
+		transform: translate3d(-8vmax, 4vmax, 0) scale(1.15);
+	}
+}
+[data-lite='true'] .home-aurora {
 	display: none;
+}
+.home-hero {
+	/* Stretched items (not justify-items: start): a start-aligned item takes its content width, and the status row,
+	   which scrolls sideways on phones, then widened the whole page. */
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+}
+.home-hero .eyebrow {
+	animation: home-rise 520ms var(--ease-out) both;
 }
 .home-hero h1 {
 	margin: var(--space-1) 0 var(--space-2);
-	font-size: clamp(30px, 5vw, 46px);
+	font-size: clamp(32px, 5.4vw, 52px);
 	font-weight: 650;
-	letter-spacing: -0.035em;
-	line-height: 1.05;
+	letter-spacing: -0.04em;
+	line-height: 1.04;
+	background: linear-gradient(100deg, var(--ink) 0%, var(--ink) 55%, color-mix(in srgb, var(--accent) 70%, var(--ink)) 100%);
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+	animation: home-rise 520ms var(--ease-out) 40ms both;
 }
 .home-lead {
 	margin: 0 0 var(--space-5);
 	color: var(--muted);
 	font-size: var(--text-lg);
+	animation: home-rise 520ms var(--ease-out) 80ms both;
+}
+
+/* Ask bar: the agent's front door. A glass field inside a slowly turning ring of light (brighter while in use). */
+@property --ask-angle {
+	syntax: '<angle>';
+	inherits: false;
+	initial-value: 0deg;
+}
+.home-ask {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-3);
+	width: min(720px, 100%);
+	margin-bottom: var(--space-5);
+	animation: home-rise 520ms var(--ease-out) 120ms both;
+}
+.home-ask-bar {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	height: 58px;
+	padding: 0 8px 0 18px;
+	border-radius: 20px;
+	background: var(--glass-bg-strong);
+	box-shadow:
+		var(--glass-highlight),
+		0 1px 2px rgba(0, 0, 0, 0.08),
+		0 22px 50px -26px color-mix(in srgb, var(--accent) 55%, transparent);
+	-webkit-backdrop-filter: var(--glass-blur);
+	backdrop-filter: var(--glass-blur);
+	transition: box-shadow 420ms var(--ease-out);
+}
+.home-ask-bar::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	padding: 1px;
+	border-radius: inherit;
+	background: conic-gradient(
+		from var(--ask-angle),
+		color-mix(in srgb, var(--accent) 70%, transparent),
+		color-mix(in srgb, #22d3ee 55%, transparent),
+		color-mix(in srgb, #a78bfa 60%, transparent),
+		var(--glass-border) 55%,
+		var(--glass-border) 80%,
+		color-mix(in srgb, var(--accent) 70%, transparent)
+	);
+	-webkit-mask:
+		linear-gradient(#000 0 0) content-box,
+		linear-gradient(#000 0 0);
+	-webkit-mask-composite: xor;
+	mask:
+		linear-gradient(#000 0 0) content-box exclude,
+		linear-gradient(#000 0 0);
+	opacity: 0.55;
+	animation: ask-turn 9s linear infinite;
+	transition: opacity 420ms var(--ease-out);
+	pointer-events: none;
+}
+.home-ask-bar[data-active]::before {
+	opacity: 1;
+	animation-duration: 4s;
+}
+.home-ask-bar[data-active] {
+	box-shadow:
+		var(--glass-highlight),
+		0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent),
+		0 26px 60px -26px color-mix(in srgb, var(--accent) 70%, transparent);
+}
+@keyframes ask-turn {
+	to {
+		--ask-angle: 360deg;
+	}
+}
+.home-ask-spark {
+	flex: none;
+	width: 18px;
+	height: 18px;
+	color: var(--accent);
+}
+.home-ask-input {
+	position: relative;
+	z-index: 1;
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-size: 16px; /* 16 px: iOS does not zoom the page when the field gets focus */
+	outline: none;
+}
+.home-ask-placeholder {
+	position: absolute;
+	left: 46px;
+	right: 64px;
+	overflow: hidden;
+	color: var(--faint);
+	font-size: 16px;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	pointer-events: none;
+	animation: ask-hint 3600ms var(--ease-out) both;
+}
+@keyframes ask-hint {
+	0% {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+	12%,
+	88% {
+		opacity: 1;
+		transform: none;
+	}
+	100% {
+		opacity: 0;
+		transform: translateY(-6px);
+	}
+}
+.home-ask-send {
+	position: relative;
+	z-index: 1;
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 42px;
+	height: 42px;
+	border: 0;
+	border-radius: 14px;
+	background: var(--accent);
+	color: var(--accent-ink);
+	cursor: pointer;
+	transition:
+		transform var(--dur) var(--ease-out),
+		opacity var(--dur) var(--ease),
+		background var(--dur) var(--ease);
+}
+.home-ask-send svg {
+	width: 19px;
+	height: 19px;
+	stroke-width: 2.3;
+}
+.home-ask-send[data-empty] {
+	background: color-mix(in srgb, var(--ink) 10%, transparent);
+	color: var(--muted);
+}
+.home-ask-send:not([data-empty]):hover {
+	transform: translateY(-1px);
+}
+.home-ask-send:active {
+	transform: scale(0.94);
+}
+.home-ask-send:focus-visible {
+	outline: none;
+	box-shadow: var(--ring);
+}
+.home-starters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.home-starter {
+	height: 30px;
+	padding: 0 12px;
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-pill);
+	background: color-mix(in srgb, var(--surface) 55%, transparent);
+	color: var(--ink-soft);
+	font: inherit;
+	font-size: var(--text-sm);
+	cursor: pointer;
+	transition:
+		border-color var(--dur) var(--ease),
+		background var(--dur) var(--ease),
+		transform var(--dur) var(--ease-out);
+}
+.home-starter:hover {
+	border-color: color-mix(in srgb, var(--accent) 45%, var(--glass-border));
+	background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+}
+.home-starter:active {
+	transform: scale(0.97);
+}
+.home-starter:focus-visible {
+	outline: none;
+	box-shadow: var(--ring);
+}
+.home-ask-note {
+	margin: 0;
+	color: var(--faint);
+	font-size: var(--text-xs);
 }
 
 /* Status chips */
 .home-status {
+	animation: home-rise 520ms var(--ease-out) 160ms both;
 	display: flex;
 	flex-wrap: wrap;
 	gap: var(--space-2);
@@ -95,16 +352,20 @@
 	list-style: none;
 }
 .home-launch > li {
-	animation: home-rise var(--dur-slow) var(--ease-out) both;
+	animation: home-rise 520ms var(--ease-out) 200ms both;
 }
 .home-launch > li:nth-child(2) {
-	animation-delay: 40ms;
+	animation-delay: 240ms;
 }
 .home-launch > li:nth-child(3) {
-	animation-delay: 80ms;
+	animation-delay: 280ms;
 }
 .home-launch > li:nth-child(4) {
-	animation-delay: 120ms;
+	animation-delay: 320ms;
+}
+.home-row,
+.home > .home-panel {
+	animation: home-rise 520ms var(--ease-out) 360ms both;
 }
 .home-card {
 	--card-tone: var(--accent);
@@ -129,6 +390,21 @@
 		border-color 320ms var(--ease-out),
 		box-shadow 320ms var(--ease-out);
 }
+/* A soft light under the mouse (LaunchGrid sets --spot-x/--spot-y); touch screens never see it. */
+.home-card::before {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: radial-gradient(
+		260px circle at var(--spot-x, 50%) var(--spot-y, 0%),
+		color-mix(in srgb, var(--card-tone) 14%, transparent),
+		transparent 70%
+	);
+	content: '';
+	opacity: 0;
+	transition: opacity 420ms var(--ease-out);
+	pointer-events: none;
+}
 .home-card::after {
 	position: absolute;
 	inset: auto -30% -60% auto;
@@ -151,6 +427,9 @@
 		box-shadow:
 			var(--glass-highlight),
 			0 18px 40px -22px color-mix(in srgb, var(--card-tone) 55%, transparent);
+	}
+	.home-card:hover::before {
+		opacity: 1;
 	}
 	.home-card:hover::after {
 		opacity: 1;
@@ -215,7 +494,7 @@
 /* Lower row */
 .home-row {
 	display: grid;
-	grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+	grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
 	gap: var(--space-3);
 }
 .home-panel {
@@ -341,7 +620,7 @@
 @keyframes home-rise {
 	from {
 		opacity: 0;
-		transform: translateY(8px);
+		transform: translate3d(0, 12px, 0);
 	}
 }
 @media (max-width: 900px) {
@@ -376,7 +655,14 @@
 	}
 }
 @media (prefers-reduced-motion: reduce) {
-	.home-launch > li {
+	.home-launch > li,
+	.home-row,
+	.home > .home-panel,
+	.home-hero > *,
+	.home-aurora > span,
+	.home-ask-bar::before,
+	.home-ask-placeholder,
+	.home-live-dot {
 		animation: none;
 	}
 	.home-card,
@@ -384,7 +670,10 @@
 		transition: none;
 	}
 }
-[data-lite='true'] .home-launch > li {
+[data-lite='true'] .home-launch > li,
+[data-lite='true'] .home-row,
+[data-lite='true'] .home > .home-panel,
+[data-lite='true'] .home-hero > * {
 	animation: none;
 }
 
@@ -414,4 +703,172 @@
 	background: var(--danger-soft);
 	color: var(--danger);
 	font-size: var(--text-sm);
+}
+
+/* Device brief */
+.home-live {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--muted);
+	font-family: var(--font-mono);
+	font-size: 11px;
+	letter-spacing: 0.06em;
+	text-transform: uppercase;
+}
+.home-live-dot {
+	position: relative;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--accent);
+}
+.home-live-dot::after {
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: var(--accent);
+	content: '';
+	animation: live-ping 2.4s var(--ease-out) infinite;
+}
+@keyframes live-ping {
+	0% {
+		opacity: 0.6;
+		transform: scale(1);
+	}
+	70%,
+	100% {
+		opacity: 0;
+		transform: scale(2.6);
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.home-live-dot::after {
+		animation: none;
+		opacity: 0;
+	}
+}
+.home-brief-list {
+	display: grid;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.home-brief-list > .home-clip-skeleton {
+	height: 56px;
+}
+.home-insight {
+	--insight: var(--faint);
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--space-3);
+	min-height: 56px;
+	padding: 8px 6px 8px 10px;
+	border-radius: var(--radius);
+	transition: background var(--dur-fast) var(--ease);
+}
+.home-insight:hover {
+	background: var(--surface-raised);
+}
+.home-insight[data-tone='ok'] {
+	--insight: var(--accent);
+}
+.home-insight[data-tone='warn'] {
+	--insight: var(--warning);
+}
+.home-insight[data-tone='bad'] {
+	--insight: var(--danger);
+}
+.home-insight-dot {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--insight);
+	box-shadow: 0 0 0 4px color-mix(in srgb, var(--insight) 16%, transparent);
+}
+.home-insight-text {
+	display: grid;
+	min-width: 0;
+}
+.home-insight-text strong {
+	font-size: var(--text-sm);
+	font-weight: 600;
+}
+.home-insight-text span {
+	color: var(--muted);
+	font-size: var(--text-xs);
+}
+.home-insight-action {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-height: 32px;
+	padding: 0 10px;
+	border-radius: var(--radius-pill);
+	color: var(--accent);
+	font-size: var(--text-xs);
+	font-weight: 600;
+	text-decoration: none;
+	white-space: nowrap;
+	transition: background var(--dur) var(--ease);
+}
+.home-insight-action svg {
+	width: 13px;
+	height: 13px;
+	transition: transform var(--dur) var(--ease-out);
+}
+.home-insight-action:hover {
+	background: var(--accent-soft);
+}
+.home-insight-action:hover svg {
+	transform: translateX(2px);
+}
+.home-insight-action:focus-visible {
+	outline: none;
+	box-shadow: var(--ring);
+}
+.home-brief-clear {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin: 0;
+	padding: var(--space-3) 0;
+	color: var(--muted);
+	font-size: var(--text-sm);
+}
+.home-brief-clear svg {
+	width: 16px;
+	height: 16px;
+	color: var(--accent);
+}
+@media (max-width: 480px) {
+	/* Narrow: the action drops under the text instead of squeezing it. */
+	.home-insight {
+		grid-template-columns: auto minmax(0, 1fr);
+	}
+	.home-insight-action {
+		grid-column: 2;
+		justify-self: start;
+		margin-left: -10px;
+	}
+	.home-ask-bar {
+		height: 54px;
+		padding-left: 14px;
+	}
+	.home-ask-placeholder {
+		left: 42px;
+		right: 58px;
+	}
+	.home-starters {
+		flex-wrap: nowrap;
+		margin-right: -12px;
+		padding-right: 12px;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+	.home-starters > li {
+		flex: none;
+	}
 }

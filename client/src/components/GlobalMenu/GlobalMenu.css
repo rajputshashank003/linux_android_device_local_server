@@ -6,16 +6,26 @@
 	right: 0;
 	top: calc(100% + 8px);
 	z-index: 120;
-	width: min(290px, calc(100vw - 24px));
+	width: min(300px, calc(100vw - 24px));
 	padding: 6px;
-	border: 1px solid var(--line);
-	border-radius: var(--radius-lg);
-	background: var(--surface-raised);
-	box-shadow: var(--shadow-lg);
+	border: 1px solid var(--glass-border);
+	border-radius: var(--radius-xl);
+	/* Frosted glass like macOS menus: the page shows through, blurred and a little more vivid. */
+	background: var(--menu-glass);
+	box-shadow: var(--glass-highlight), var(--shadow-lg);
 	transform-origin: top right;
-	animation: pop-in 140ms var(--ease);
+	animation: menu-open 260ms var(--ease-out);
+	-webkit-backdrop-filter: saturate(1.8) blur(28px);
+	backdrop-filter: saturate(1.8) blur(28px);
+}
+@keyframes menu-open {
+	from {
+		opacity: 0;
+		transform: translateY(-4px) scale(0.96);
+	}
 }
 .global-menu-label {
+	margin: 0;
 	padding: 8px 10px 6px;
 	color: var(--faint);
 	font-family: var(--font-mono);
@@ -24,20 +34,45 @@
 	text-transform: uppercase;
 }
 .global-menu-themes {
+	--segment-gap: 4px;
+	--segment-pad: 3px;
+	position: relative;
+	isolation: isolate;
 	display: grid;
-	grid-template-columns: repeat(3, 1fr);
-	gap: 4px;
-	padding: 3px;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--segment-gap);
+	padding: var(--segment-pad);
 	margin: 0 4px 4px;
 	border-radius: var(--radius);
-	background: var(--surface-muted);
+	background: var(--segment-track);
+}
+/* One highlight slides between the three options (Apple segmented control) instead of each one repainting. */
+.global-menu-themes::before {
+	content: '';
+	position: absolute;
+	z-index: -1;
+	top: var(--segment-pad);
+	bottom: var(--segment-pad);
+	left: var(--segment-pad);
+	width: calc((100% - 2 * var(--segment-pad) - 2 * var(--segment-gap)) / 3);
+	border-radius: var(--radius-sm);
+	background: var(--segment-active);
+	box-shadow:
+		var(--glass-highlight),
+		0 1px 2px rgba(0, 0, 0, 0.18),
+		0 0 0 0.5px var(--glass-border);
+	opacity: var(--segment-on, 1);
+	transform: translateX(calc(var(--segment-index, 0) * (100% + var(--segment-gap))));
+	transition: transform 360ms var(--ease-out);
 }
 .global-menu-themes button {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	gap: 6px;
+	min-width: 0;
 	height: 30px;
+	padding: 0 4px;
 	border: 0;
 	border-radius: var(--radius-sm);
 	background: transparent;
@@ -53,15 +88,20 @@
 .global-menu-themes button:hover {
 	color: var(--ink);
 }
+.global-menu-themes button {
+	transition: color var(--dur) var(--ease);
+}
 .global-menu-themes button[aria-checked='true'] {
-	background: var(--surface);
 	color: var(--ink);
-	box-shadow: var(--shadow-sm);
+}
+.global-menu-themes button:focus-visible {
+	outline: none;
+	box-shadow: var(--ring);
 }
 .global-menu-sep {
 	height: 1px;
-	margin: 6px 4px;
-	background: var(--line);
+	margin: 6px 10px;
+	background: var(--glass-border);
 }
 .global-menu-item {
 	display: grid;
@@ -80,7 +120,7 @@
 }
 .global-menu-item:hover,
 .global-menu-item:focus-visible {
-	background: var(--surface-hover);
+	background: color-mix(in srgb, var(--ink) 7%, transparent);
 	outline: none;
 }
 .global-menu-item strong {
@@ -107,7 +147,9 @@
 }
 
 .global-menu-hint {
-	margin: 6px 4px 2px;
+	/* Same inset as the labels and items above and below it. */
+	margin: 4px 0 2px;
+	padding: 0 10px;
 	color: var(--muted);
 	font-size: var(--text-xs);
 	line-height: 1.4;

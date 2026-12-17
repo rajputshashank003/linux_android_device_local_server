@@ -52,3 +52,87 @@ export const storage_percent = (snapshot: HealthSnapshot | null): number | null 
 	const value = snapshot?.resources?.storage?.usedPercent;
 	return typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
 };
+
+export type Insight = {
+	key: string;
+	tone: Tone;
+	title: string;
+	text: string;
+	action: { label: string; href: string };
+};
+
+type InsightSource = {
+	health: HealthSnapshot | null;
+	sessions: Array<{ state?: string }> | null;
+	apps: Array<{ status?: string }> | null;
+};
+
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
+
+/**
+ * What deserves attention right now, read only from the live status the page already has (never guessed):
+ * problems first, then idle things worth starting. Empty while nothing has loaded.
+ */
+export const insights_for = ({ health, sessions, apps }: InsightSource): Insight[] => {
+	const found: Insight[] = [];
+	if (health) {
+		const tunnel = tone_of(health.tunnel?.state);
+		if (tunnel === 'bad' || tunnel === 'warn')
+			found.push({
+				key: 'tunnel',
+				tone: tunnel,
+				title: `Tunnel is ${health.tunnel?.state}`,
+				text: 'Remote access may drop. The logs show why.',
+				action: { label: 'Open logs', href: '/admin?section=logs' },
+			});
+		const memory = memory_percent(health);
+		if (memory !== null && memory >= 85)
+			found.push({
+				key: 'memory',
+				tone: memory >= 92 ? 'bad' : 'warn',
+				title: `Memory is ${memory}% used`,
+				text: 'A loaded model or a busy shell may be holding it.',
+				action: { label: 'Open health', href: '/admin?section=health' },
+			});
+		const storage = storage_percent(health);
+		if (storage !== null && storage >= 85)
+			found.push({
+				key: 'storage',
+				tone: storage >= 95 ? 'bad' : 'warn',
+				title: `Storage is ${storage}% full`,
+				text: 'Large files and old uploads are the usual cause.',
+				action: { label: 'Open files', href: '/admin' },
+			});
+	}
+	// Only settled states: an app that is queued, pulling or starting is on its way, not in trouble.
+	const failed = apps?.filter((app) => app.status === 'failed').length ?? 0;
+	const stopped = apps?.filter((app) => app.status === 'stopped').length ?? 0;
+	if (failed || stopped)
+		found.push({
+			key: 'apps',
+			tone: failed ? 'bad' : 'warn',
+			title: failed ? `${plural(failed, 'app', 'apps')} failed` : `${plural(stopped, 'app', 'apps')} stopped`,
+			text: 'Start, restart or check the logs from Hosting.',
+			action: { label: 'Open deployments', href: '/host/existing' },
+		});
+	if (health && !health.model?.activeModel)
+		found.push({
+			key: 'model',
+			tone: 'idle',
+			title: 'Local model is off',
+			text: 'Load it for private chat that never leaves this device.',
+			action: { label: 'Open Agentic', href: '/agentic' },
+		});
+	if (sessions && !sessions.some((session) => session.state !== 'exited'))
+		found.push({
+			key: 'shell',
+			tone: 'idle',
+			title: 'No shells running',
+			text: 'Shells keep running when you close the tab.',
+			action: { label: 'Open a shell', href: '/dev' },
+		});
+	return found;
+};
+
+/** "1 link", "4 links". */
+export const links_label = (count: number): string => plural(count, 'link', 'links');

@@ -10,7 +10,9 @@ export default function LandingHero(): React.JSX.Element {
 			<div className='land-wrap land-hero-inner'>
 				<span className='land-pill'>
 					<span className='land-pill-dot' aria-hidden='true' />
-					Open source · Self-hosted · Runs on Android
+					<span>
+						Open source<span className='land-pill-extra'> · Self-hosted</span> · Runs on Android
+					</span>
 				</span>
 				<h1 className='land-title' id='land-hero-title'>
 					Your files, in your <span className='land-accent'>hands.</span>

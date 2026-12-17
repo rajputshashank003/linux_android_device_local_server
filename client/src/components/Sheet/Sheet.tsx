@@ -24,6 +24,15 @@ type SheetProps = {
 export const DRAG_THRESHOLD = 64;
 export const FLICK_SPEED = 0.5;
 
+/** Upward pull past the snap point: follows the finger less and less (iOS rubber band), never more than `limit`. */
+export const rubber_band = (distance: number, limit = 140): number => (distance <= 0 ? 0 : limit * (1 - 1 / (distance / limit + 1)));
+
+/** How far the page behind has dimmed (0 to 1): full at full height, and following an upward pull from half. */
+export const backdrop_level = (snap: SheetSnap, drag: number): number => {
+	if (snap === 'full') return Math.min(1, Math.max(0, 1 - drag / 320));
+	return Math.min(1, Math.max(0, -drag / 220));
+};
+
 /** Where a drag that ended `distance` px lower (negative = higher) at `speed` px/ms goes from `snap`. */
 export const next_snap = (snap: SheetSnap, distance: number, speed: number): SheetSnap | 'close' => {
 	const down = distance > DRAG_THRESHOLD || speed > FLICK_SPEED;
@@ -136,14 +145,25 @@ export default function Sheet({
 		else if (target !== snap) onSnap?.(target);
 	};
 	const toggle = () => onSnap?.(snap === 'full' ? 'half' : 'full');
+	// Down follows the finger; up from half stretches with resistance (full height has nowhere further to go).
+	const shown = drag >= 0 ? drag : snap === 'full' ? 0 : -rubber_band(-drag);
 	const style = {
-		'--sheet-drag': `${Math.max(drag, snap === 'full' ? 0 : -120)}px`,
+		'--sheet-drag': `${shown}px`,
 		'--sheet-keyboard': `${keyboard}px`,
 	} as React.CSSProperties;
+	const backdrop = { '--sheet-backdrop': backdrop_level(snap, drag) } as React.CSSProperties;
 
 	return (
 		<>
-			{show_scrim && <div className='sheet-scrim' aria-hidden='true' onClick={onClose} />}
+			{/* One element: a dimmed, blurred page behind the sheet. At full height it is the modal scrim (tap to close);
+			    at half height it only fades in while the sheet is pulled up, and never takes a tap. */}
+			<div
+				className={show_scrim ? 'sheet-scrim' : 'sheet-backdrop'}
+				data-dragging={drag !== 0 ? 'true' : undefined}
+				style={backdrop}
+				aria-hidden='true'
+				onClick={show_scrim ? onClose : undefined}
+			/>
 			<section
 				ref={section}
 				tabIndex={-1}

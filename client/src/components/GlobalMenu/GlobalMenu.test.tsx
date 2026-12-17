@@ -22,6 +22,17 @@ describe('GlobalMenu', () => {
 		expect(screen.getByRole('menuitem', { name: /Classic interface/ })).toHaveAttribute('href', legacySwitchHref('/host/new'));
 	});
 
+	it('slides the selection highlight to the chosen option', async () => {
+		renderMenu();
+		await userEvent.click(screen.getByRole('button', { name: 'Open menu' }));
+		const themes = screen.getByRole('radiogroup', { name: 'Theme' });
+		await userEvent.click(screen.getByRole('radio', { name: 'Dark' }));
+		expect(themes.style.getPropertyValue('--segment-index')).toBe('1');
+		await userEvent.click(screen.getByRole('radio', { name: 'Light' }));
+		expect(themes.style.getPropertyValue('--segment-index')).toBe('0');
+		expect(themes.style.getPropertyValue('--segment-on')).toBe('1');
+	});
+
 	it('closes on Escape and returns focus to the trigger', async () => {
 		renderMenu();
 		const trigger = screen.getByRole('button', { name: 'Open menu' });

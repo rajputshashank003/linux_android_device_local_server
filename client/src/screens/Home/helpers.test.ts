@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { greeting_for, memory_percent, storage_percent, tone_of, uptime_label } from './helpers';
+import { greeting_for, insights_for, links_label, memory_percent, storage_percent, tone_of, uptime_label } from './helpers';
 
 describe('greeting_for', () => {
 	it('follows the local hour, including the boundaries', () => {
@@ -45,5 +45,49 @@ describe('memory_percent and storage_percent', () => {
 		expect(memory_percent(null)).toBeNull();
 		expect(memory_percent({ resources: { memoryAvailablePercent: null } })).toBeNull();
 		expect(storage_percent({})).toBeNull();
+	});
+});
+
+describe('links_label', () => {
+	it('says one link, not one links', () => {
+		expect(links_label(1)).toBe('1 link');
+		expect(links_label(4)).toBe('4 links');
+	});
+});
+
+describe('insights_for', () => {
+	const healthy = {
+		tunnel: { state: 'ok' },
+		resources: { memoryAvailablePercent: 50, storage: { usedPercent: 40 } },
+		model: { activeModel: 'local-1' },
+	};
+
+	it('is empty before anything has loaded and when all is well', () => {
+		expect(insights_for({ health: null, sessions: null, apps: null })).toEqual([]);
+		expect(insights_for({ health: healthy, sessions: [{ state: 'running' }], apps: [{ status: 'running' }] })).toEqual([]);
+	});
+
+	it('lists problems first, from live values only', () => {
+		const found = insights_for({
+			health: { tunnel: { state: 'down' }, resources: { memoryAvailablePercent: 5, storage: { usedPercent: 90 } }, model: {} },
+			sessions: [{ state: 'exited' }],
+			apps: [{ status: 'failed' }, { status: 'stopped' }],
+		});
+		expect(found.map((item) => item.key)).toEqual(['tunnel', 'memory', 'storage', 'apps', 'model', 'shell']);
+		expect(found[0]).toMatchObject({ tone: 'bad', title: 'Tunnel is down' });
+		expect(found[1]).toMatchObject({ tone: 'bad', title: 'Memory is 95% used' });
+		expect(found[2]).toMatchObject({ tone: 'warn', title: 'Storage is 90% full' });
+		expect(found[3]).toMatchObject({ tone: 'bad', title: '1 app failed' });
+	});
+
+	it('does not flag apps that are still on their way up', () => {
+		const found = insights_for({ health: healthy, sessions: [{ state: 'running' }], apps: [{ status: 'queued' }, { status: 'starting' }] });
+		expect(found).toEqual([]);
+		const stopped = insights_for({
+			health: healthy,
+			sessions: [{ state: 'running' }],
+			apps: [{ status: 'stopped' }, { status: 'stopped' }],
+		});
+		expect(stopped[0]).toMatchObject({ key: 'apps', tone: 'warn', title: '2 apps stopped' });
 	});
 });

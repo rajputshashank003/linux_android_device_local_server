@@ -142,7 +142,7 @@
 .input,
 .select,
 .textarea,
-.app-main input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not(.search-field-input),
+.app-main input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not(.search-field-input):not(.bare-input),
 .app-main select,
 .app-main textarea {
 	width: 100%;
@@ -172,7 +172,7 @@
 .input:hover,
 .select:hover,
 .textarea:hover,
-.app-main input:not(.search-field-input):hover,
+.app-main input:not(.search-field-input):not(.bare-input):hover,
 .app-main select:hover,
 .app-main textarea:hover {
 	border-color: var(--muted);
@@ -180,7 +180,7 @@
 .input:focus,
 .select:focus,
 .textarea:focus,
-.app-main input:not(.search-field-input):focus,
+.app-main input:not(.search-field-input):not(.bare-input):focus,
 .app-main select:focus,
 .app-main textarea:focus {
 	outline: none;

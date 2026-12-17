@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import Sheet, { DRAG_THRESHOLD, next_snap } from './Sheet';
+import Sheet, { DRAG_THRESHOLD, backdrop_level, next_snap, rubber_band } from './Sheet';
 
 describe('next_snap', () => {
 	it('closes from half on a drag or flick down', () => {
@@ -115,5 +115,48 @@ describe('Sheet', () => {
 		fireEvent.pointerMove(grab, { clientY: 420, pointerId: 1 });
 		fireEvent.pointerUp(grab, { clientY: 420, pointerId: 1 });
 		expect(on_close).toHaveBeenCalledTimes(1);
+	});
+});
+
+describe('rubber_band', () => {
+	it('follows less and less and never passes its limit', () => {
+		expect(rubber_band(0)).toBe(0);
+		expect(rubber_band(-30)).toBe(0);
+		expect(rubber_band(60)).toBeLessThan(60);
+		expect(rubber_band(400)).toBeGreaterThan(rubber_band(200));
+		expect(rubber_band(100_000)).toBeLessThan(140);
+	});
+});
+
+describe('backdrop_level', () => {
+	it('is full at full height and follows an upward pull from half', () => {
+		expect(backdrop_level('full', 0)).toBe(1);
+		expect(backdrop_level('full', 160)).toBe(0.5);
+		expect(backdrop_level('half', 0)).toBe(0);
+		expect(backdrop_level('half', 40)).toBe(0);
+		expect(backdrop_level('half', -110)).toBe(0.5);
+		expect(backdrop_level('half', -1000)).toBe(1);
+	});
+});
+
+describe('Sheet pull-up', () => {
+	it('stretches with resistance from half height and the dimmed page behind never takes a tap', () => {
+		const onClose = vi.fn();
+		const { container } = render(
+			<Sheet open label='Tool sheet' onClose={onClose}>
+				body
+			</Sheet>,
+		);
+		const grab = container.querySelector('.sheet-grab') as Element;
+		fireEvent.pointerDown(grab, { pointerId: 1, button: 0, clientY: 500 });
+		fireEvent.pointerMove(grab, { pointerId: 1, clientY: 300 });
+		const sheet = container.querySelector('.sheet') as HTMLElement;
+		const lift = parseFloat(sheet.style.getPropertyValue('--sheet-drag'));
+		expect(lift).toBeLessThan(0);
+		expect(lift).toBeGreaterThan(-200); // resisted: less than the finger moved
+		const backdrop = container.querySelector('.sheet-backdrop') as HTMLElement;
+		expect(Number(backdrop.style.getPropertyValue('--sheet-backdrop'))).toBeGreaterThan(0);
+		fireEvent.click(backdrop);
+		expect(onClose).not.toHaveBeenCalled();
 	});
 });

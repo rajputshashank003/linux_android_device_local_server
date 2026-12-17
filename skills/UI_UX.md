@@ -29,7 +29,9 @@ Read with [modules/FRONTEND_REACT.md](modules/FRONTEND_REACT.md) (structure and 
   `-glow`), `--danger`/`--warning`/`--info` (+ `-soft`), `--ring`, `--mesh-1`/`--mesh-2` (background glow colours).
   `--accent-glow` is a **shadow**, not a colour: use `--mesh-1` or `--accent-soft` when you need a tinted fill.
 - Glass: `--glass-bg`, `--glass-bg-strong`, `--glass-border`, `--glass-blur`, `--glass-shadow`, `--glass-highlight`.
-  Lite mode replaces glass with solid surfaces.
+  Lite mode replaces glass with solid surfaces. Floating menus use `--menu-glass` (frosted, solid without blur);
+  three-way switches use `--segment-track` and `--segment-active` (the selection must be lighter than the track in
+  both themes).
 - Type: `--font-sans` / `--font-mono` are system stacks (no web fonts are loaded), sizes `--text-xs` … `--text-3xl`.
 - Space and shape: `--space-1` … `--space-10`, `--radius-xs` … `--radius-xl`, `--radius-pill`, `--shadow-xs` …
   `--shadow-lg`.
@@ -46,6 +48,8 @@ Read with [modules/FRONTEND_REACT.md](modules/FRONTEND_REACT.md) (structure and 
 | Tabs / filters | `components/PillTabs` or `.pill-tabs` | Scroll sideways inside themselves with an edge fade; the active pill has the sliding indicator, drawn with `--chip-active-bg` and `--chip-active-shadow` (a green glass chip, accent icon). The top nav (`.app-nav`) and the phone tab bar use the same chip; never paint a selected tab with solid `--ink`. |
 | Bottom sheet / drawer | `components/Sheet` | Half or full height, drag to resize or close, Escape or the scrim closes it, follows the on-screen keyboard (`visualViewport`). `role=dialog`, modal only at full height (half height leaves the page usable). Focus moves into it on open and back on close; at full height Tab stays inside; Escape inside a menu is left to the menu. |
 | Theme switch | `components/ThemeToggle` | Glass toggle, follows the system until the user chooses. |
+| Menu / segmented switch | `components/GlobalMenu` | Frosted glass panel (`--menu-glass` + `backdrop-filter`). A three-way switch draws one sliding highlight from `--segment-index`/`--segment-on` set on the radiogroup. |
+| Bare text field | class `bare-input` on an `<input>` | Opts out of the global `.app-main input` box (border, background, ring) when the field sits inside its own styled bar (Home Ask bar). |
 | Dialogs | `Modal`, `useDialog().confirm/prompt` | Never `window.confirm`. |
 | Toasts | `react-hot-toast` with the global `Toaster` (`containerClassName='app-toaster'`) | Use a fixed `id` for toasts that update in place (see `Agent/components/ModelToast.tsx`). |
 | Page loading | `PageLoading` from `AppShell` | Skeleton shown while a lazy page loads. |
@@ -71,7 +75,12 @@ Read with [modules/FRONTEND_REACT.md](modules/FRONTEND_REACT.md) (structure and 
   blur, glows and page prefetching. Lite mode is automatic on devices with ≤ 2 GB RAM, ≤ 2 cores or Data Saver, and can
   be forced on or off. Its blanket rule (`styles/base.css`) also removes blurs and animations written with literal
   values; only `.spinner` keeps turning. `prefers-reduced-transparency` swaps glass for solid surfaces.
-- `backdrop-filter` is expensive on phones: only on fixed chrome (header, tab bar, sheets, toasts), never on list items.
+- `backdrop-filter` is expensive on phones: only on fixed chrome (header, tab bar, sheets, toasts, menus), never on list items.
+- The header is clear while the page is at the top and turns to glass once content scrolls under it (iOS large-title
+  style). Its glass is on `.app-header::before`, never on the header element: see Lessons.
+- Apple-style motion here means: ease-out glides (no overshoot at edges), short staggered entrances (≤ 520 ms, ≤ 360 ms
+  of delay), resistance instead of hard stops when a drag goes past its limit, and depth (dim + blur) instead of a
+  sudden overlay. Every looping animation stops with reduced motion and in lite mode.
 - Pages are lazy (`routes/lazy_pages.ts`) and prefetched when idle; workspace sections stay mounted (keep-alive) and
   pause their polling while hidden (`ActiveContext`, `usePolling`).
 - Drag interactions (splitters) write CSS variables once per animation frame; never set React state per pointer move.
@@ -139,3 +148,17 @@ Read with [modules/FRONTEND_REACT.md](modules/FRONTEND_REACT.md) (structure and 
   (`left: 0; right: 0`), open it upward, and cap its height so it can't pass the top edge.
 - **Closed slide-in drawers must leave the Tab order:** `transform` alone keeps their buttons focusable off-screen;
   add `visibility: hidden` after the slide (`visibility 0s linear <duration>`).
+- **The menu could not blur the page:** an element with `backdrop-filter` is a *backdrop root*, so a blurred menu inside
+  the blurred header only sampled the header. Put the parent's glass on a pseudo-element (`.app-header::before`) so
+  popovers inside it blur the real page.
+- **The header looked like a black strip over Home's glow:** the glow lived inside the page, below the header, and the
+  header painted its own background. The glow is now a fixed layer behind the whole screen and the header is clear
+  until the page scrolls.
+- **Pulling the phone sheet up showed the page under it:** the sheet moved up but nothing filled the gap. Its surface
+  now continues below its edge and the upward pull is a rubber band.
+- **A start-aligned grid item takes its content width:** `justify-items: start` on Home's hero let the sideways-scrolling
+  status row size the page. Keep grid items stretched and give fixed widths with `width: min(…, 100%)`.
+- **Moving the caret a frame late swallowed typing:** after filling a field from a button, set the caret in a layout
+  effect, not `requestAnimationFrame`, or a fast first keystroke lands before it moves.
+- **Small headers squeezed the logo:** flex shrank the SVG logo and icons to 17 px and 8 px at 360 px. Logos and icons
+  in a row get `flex: none`; drop a secondary header button instead (landing hides GitHub at ≤ 400 px).

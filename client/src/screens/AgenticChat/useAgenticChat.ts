@@ -1,9 +1,10 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'react-hot-toast';
 import { useDialog } from '../../components/Dialog/DialogContext';
 import { confirm_cloud_context } from '../../components/MentionMenu/confirmCloudContext';
 import useMentions from '../../components/MentionMenu/useMentions';
 import { agentApi, agenticApi, type AgentFile } from '../../utils/api_request/agent';
+import { take_agentic_draft } from '../../utils/agentic_draft';
 import { to_mention_requests } from '../../utils/mentions';
 import { promptLocalModel, showModelToast } from '../Agent/components/ModelToast';
 import { errorText } from '../Agent/helpers';
@@ -34,6 +35,17 @@ export default function useAgenticChat() {
 	const sendLock = useRef(false);
 	const composerInput = useRef<HTMLTextAreaElement>(null);
 	const mentions = useMentions({ draft, setDraft, input: composerInput });
+	// A prompt started on Home arrives as a draft: it waits in the composer until the user presses Send.
+	useEffect(() => {
+		const handed = take_agentic_draft().slice(0, MAX_CHARS);
+		if (!handed) return;
+		setDraft(handed);
+		window.requestAnimationFrame(() => {
+			const field = composerInput.current;
+			field?.focus({ preventScroll: true });
+			field?.setSelectionRange(handed.length, handed.length);
+		});
+	}, []);
 	const dialog = useDialog();
 	const unmount_signal = useUnmountSignal();
 	const conversations = useConversations(owner);
