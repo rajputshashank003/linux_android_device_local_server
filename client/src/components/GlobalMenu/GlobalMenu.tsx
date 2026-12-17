@@ -18,6 +18,9 @@ const EFFECTS = [
 	{ value: 'on', label: 'Lite', icon: Feather },
 ] as const;
 
+/** Places the sliding highlight of a three-way switch under its chosen option (none chosen: hidden). */
+const segment_style = (index: number) => ({ '--segment-index': index, '--segment-on': index < 0 ? 0 : 1 }) as React.CSSProperties;
+
 export function legacySwitchHref(pathname: string): string {
 	return `/ui?mode=legacy&next=${encodeURIComponent(pathname)}`;
 }
@@ -71,7 +74,11 @@ export default function GlobalMenu(): React.JSX.Element {
 			{open && (
 				<div className='global-menu-panel' role='menu' aria-label='MyFile menu'>
 					<p className='global-menu-label'>Theme</p>
-					<div className='global-menu-themes' role='radiogroup' aria-label='Theme'>
+					<div
+						className='global-menu-themes'
+						role='radiogroup'
+						aria-label='Theme'
+						style={segment_style(THEMES.findIndex((item) => item.value === preference))}>
 						{THEMES.map(({ value, label, icon: Icon }) => (
 							<button key={value} type='button' role='radio' aria-checked={preference === value} onClick={() => setThemePreference(value)}>
 								<Icon aria-hidden='true' />
@@ -80,7 +87,11 @@ export default function GlobalMenu(): React.JSX.Element {
 						))}
 					</div>
 					<p className='global-menu-label'>Effects</p>
-					<div className='global-menu-themes' role='radiogroup' aria-label='Effects'>
+					<div
+						className='global-menu-themes'
+						role='radiogroup'
+						aria-label='Effects'
+						style={segment_style(EFFECTS.findIndex((item) => item.value === lite))}>
 						{EFFECTS.map(({ value, label, icon: Icon }) => (
 							<button key={value} type='button' role='radio' aria-checked={lite === value} onClick={() => chooseEffects(value)}>
 								<Icon aria-hidden='true' />

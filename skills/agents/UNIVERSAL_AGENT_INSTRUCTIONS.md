@@ -7,6 +7,7 @@ Applies to Codex, Claude, Cursor, Copilot and future agents.
 The skills exist so an agent spends its tokens on the task, not on rediscovering the repository. They are an index and a summary of the code, never a replacement for it.
 
 - **Navigate with the skills.** Start from skills/README.md, FILE_INDEX.md, FUNCTIONS_INDEX.md and the relevant module doc to learn where things are, how they connect and which rules apply. Do not scan the repository broadly when a skill already points to the right files.
+- **Fast lookup, then verify.** Use the skills, docs and summary.md to find an answer quickly, then confirm that answer in the code before you act on it or report it; the lookup is a lead, not evidence.
 - **Verify in the source before you rely on anything.** A skill tells you where to look; it does not prove how the code behaves now. Before acting on a fact (a function, route, flag, limit, path, schema or behaviour), open the code it points to and confirm it. Never assume something is true only because a skill or doc says so. If you could not verify a fact, say so.
 - **When the source and a skill disagree, the source wins.** Fix the skill in the same change.
 - **Leave the map better than you found it.** If you had to explore source because a skill was missing, wrong or too vague, add or correct that skill in the same change, so the next agent can go straight to the right file.

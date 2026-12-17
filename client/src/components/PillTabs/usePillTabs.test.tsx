@@ -31,3 +31,26 @@ describe('usePillTabs', () => {
 		expect((container.querySelector('nav') as HTMLElement).dataset.indicator).toBeUndefined();
 	});
 });
+
+describe('usePillTabs with a target part', () => {
+	const IconTabs = ({ active }: { active: string }) => {
+		const ref = usePillTabs(active, '.icon');
+		return (
+			<nav ref={ref} className='pill-tabs' aria-label='Sections'>
+				{['a', 'b'].map((key) => (
+					<a key={key} href={`#${key}`} aria-current={key === active ? 'page' : undefined}>
+						<span className='icon'>{key}</span>
+					</a>
+				))}
+			</nav>
+		);
+	};
+
+	it('measures the part inside the active tab', () => {
+		const { container } = render(<IconTabs active='b' />);
+		const nav = container.querySelector('nav') as HTMLElement;
+		expect(['still', 'on']).toContain(nav.dataset.indicator);
+		expect(nav.style.getPropertyValue('--pill-x')).toMatch(/px$/);
+		expect(nav.style.getPropertyValue('--pill-w')).toMatch(/px$/);
+	});
+});

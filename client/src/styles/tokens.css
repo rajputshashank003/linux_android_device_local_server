@@ -105,6 +105,10 @@
 		0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent), 0 8px 28px -8px color-mix(in srgb, var(--accent) 45%, transparent);
 	--mesh-1: color-mix(in srgb, var(--accent) 18%, transparent);
 	--mesh-2: color-mix(in srgb, #22d3ee 10%, transparent);
+	/* Floating menus (frosted glass) and three-way switches (track + sliding selection). */
+	--menu-glass: color-mix(in srgb, var(--surface) 70%, transparent);
+	--segment-track: color-mix(in srgb, var(--ink) 6%, transparent);
+	--segment-active: var(--surface);
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
@@ -117,6 +121,7 @@
 :root[data-lite='true'] {
 	--glass-bg: var(--surface);
 	--glass-bg-strong: var(--surface);
+	--menu-glass: var(--surface-raised);
 	--glass-blur: none;
 	--glass-highlight: none;
 	--dur-fast: 0ms;
@@ -164,12 +169,17 @@
 	--glass-shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 20px 48px -18px rgba(0, 0, 0, 0.8);
 	--mesh-1: color-mix(in srgb, var(--accent) 14%, transparent);
 	--mesh-2: color-mix(in srgb, #22d3ee 8%, transparent);
+	--menu-glass: color-mix(in srgb, #1c1c21 72%, transparent);
+	--segment-track: color-mix(in srgb, #ffffff 6%, transparent);
+	--segment-active: color-mix(in srgb, #ffffff 15%, transparent);
 }
 
 :root[data-theme='dark'][data-lite='true'] {
 	--glass-highlight: none;
 	--mesh-1: transparent;
 	--mesh-2: transparent;
+	--menu-glass: var(--surface-raised);
+	--segment-active: var(--surface-hover);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -190,9 +200,19 @@
 
 /* The system asks for less transparency (iOS/macOS "Reduce transparency"): solid surfaces instead of glass. */
 @media (prefers-reduced-transparency: reduce) {
-	:root {
+	:root,
+	:root[data-theme='dark'] {
 		--glass-bg: var(--surface);
 		--glass-bg-strong: var(--surface);
 		--glass-blur: none;
+		--menu-glass: var(--surface-raised);
+	}
+}
+
+/* Without blur a see-through menu would show the page's text under its own: solid instead (after the theme blocks). */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+	:root,
+	:root[data-theme='dark'] {
+		--menu-glass: var(--surface-raised);
 	}
 }

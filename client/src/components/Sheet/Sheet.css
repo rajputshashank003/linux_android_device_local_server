@@ -1,9 +1,33 @@
-.sheet-scrim {
+/* The page behind the sheet: dimmed and softly blurred (iOS sheet), as much as --sheet-backdrop says (0 to 1). */
+.sheet-scrim,
+.sheet-backdrop {
 	position: fixed;
 	inset: 0;
 	z-index: 80;
-	background: color-mix(in srgb, #000 38%, transparent);
-	animation: sheet-fade var(--dur-slow) var(--ease-out);
+	background: color-mix(in srgb, #000 36%, transparent);
+	opacity: var(--sheet-backdrop, 1);
+	transition: opacity var(--dur-slow) var(--ease-out);
+	-webkit-backdrop-filter: blur(6px) saturate(1.2);
+	backdrop-filter: blur(6px) saturate(1.2);
+}
+.sheet-backdrop {
+	pointer-events: none;
+	/* Released at half height: fade back out, then leave no blur layer alive over the page. */
+	transition:
+		opacity var(--dur-slow) var(--ease-out),
+		visibility 0s linear var(--dur-slow);
+}
+.sheet-scrim[data-dragging='true'],
+.sheet-backdrop[data-dragging='true'] {
+	transition: none;
+}
+@starting-style {
+	.sheet-scrim {
+		opacity: 0;
+	}
+}
+.sheet-backdrop:not([data-dragging]) {
+	visibility: hidden;
 }
 .sheet {
 	--sheet-height: 52dvh;
@@ -30,6 +54,18 @@
 	-webkit-backdrop-filter: var(--glass-blur);
 	backdrop-filter: var(--glass-blur);
 	overscroll-behavior: contain;
+}
+/* The sheet's surface continues below its bottom edge, so pulling it up (rubber band) never uncovers the page. */
+.sheet::after {
+	content: '';
+	position: absolute;
+	top: 100%;
+	right: -1px;
+	left: -1px;
+	height: 180px;
+	border-inline: 1px solid var(--glass-border);
+	background: var(--surface);
+	pointer-events: none;
 }
 .sheet[data-snap='full'] {
 	--sheet-height: calc(100dvh - env(safe-area-inset-top, 0px) - 8px);
@@ -81,11 +117,6 @@
 @keyframes sheet-rise {
 	from {
 		transform: translate3d(0, 100%, 0);
-	}
-}
-@keyframes sheet-fade {
-	from {
-		opacity: 0;
 	}
 }
 

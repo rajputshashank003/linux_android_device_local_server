@@ -22,12 +22,25 @@
 	position: sticky;
 	top: 0;
 	z-index: 50;
-	background: color-mix(in srgb, var(--bg) 72%, transparent);
+	transition: box-shadow var(--dur-slow) var(--ease);
+}
+/*
+ * The glass lives on a pseudo-element, not on the header: an element with backdrop-filter is a "backdrop root", and
+ * the menu inside the header could then only blur the header itself, not the page under it. Like an iOS large-title
+ * bar, the header is clear while the page sits at the top (a page's ambient glow, e.g. Home's, runs up behind it with
+ * no strip or edge) and the glass fades in once content scrolls under it.
+ */
+.app-header::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	background: color-mix(in srgb, var(--bg) 78%, transparent);
+	opacity: 0;
 	-webkit-backdrop-filter: var(--glass-blur);
 	backdrop-filter: var(--glass-blur);
-	transition:
-		background var(--dur-slow) var(--ease),
-		box-shadow var(--dur-slow) var(--ease);
+	transition: opacity var(--dur-slow) var(--ease);
+	pointer-events: none;
 }
 /* A hairline that glows in the accent colour once the page scrolls under the header. */
 .app-header::after {
@@ -49,8 +62,24 @@
 	transition: opacity var(--dur-slow) var(--ease);
 }
 .app-header[data-scrolled] {
-	background: color-mix(in srgb, var(--bg) 82%, transparent);
 	box-shadow: 0 10px 30px -22px rgba(0, 0, 0, 0.5);
+}
+.app-header[data-scrolled]::before {
+	opacity: 1;
+}
+/* No blur available (lite mode, reduced transparency, old browsers): a solid bar, never see-through text. */
+[data-lite='true'] .app-header::before {
+	background: var(--bg);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+	.app-header::before {
+		background: var(--bg);
+	}
+}
+@media (prefers-reduced-transparency: reduce) {
+	.app-header::before {
+		background: var(--bg);
+	}
 }
 .app-header[data-scrolled]::after {
 	opacity: 1;
@@ -314,36 +343,70 @@
 	color: var(--ink);
 }
 /* Compact highlight: a small pill behind the icon only (not an oval behind the whole tab), always inside the bar. */
-.tab-bar-items.pill-tabs > a svg {
-	box-sizing: content-box;
-	width: 18px;
-	height: 18px;
+.tab-bar-icon {
+	display: grid;
+	place-items: center;
 	padding: 4px 14px;
 	border-radius: var(--radius-pill);
+}
+.tab-bar-items.pill-tabs > a svg {
+	width: 18px;
+	height: 18px;
 	stroke-width: 1.8;
-	transition:
-		background var(--dur) var(--ease-out),
-		box-shadow var(--dur) var(--ease-out),
-		transform var(--dur) var(--ease-out);
+	transition: transform var(--dur) var(--ease-out);
 }
 .tab-bar-items.pill-tabs > a:active svg {
-	transform: scale(0.92);
+	transform: scale(0.9);
 }
 .tab-bar-items.pill-tabs > a[aria-current='page'] {
 	background: transparent;
+	box-shadow: none;
 	color: var(--accent);
 	font-weight: 650;
 }
+/* The new tab's icon settles with a small lift as the highlight arrives (restarts on every change). */
 .tab-bar-items.pill-tabs > a[aria-current='page'] svg {
+	animation: tab-icon-arrive 520ms var(--ease-out);
+}
+@keyframes tab-icon-arrive {
+	0% {
+		transform: scale(0.86);
+	}
+	45% {
+		transform: translateY(-1.5px) scale(1.08);
+	}
+}
+/* Before the hook has measured (first paint, no JS yet), the current icon draws its own pill. */
+.tab-bar-items.pill-tabs:not([data-indicator]) > a[aria-current='page'] .tab-bar-icon,
+.tab-bar-items.pill-tabs[data-indicator]::before {
 	background: var(--chip-active-bg);
 	box-shadow:
 		inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent),
-		0 4px 12px -6px color-mix(in srgb, var(--accent) 70%, transparent);
+		inset 0 1px 0 color-mix(in srgb, #ffffff 14%, transparent),
+		0 4px 14px -6px color-mix(in srgb, var(--accent) 70%, transparent);
 }
+/* One pill glides from tab to tab, sized to the icon (usePillTabs measures .tab-bar-icon). Ease-out, no spring:
+   an overshooting curve would swing past the bar's rounded ends on the first and last tab. */
 .tab-bar-items.pill-tabs[data-indicator]::before {
-	display: none;
+	top: var(--pill-y, 9px);
+	width: var(--pill-w, 46px);
+	height: var(--pill-h, 26px);
+	transition:
+		transform 460ms var(--ease-out),
+		width 460ms var(--ease-out);
 }
-.tab-bar-items.pill-tabs > a span {
+.tab-bar-items.pill-tabs[data-indicator='still']::before {
+	transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.tab-bar-items.pill-tabs[data-indicator]::before {
+		transition: none;
+	}
+}
+[data-lite='true'] .tab-bar-items.pill-tabs[data-indicator]::before {
+	transition: none;
+}
+.tab-bar-label {
 	max-width: 100%;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -351,7 +414,7 @@
 }
 @media (max-width: 300px) {
 	/* Icons only; the link keeps its name (aria-label) for screen readers. */
-	.tab-bar-items.pill-tabs > a span {
+	.tab-bar-label {
 		position: absolute;
 		width: 1px;
 		height: 1px;

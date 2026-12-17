@@ -82,6 +82,11 @@
 	border-radius: 0;
 	background: none;
 	display: block;
+	/* Never squeezed by a crowded header: at 360 px it shrank to 17 px beside full-size text. */
+	flex: none;
+}
+.land-gh-button svg {
+	flex: none;
 }
 .land-nav {
 	display: flex;
@@ -143,6 +148,8 @@
 	display: inline-flex;
 	align-items: center;
 	gap: 8px;
+	max-width: 100%;
+	white-space: nowrap;
 	padding: 5px 12px 5px 10px;
 	border: 1px solid var(--line);
 	border-radius: var(--radius-pill);
@@ -154,6 +161,7 @@
 	letter-spacing: 0.02em;
 }
 .land-pill-dot {
+	flex: none;
 	width: 7px;
 	height: 7px;
 	border-radius: 50%;
@@ -816,6 +824,17 @@
 	.land-gh-card {
 		grid-template-columns: 1fr;
 		padding: 32px;
+	}
+}
+
+/* Small phones: the header keeps logo, theme and the main button (GitHub is in the hero too), and the hero pill
+   drops its middle segment so it stays on one line. */
+@media (max-width: 400px) {
+	.land-header .land-gh-button {
+		display: none;
+	}
+	.land-pill-extra {
+		display: none;
 	}
 }
 

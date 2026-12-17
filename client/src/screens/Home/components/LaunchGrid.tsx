@@ -27,6 +27,19 @@ export const hosting_summary = (apps: Deployment[] | null): string => {
 	return `${running} of ${plural(apps.length, 'app', 'apps')} running`;
 };
 
+/** Mouse only: the card under the pointer gets a soft light that follows it (one style write per frame). */
+const follow_pointer = (event: React.PointerEvent<HTMLUListElement>) => {
+	if (event.pointerType !== 'mouse') return;
+	const card = (event.target as Element).closest<HTMLElement>('.home-card');
+	if (!card) return;
+	const { clientX, clientY } = event;
+	window.requestAnimationFrame(() => {
+		const box = card.getBoundingClientRect();
+		card.style.setProperty('--spot-x', `${clientX - box.left}px`);
+		card.style.setProperty('--spot-y', `${clientY - box.top}px`);
+	});
+};
+
 /** The four areas as large, glassy launch cards. */
 export default function LaunchGrid({ sessions, apps }: LaunchGridProps): React.JSX.Element {
 	const features = useFeatures(FEATURES);
@@ -37,7 +50,7 @@ export default function LaunchGrid({ sessions, apps }: LaunchGridProps): React.J
 		{ href: '/host', title: 'Hosting', text: hosting_summary(apps), icon: Server, tone: 'blue', show: features.hosting },
 	].filter((card) => card.show);
 	return (
-		<ul className='home-launch' aria-label='Open an area'>
+		<ul className='home-launch' aria-label='Open an area' onPointerMove={follow_pointer}>
 			{cards.map(({ href, title, text, icon: Icon, tone }) => (
 				<li key={href}>
 					<AppLink href={href} className='home-card' label={`${title}: ${text}`}>
