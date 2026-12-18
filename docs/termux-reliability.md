@@ -37,11 +37,71 @@ The state journal stores no prompts, user content, database paths, passwords, AP
 ## Terminal shells survive backend restarts
 
 - **Process model.** `lan_host.py` starts `pty_host.py` (the shell host) before `server.py`. The host owns the terminal shells (PTYs), their 1 MiB output buffers with sequence numbers and terminal modes. The server keeps tickets, controller leases, sign-in renewal, flow control and the browser WebSocket, and mirrors each shell's output from the host (`RemoteSession` in `dev_terminal.py`).
-- **Restart.** When the backend restarts (crash, failed health checks, `myforever_service.sh restart` (restarts the server only), a server-only deploy), the new server lists the host's shells, mirrors them again, and browsers reconnect and resume from their last sequence number. Running commands (Codex, builds) keep running.
+- **Restart.** When the backend restarts (crash, failed health checks, `myforever_service.sh restart`/`deploy` (a hand-over: see "Zero-downtime restarts and deploys"), a server-only deploy), the new server lists the host's shells, mirrors them again, and browsers reconnect and resume from their last sequence number. Running commands (Codex, builds) keep running.
 - **What still ends shells.** Stopping the whole service (`myforever_service.sh stop`), the host exiting or being killed, Android killing Termux, a reboot, and **a deploy that changes `pty_host.py`, `pty_protocol.py` or the `Session` class in `dev_terminal.py`**: restart the supervisor for those (`stop` then `start`, from the Termux app), which ends every shell. A deploy that changes only other server files keeps them.
 - **Security.** The host listens only on a Unix socket (`~/.local/state/myforever/pty-host.sock`, mode 0600 in a 0700 directory), never a TCP port. The server connects only to a socket owned by the same user in a private directory, and only when both speak the same protocol version (`pty_protocol.PROTOCOL`). On Linux the host also checks the connecting process's user. Server secrets are removed from the host's environment.
 - **Fallback.** Without a host (`MYFOREVER_PTY_HOST=0`, `pty_host.py` missing, a different protocol version, or the server started without the supervisor) the server runs shells itself, as before, and they end with it. `GET /api/dev/status` reports `persistentSessions`.
 - **Supervision.** If the host exits, the supervisor records a `shell_host_exited` WARN and starts it again. A host left running by a supervisor that was killed is kept, with its shells, and stopped with the service.
+
+## Zero-downtime restarts and deploys
+
+- **Hand-over.** `myforever_service.sh restart`/`deploy` send SIGUSR1 to the supervisor. Instead of stopping
+  `server.py` and then starting a new one (port 8000 closed for several seconds), `lan_host.handover_server` starts
+  the new server first with `MYFOREVER_READY_FILE` set. Both servers listen on port 8000 at once (`SO_REUSEPORT`,
+  `handover.enable_reuse_port`). The new server binds as its last startup step, after imports and the database, and
+  writes the ready file (its pid) just before serving. Only then does the supervisor send SIGTERM to the old server.
+- **Drain.** On SIGTERM `server.py` stops its accept loop, closes terminal sockets with 1012 (browsers reconnect at
+  once, to the new server; shells keep running in the shell host), takes any connections already queued on its socket
+  and then closes it, and waits up to `MYFOREVER_DRAIN_SECONDS` (default 15, 1–60) for ordinary requests in progress
+  (uploads, downloads, API calls) to finish. WebSockets are not waited for; they reconnect.
+- **AI answers in progress.** Slow AI requests run as background jobs (`jobs.py`) that live in one server's memory,
+  while the browser polls `/api/jobs/<id>`. On SIGTERM the old server writes every job it knows to a private file
+  (`~/.local/state/myforever/jobs/<id>.json`, mode 0600) before it stops answering, keeps running until its jobs
+  finish (at most `MYFOREVER_JOB_DRAIN_SECONDS`, default 600, 0–900; it no longer holds the port), and writes each
+  result as it finishes. The new server answers polls for those ids from the files, and with 503 (the browser retries)
+  while the previous server is still running and may own the job. Files are removed 10 minutes after the result, or
+  when their server ended without finishing. Local models run in their own detached `llama-server`, which the new
+  server finds again, so a hand-over does not unload them.
+- **The supervisor does not wait for the old server.** It sends SIGTERM and moves on (`lan_host.retire`); each pass
+  of its loop forgets old servers that exited and kills one still running past its drain, job drain and a 10 s grace
+  (`reap_retired`). Stopping the supervisor stops them too. `restart`/`deploy` therefore return as soon as the new
+  server serves.
+- **Failure keeps the old server.** If the new server exits during startup or is not ready within
+  `SERVER_START_TIMEOUT` (120 s), it is stopped and the old server keeps serving: a broken deploy no longer causes an
+  outage. The outcome is in `~/.local/state/myforever/handover.json` (outcome, message, pids, seconds; no secrets) and
+  the journal (`handover_succeeded` / `handover_failed`).
+- **Run once.** Hosted-app recovery waits for the primary lock (`server-primary.lock`, `fcntl.flock`), which the old
+  server holds until it exits, so the two servers never recover apps at the same time. SQLite is already in WAL mode
+  with a 5 s busy timeout, so the brief overlap is safe.
+- **No accidental twins.** With `SO_REUSEPORT` a second server could share the port silently. `server.py` refuses to
+  start when the port already answers, unless the supervisor started it for a hand-over (ready file set).
+- **Deploy.** `deploy` refuses when tracked files have local changes, runs `git pull --ff-only`, compiles the changed
+  Python files (a file that does not compile stops the deploy before any restart and prints the `git reset --hard`
+  to go back), rebuilds the client only when `client/` changed, then hands over and reports the result. It lists
+  changed supervisor/shell-host files, which need a full restart (ends shells) to take effect.
+- **Old browser tabs.** `scripts/build_client.sh` keeps the previous build's files (from its manifest, one build back)
+  beside the new ones, so a page opened before a deploy can still load screens it has not opened yet.
+- **Compatibility.** The supervisor writes `supervisor.json` (pid, `handover`) at start; `restart`/`deploy` use the
+  old stop-then-start, with a message, when the running supervisor predates hand-over or the system has no
+  `SO_REUSEPORT`. `MYFOREVER_HANDOVER=0` turns hand-over off. Windows has neither and keeps the old behaviour.
+- **No connection caught in the closing socket (Linux).** The kernel spreads new connections over both sockets, and
+  one queued on the old socket in the instant it closes is reset (CI hit this once in a few thousand requests). The new
+  server therefore attaches a one-instruction classic BPF program to the port's `SO_REUSEPORT` group
+  (`handover.steer_new_connections`, `SO_ATTACH_REUSEPORT_CBPF`, unprivileged) that sends every new connection to it,
+  so the old socket receives none before it closes. Measured: without it the old socket took 34 of 64 new
+  connections, with it none. Once the old socket is gone the program falls back to the kernel's normal choice. Where
+  it is unavailable the hand-over still works, with that rare reset (browsers and cloudflared retry). macOS never
+  showed it.
+- **Limits.** The supervisor, the shell host and Android killing Termux are not covered.
+- **Memory.** Each server uses about 40 MB after start (measured on Linux), so the overlap costs about 40 MB more
+  for a second, or for as long as the old server finishes AI answers.
+- **Verified** with the real supervisor and shell host on macOS (hand-over in 0.3 s, 1,851 requests during the switch,
+  none failed) and on Linux 6.12 in a container (0.4 s, 2,062 requests, none failed); in both a shell loop kept
+  counting and was listed by the new server. On Linux, 20 hand-overs in a row under 8 busy clients answered 23,444
+  requests with none failed. A background job started on the old server was answered after the hand-over with no
+  poll told it was gone. `deploy` finishes cleanly when the pull rewrites `myforever_service.sh` itself (git replaces
+  the file, so the running bash keeps reading the old one). Not yet verified on the Android tablet. Tests:
+  `tests/test_handover.py`, `tests/test_deploy_command.py`.
 
 ## Outage recording
 

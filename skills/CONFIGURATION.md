@@ -16,6 +16,10 @@ Names and purposes only; never document values of secrets.
 | MYFOREVER_HEALTH_INTERVAL_SECONDS | Health polling interval, bounded 10–300 seconds. |
 | MYFOREVER_HEALTH_FAILURE_THRESHOLD | Consecutive failures before managed backend recovery, bounded 2–10. |
 | MYFOREVER_LOW_MEMORY_WARNING_MB | Supervisor memory warning threshold. |
+| MYFOREVER_HANDOVER | `0` turns zero-downtime hand-over restarts off (stop-then-start as before). |
+| MYFOREVER_DRAIN_SECONDS | How long a stopping server finishes requests in progress; default 15, clamped 1–60. |
+| MYFOREVER_JOB_DRAIN_SECONDS | How long a stopping server keeps finishing background AI answers (no longer holding the port); default 600, clamped 0–900. |
+| MYFOREVER_READY_FILE | Internal: set by the supervisor on the server it starts for a hand-over. |
 | TERMUX_LAN_BIND_ADDRESS, TERMUX_LAN_INTERFACE | Optional LAN proxy address/interface selection. |
 | ~/.config/myforever/server_password | Example private password file managed by service script. |
 | ~/.config/myforever/openrouter_key | Optional provider key. |

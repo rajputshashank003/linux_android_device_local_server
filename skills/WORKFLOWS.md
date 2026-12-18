@@ -22,8 +22,8 @@ Admin selects OCI reference or distinct Node-source flow → backend validation 
 
 ## Browser terminal
 
-Authenticated Dev page checks/list sessions → reuses session ID where possible → creates PTY only if required → authenticated ticket API issues one-use origin/session/purpose ticket → /ws/dev streams bounded cursor-based output and input/resize/heartbeat/reauth → disconnect retains shell for grace → explicit close/idle expiry terminates owned process. Backend/device restart ends PTY.
+Authenticated Dev page checks/list sessions → reuses session ID where possible → creates PTY only if required → authenticated ticket API issues one-use origin/session/purpose ticket → /ws/dev streams bounded cursor-based output and input/resize/heartbeat/reauth → disconnect retains shell for grace → explicit close/idle expiry terminates owned process. Shells live in the shell host (pty_host.py) and survive backend restarts and hand-overs; a device restart, Android killing Termux or a full supervisor stop ends them.
 
 ## Termux
 
-Service command ensures single manager and private password config → detached lan_host manager → managed backend/LAN/mDNS/existing tunnel children → authenticated readiness and separate network probes → bounded restart backoff/state. Boot hook requests startup after Android boot; cannot bypass force-stop.
+Service command ensures single manager and private password config → detached lan_host manager → managed backend/LAN/mDNS/existing tunnel children → authenticated readiness and separate network probes → bounded restart backoff/state. Boot hook requests startup after Android boot; cannot bypass force-stop. Updates: `myforever_service.sh deploy` → git pull --ff-only → compile check → client build if changed → hand-over restart (new server ready before the old one stops) → result from handover.json.

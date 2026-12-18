@@ -18,7 +18,8 @@ Usage: bash myforever_service.sh COMMAND
   configure-password  Save the existing/desired server password privately for unattended starts
   start               Start one detached YouNode/LAN/Cloudflare supervisor
   stop                Stop that supervisor and only the children it owns
-  restart             Restart its managed server child (does not restart the tunnel)
+  restart             Restart its managed server child without downtime (hand-over; does not restart the tunnel)
+  deploy              git pull --ff-only, check, rebuild the client if needed, then restart without downtime
   status              Check supervisor, authenticated server response, and tunnel metrics
   health              Check authenticated API/database readiness, RAM, storage, and tunnel metrics
   recovery-test       Request a controlled backend restart and wait for readiness
@@ -54,6 +55,65 @@ verified_supervisor() {
         *"$ROOT/lan_host.py"*"--manage-server"*) printf '%s' "$pid"; return 0 ;;
         *) return 1 ;;
     esac
+}
+
+HANDOVER_RESULT="${MYFOREVER_STATE_DIR:-$STATE}/handover.json"
+
+# Ask the supervisor for a restart (SIGUSR1) and wait for its outcome in handover.json. With hand-over the new server
+# starts beside the old one and port 8000 never closes; terminal shells keep running. Returns 0 when it succeeded.
+request_restart() {
+    local pid="$1" since result capable
+    since="$(date +%s)"
+    capable="$("$PYTHON" - "${MYFOREVER_STATE_DIR:-$STATE}/supervisor.json" "$pid" <<'PY'
+import json, sys
+try:
+    data = json.load(open(sys.argv[1]))
+except (OSError, ValueError):
+    data = {}
+print("yes" if data.get("pid") == int(sys.argv[2]) and data.get("handover") else "no")
+PY
+    )"
+    if [ "$capable" != yes ]; then
+        kill -USR1 "$pid" 2>/dev/null || { printf 'Server restart signal failed.\n' >&2; return 1; }
+        printf 'This supervisor cannot hand over (it started before this feature, or the system lacks SO_REUSEPORT), so the server restarts the old way, with a few seconds of downtime. Restart the supervisor once (stop, then start, from the Termux app) to get zero-downtime restarts.\n'
+        sleep 3
+        for _ in $(seq 1 60); do
+            if [ "$("$PYTHON" - "$ROOT" "$PASSFILE" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import lan_host
+print(lan_host.server_readiness(sys.argv[2])[0])
+PY
+            )" = ready ]; then
+                printf 'The server is back.\n'
+                return 0
+            fi
+            sleep 1
+        done
+        printf 'The server did not come back within 60 s; check: bash myforever_service.sh logs\n' >&2
+        return 1
+    fi
+    kill -USR1 "$pid" 2>/dev/null || { printf 'Server restart signal failed.\n' >&2; return 1; }
+    printf 'Asked the supervisor to restart the server (pid %s); waiting for the result...\n' "$pid"
+    for _ in $(seq 1 "${MYFOREVER_RESTART_WAIT:-180}"); do
+        sleep 1
+        result="$("$PYTHON" - "$HANDOVER_RESULT" "$since" <<'PY'
+import json, sys
+try:
+    data = json.load(open(sys.argv[1]))
+except (OSError, ValueError):
+    sys.exit(0)
+if data.get("at", 0) >= float(sys.argv[2]) - 1 and data.get("outcome") in ("ok", "failed"):
+    print(data["outcome"] + "|" + str(data.get("message", "")))
+PY
+        )"
+        case "$result" in
+            ok\|*) printf '%s\n' "${result#ok|}"; return 0 ;;
+            failed\|*) printf '%s\n' "${result#failed|}" >&2; return 1 ;;
+        esac
+    done
+    printf 'No restart result yet; check: bash myforever_service.sh logs\n' >&2
+    return 1
 }
 
 rotate_log() {
@@ -192,13 +252,56 @@ PY
     restart)
         if pid="$(verified_supervisor)"; then
             if pid_alive "$pid" && kill -0 "$pid" 2>/dev/null; then
-                kill -USR1 "$pid" 2>/dev/null || { printf 'Server restart signal failed.\n' >&2; exit 1; }
-                printf 'Sent a request to restart the supervisor-managed server only; check logs for confirmation. The tunnel and proxy are not intentionally restarted.\n'
+                request_restart "$pid" || exit 1
+                printf 'Only the server restarted; the tunnel, proxy and terminal shells kept running.\n'
             fi
         else
             printf 'No verified supervisor is running. Starting the supervised deployment.\n'
             exec bash "$ROOT/myforever_service.sh" start
         fi
+        ;;
+    deploy)
+        # Update this checkout and switch to the new code without closing port 8000. Safe to run from the browser
+        # terminal (Codex included): shells live in the shell host and keep running.
+        if ! pid="$(verified_supervisor)"; then
+            printf 'No verified supervisor is running; deploy needs one. Start it with: bash myforever_service.sh start\n' >&2
+            exit 1
+        fi
+        cd "$ROOT" || exit 1
+        command -v git >/dev/null 2>&1 || { printf 'git is not installed.\n' >&2; exit 1; }
+        if [ -n "$(git status --porcelain --untracked-files=no 2>/dev/null)" ]; then
+            printf 'This checkout has uncommitted changes to tracked files; commit or stash them first. Nothing was changed.\n' >&2
+            exit 1
+        fi
+        before="$(git rev-parse HEAD)" || exit 1
+        printf 'Pulling the latest code (fast-forward only)...\n'
+        git pull --ff-only || { printf 'git pull failed; the running server was not touched.\n' >&2; exit 1; }
+        after="$(git rev-parse HEAD)"
+        if [ "$before" = "$after" ]; then
+            printf 'Already up to date (%s); no restart needed.\n' "$(git rev-parse --short HEAD)"
+            exit 0
+        fi
+        changed="$(git diff --name-only "$before" "$after")"
+        printf 'Updated %s -> %s (%s file(s) changed).\n' "$(git rev-parse --short "$before")" "$(git rev-parse --short "$after")" "$(printf '%s\n' "$changed" | grep -c .)"
+        py_changed="$(printf '%s\n' "$changed" | grep -E '\.py$' | while IFS= read -r f; do [ -f "$f" ] && printf '%s\n' "$f"; done)"
+        if [ -n "$py_changed" ] && ! printf '%s\n' "$py_changed" | tr '\n' '\0' | xargs -0 "$PYTHON" -m py_compile; then
+            printf 'A changed Python file does not compile; the running server keeps the previous code. To go back: git reset --hard %s\n' "$before" >&2
+            exit 1
+        fi
+        if printf '%s\n' "$changed" | grep -q '^client/' && [ "${MYFOREVER_SKIP_CLIENT_BUILD:-0}" != 1 ]; then
+            printf 'Client changed; building it (the current build keeps being served until the new one is ready)...\n'
+            MYFOREVER_STATE_DIR="${MYFOREVER_STATE_DIR:-$STATE}" bash "$ROOT/scripts/build_client.sh" || {
+                printf 'Client build failed; nothing was restarted. The previous client/dist is unchanged.\n' >&2
+                exit 1
+            }
+        fi
+        request_restart "$pid" || exit 1
+        # The supervisor and the shell host keep the code they started with; say so instead of ending shells.
+        full="$(printf '%s\n' "$changed" | grep -E '^(lan_host|pty_host|pty_protocol|dev_terminal|reliability_state|lan_network|handover)\.py$' | tr '\n' ' ')"
+        if [ -n "$full" ]; then
+            printf 'Note: %swas changed. The server runs the new code now, but the supervisor and the terminal shell host keep the previous version until a full restart (stop, then start, from the Termux app), which ends open terminal shells. Do that when convenient.\n' "$full"
+        fi
+        printf 'Deployed %s without downtime.\n' "$(git rev-parse --short HEAD)"
         ;;
     status)
         if pid="$(verified_supervisor)"; then printf 'Supervisor: running (pid %s)\n' "$pid"; else printf 'Supervisor: stopped\n'; fi

@@ -146,6 +146,20 @@ fi
 if [ ! -s "$STAGE/.vite/manifest.json" ]; then
     fail "The build finished but did not produce a manifest. The previous client/dist is unchanged." 1
 fi
+# Keep the previous build's files (listed in its manifest) beside the new ones: a page opened before this deploy can
+# still load the screens it has not opened yet. Only one build back is kept, so client/dist does not grow.
+if [ -s "$MANIFEST" ]; then
+    node -e '
+const m = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+const out = new Set();
+for (const e of Object.values(m)) for (const f of [e.file, ...(e.css || []), ...(e.assets || [])]) if (f) out.add(f);
+for (const f of out) if (/^[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+$/.test(f)) console.log(f);
+' "$MANIFEST" 2>/dev/null | while IFS= read -r rel; do
+        if [ -f "$DIST/$rel" ] && [ ! -e "$STAGE/$rel" ]; then
+            cp -p "$DIST/$rel" "$STAGE/$rel" 2>/dev/null || true
+        fi
+    done
+fi
 # Two renames: the window without client/dist is microseconds, and the server falls back to the
 # classic pages for it rather than serving a mix of old and new files.
 if [ -e "$DIST" ] && ! mv "$DIST" "$OLD"; then
