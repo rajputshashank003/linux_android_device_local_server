@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useFeatures } from '../../context/CapabilitiesContext';
 import { clipboardApi, type ClipboardItem } from '../../utils/api_request/clipboard';
+import { cronApi, type CronSummary } from '../../utils/api_request/cron';
 import { healthApi, type HealthSnapshot } from '../../utils/api_request/health';
 import { hostingApi, type Deployment } from '../../utils/api_request/hosting';
 import { terminalApi, type TerminalSession } from '../../utils/api_request/terminal';
@@ -8,13 +9,14 @@ import usePolling from '../System/usePolling';
 
 export const HOME_POLL_MS = 20_000;
 const CLIPBOARD_RECENT = 4;
-const FEATURES = ['health', 'clipboard', 'devTerminal', 'hosting'] as const;
+const FEATURES = ['health', 'clipboard', 'devTerminal', 'hosting', 'cronJobs'] as const;
 
 export type HomeData = {
 	health: HealthSnapshot | null;
 	sessions: TerminalSession[] | null;
 	apps: Deployment[] | null;
 	clips: ClipboardItem[] | null;
+	cron: CronSummary | null;
 	loaded: boolean;
 	/** The latest refresh failed for the clipboard (the list keeps its last good value, if any). */
 	clipsFailed: boolean;
@@ -31,6 +33,7 @@ export default function useHomeData(): HomeData {
 	const [sessions, setSessions] = useState<TerminalSession[] | null>(null);
 	const [apps, setApps] = useState<Deployment[] | null>(null);
 	const [clips, setClips] = useState<ClipboardItem[] | null>(null);
+	const [cron, setCron] = useState<CronSummary | null>(null);
 	const [loaded, setLoaded] = useState(false);
 	const [clipsFailed, setClipsFailed] = useState(false);
 	const alive = useRef(true);
@@ -71,9 +74,10 @@ export default function useHomeData(): HomeData {
 					() => keep(setClipsFailed)(true),
 				),
 			);
+		if (features.cronJobs) jobs.push(cronApi.summary().then(keep(setCron), () => undefined));
 		void Promise.allSettled(jobs).then(() => alive.current && setLoaded(true));
-	}, [features.health, features.devTerminal, features.hosting, features.clipboard]);
+	}, [features.health, features.devTerminal, features.hosting, features.clipboard, features.cronJobs]);
 	useEffect(refresh, [refresh]);
 	usePolling(refresh, HOME_POLL_MS, true);
-	return { health, sessions, apps, clips, loaded, clipsFailed, refresh };
+	return { health, sessions, apps, clips, cron, loaded, clipsFailed, refresh };
 }

@@ -12,6 +12,7 @@ server.py is the HTTP entry point. main() initializes Shared and SQLite schema, 
 - hosting.py: deployment and proxy control plane.
 - health.py, db_explorer.py, server_logs.py: metrics, read-only database view and redacted event records.
 - direct_host.py: optional separately managed Caddy/DNS tooling.
+- cron_jobs.py (+ cron_schedule.py, cron_runners.py, cron_sandbox.js): scheduler thread started in main() (one per machine via `cron-scheduler.lock`), persistent SQLite run queue with a small worker pool, catch-up after downtime; see [modules/CRON_JOBS.md](modules/CRON_JOBS.md).
 
 ## Concurrency and errors
 

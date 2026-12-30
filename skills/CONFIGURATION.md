@@ -20,6 +20,9 @@ Names and purposes only; never document values of secrets.
 | MYFOREVER_DRAIN_SECONDS | How long a stopping server finishes requests in progress; default 15, clamped 1–60. |
 | MYFOREVER_JOB_DRAIN_SECONDS | How long a stopping server keeps finishing background AI answers (no longer holding the port); default 600, clamped 0–900. |
 | MYFOREVER_READY_FILE | Internal: set by the supervisor on the server it starts for a hand-over. |
+| MYFOREVER_CRON | `0` turns cron scheduling off (jobs and history stay readable). |
+| MYFOREVER_CRON_WORKERS | Cron runs at a time; default 2, clamped 1–4. |
+| MYFOREVER_STATE_DIR | State folder (default `~/.local/state/myforever/`); also holds `cron-scheduler.lock`, which makes one server per machine run cron jobs. |
 | TERMUX_LAN_BIND_ADDRESS, TERMUX_LAN_INTERFACE | Optional LAN proxy address/interface selection. |
 | ~/.config/myforever/server_password | Example private password file managed by service script. |
 | ~/.config/myforever/openrouter_key | Optional provider key. |

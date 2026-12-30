@@ -6,7 +6,7 @@ SQLite is opened by app_db._connect(). Default path is ~/.local/share/myforever/
 
 ## Schema
 
-app_db.init() uses PRAGMA user_version and creates/upgrades schema versions 1–5. A database newer than the source version raises an error. The v5 clipboard migration runs in one `BEGIN IMMEDIATE` transaction that re-checks the version, so concurrent starts are safe and a failure leaves v4 intact.
+app_db.init() uses PRAGMA user_version and creates/upgrades schema versions 1–6. A database newer than the source version raises an error. The v5 clipboard and v6 cron migrations each run in one `BEGIN IMMEDIATE` transaction that re-checks the version, so concurrent starts are safe and a failure leaves the previous version intact. `app_db.connection()` gives feature modules (cron_jobs.py) a connection that commits on success and closes.
 
 | Table | Purpose |
 |---|---|
@@ -18,6 +18,8 @@ app_db.init() uses PRAGMA user_version and creates/upgrades schema versions 1–
 | indexing_jobs | Persisted indexing progress/results; not a background queue daemon. |
 | clipboard_items | Shared clipboard entries (v4): text, UTF-8 size, created time. v5 adds `title`, `pinned_at`, `folder_id` (FK, `ON DELETE SET NULL`), `updated_at`, `organized_at`. Newest 100 never-organized entries are kept. |
 | clipboard_folders | Clipboard folders (v5): name (unique, case-insensitive), timestamps. Deleting a folder releases its entries. See [smart clipboard](../docs/smart-clipboard.md). |
+| cron_jobs | Cron jobs (v6): name, kind (http/health/script), schedule, timezone, JSON config (header values stored as entered; masked only in API reads), catch_up (skip/once/all, default once), retries, alerts, auto-pause, next/last run, failure streak, health state, `last_result` (handed to the next script run) and `deleted_at` (soft delete; never hard-deleted). |
+| cron_runs | Cron run history (v6), never deleted: trigger, scheduled/queued/started/finished times, status, attempts, duration, HTTP status, summary, output, error. Rows with status `queued` are the persistent run queue. See [modules/CRON_JOBS.md](modules/CRON_JOBS.md). |
 | hosted_apps | Local-admin deployment metadata, image/source, runtime alias, host/container ports, public flag, environment key names, status, process identity, error and log path. Secret env values are stored in private runtime config, not ordinary metadata. |
 
 Conversation owners are validated tokens. Hosting currently uses a single local owner constant, not multi-user accounts.

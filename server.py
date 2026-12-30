@@ -180,7 +180,10 @@ def _guarded(method):
 
 
 # Slow POST routes that accept `"async": true` (jobs.py): AI answers can take longer than the proxy's 100 s limit.
-ASYNC_ROUTES = frozenset(("/api/agentic/ask", "/api/agent/ask", "/api/local-ai/chat", "/api/local-ai/documents/summarize"))
+# A cron test run waits for its HTTP request or script (up to 120 s).
+ASYNC_ROUTES = frozenset(("/api/agentic/ask", "/api/agent/ask", "/api/local-ai/chat", "/api/local-ai/documents/summarize", "/api/cron/test"))
+# Cron job bodies and scripts are up to 64 KiB of text, which JSON escaping can grow.
+CRON_MAX_JSON = 512 * 1024
 
 
 # Replies of at least this size are gzipped for clients that accept it (JSON, HTML, JS, CSS, SVG). Over the tunnel
@@ -498,7 +501,7 @@ class FileHandler(BaseHTTPRequestHandler):
             page_file = HOSTING_UI_FILE if is_host_route else DEV_UI_FILE if route.path == "/dev" else UI_FILE
             self.serve_html_page(page_file, inject_navigation=True, admin=True)
         elif route.path == "/api/capabilities":
-            self.json_reply(200, {"devTerminal": True, "management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "clipboardHistory": True, "clipboardOrganize": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True,
+            self.json_reply(200, {"devTerminal": True, "management": True, "preview": True, "range": True, "zip": True, "clipboard": True, "clipboardHistory": True, "clipboardOrganize": True, "chat": True, "agent": True, "localAI": True, "directHosting": True, "logs": True, "pdfjs": True, "health": True, "agenticChat": True, "rag": True, "databaseExplorer": True, "memoryOptimization": True, "hosting": True, "cronJobs": True,
                 # Which pages this browser gets from React (cookie and environment): links between them can skip a reload.
                 "reactAdmin": react_admin, "reactHost": "host" in react_pages, "reactDev": "dev" in react_pages})
         elif route.path == "/api/dev/status":
@@ -637,6 +640,8 @@ class FileHandler(BaseHTTPRequestHandler):
             self.stream_file(query_value(q, "path"), inline=route.path == "/preview")
         elif route.path == "/zip":
             self.zip_directory(query_value(q, "path"))
+        elif route.path == "/api/cron" or route.path.startswith("/api/cron/"):
+            self.cron_request("GET", route)
         else:
             self.reply(404, b"Not found")
 
@@ -918,6 +923,13 @@ class FileHandler(BaseHTTPRequestHandler):
         if not self.allow_same_origin_mutation():
             return
         route = urlsplit(self.path)
+        if route.path.startswith("/api/cron/"):
+            data = self.read_json(CRON_MAX_JSON)
+            if data is None:
+                self.json_reply(400, {"error": "Invalid JSON request"})
+            else:
+                self.cron_request("PUT", route, data)
+            return
         if route.path == "/api/clipboard":
             self.clipboard_put()
         elif CLIPBOARD_ROUTE.fullmatch(route.path) or CLIPBOARD_FOLDER_ROUTE.fullmatch(route.path):
@@ -1076,6 +1088,9 @@ class FileHandler(BaseHTTPRequestHandler):
         elif CLIPBOARD_FOLDER_ROUTE.fullmatch(route.path):
             self.clipboard_organize("DELETE", route)
             return
+        if route.path.startswith("/api/cron/"):
+            self.cron_request("DELETE", route)
+            return
         match = re.fullmatch(r"/api/dev/sessions/([A-Za-z0-9_-]{32,64})", route.path)
         if match:
             import dev_terminal
@@ -1091,7 +1106,7 @@ class FileHandler(BaseHTTPRequestHandler):
         if not self.allow_same_origin_mutation():
             return
         route = urlsplit(self.path)
-        data = self.read_json(12 * 1024 * 1024 if route.path == "/api/agent/ask" else 65536)
+        data = self.read_json(12 * 1024 * 1024 if route.path == "/api/agent/ask" else CRON_MAX_JSON if route.path.startswith("/api/cron/") else 65536)
         if data is None:
             self.json_reply(400, {"error": "Invalid JSON request"})
             return
@@ -1137,7 +1152,19 @@ class FileHandler(BaseHTTPRequestHandler):
             return
         self.json_reply(202, {"jobId": job_id})
 
+    def cron_request(self, method, route, data=None):
+        """Cron Jobs API (cron_jobs.py). Auth and the same-origin check already ran."""
+        try:
+            import cron_jobs
+            status, body = cron_jobs.api(method, route.path, route.query, data)
+        except (sqlite3.Error, RuntimeError, OSError):
+            status, body = 503, {"error": "Cron job storage is unavailable"}
+        self.json_reply(status, body)
+
     def handle_post(self, route, data):
+        if route.path.startswith("/api/cron/"):
+            self.cron_request("POST", route, data)
+            return
         if route.path in ("/api/clipboard/folders", "/api/clipboard/history/bulk"):
             self.clipboard_organize("POST", route, data)
             return
@@ -1691,6 +1718,12 @@ def main():
         raise SystemExit(f"Could not bind server: {exc}")
     server.password = password
     listening["server"] = server
+    try:
+        # One scheduler per machine: it waits for the cron lock, which a previous server releases when it stops.
+        import cron_jobs
+        cron_jobs.start()
+    except Exception as exc:
+        print(f"[WARN] Cron scheduler unavailable: {type(exc).__name__}", flush=True)
     if os.environ.get(handover.READY_ENV):
         # Linux: new connections now come only to this server, so none can be caught in the old one's closing queue.
         handover.steer_new_connections(server.socket)
@@ -1709,6 +1742,12 @@ def main():
         # Terminal sockets first (close 1012: the browser reconnects at once, to the next server); the shells keep
         # running in the shell host.
         terminal = sys.modules.get("dev_terminal")
+        cron = sys.modules.get("cron_jobs")
+        # Stop scheduling at once and give runs in progress a moment, beside the request drain below; the next
+        # server takes over the schedule when this releases the cron lock.
+        cron_stop = threading.Thread(target=cron.stop, name="cron-stop", daemon=True) if cron is not None else None
+        if cron_stop is not None:
+            cron_stop.start()
         if terminal is not None:
             terminal.shutdown()
         jobs = sys.modules.get("jobs")
@@ -1720,6 +1759,8 @@ def main():
             print(f"Stopped serving; {left} request(s) were still running after {handover.DRAIN_SECONDS:g}s." if left
                   else "Stopped serving after finishing the requests in progress.", flush=True)
         server.server_close()
+        if cron_stop is not None:
+            cron_stop.join(30)
         if pending_jobs:
             print(f"Finishing {pending_jobs} background request(s) (AI answers) for the next server.", flush=True)
             deadline = time.monotonic() + handover.JOB_DRAIN_SECONDS

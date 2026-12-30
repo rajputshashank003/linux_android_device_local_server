@@ -80,6 +80,24 @@ describe('insights_for', () => {
 		expect(found[3]).toMatchObject({ tone: 'bad', title: '1 app failed' });
 	});
 
+	it('flags failing cron jobs before auto-paused ones', () => {
+		const base = { health: healthy, sessions: [{ state: 'running' }], apps: [] };
+		const failing = insights_for({ ...base, cron: { failing: 4, failingNames: ['Site', 'API', 'Backup'], autoPaused: 1 } });
+		expect(failing).toEqual([
+			expect.objectContaining({
+				key: 'cron',
+				tone: 'bad',
+				title: '4 cron jobs failing',
+				text: expect.stringContaining('Site, API, Backup and more'),
+			}),
+		]);
+		expect(insights_for({ ...base, cron: { failing: 0, failingNames: [], autoPaused: 1 } })[0]).toMatchObject({
+			tone: 'warn',
+			title: '1 cron job paused after failures',
+		});
+		expect(insights_for({ ...base, cron: { failing: 0, failingNames: [], autoPaused: 0 } })).toEqual([]);
+	});
+
 	it('does not flag apps that are still on their way up', () => {
 		const found = insights_for({ health: healthy, sessions: [{ state: 'running' }], apps: [{ status: 'queued' }, { status: 'starting' }] });
 		expect(found).toEqual([]);

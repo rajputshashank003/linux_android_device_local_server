@@ -42,3 +42,4 @@ Generated/vendor assets under assets/pdfjs/ and assets/xterm/, user Shared files
 See [`../docs/frontend-revamp/`](../docs/frontend-revamp/) for the staged migration plan, [`migration/README.md`](migration/README.md) for phase status, and [`FRONTEND.md`](FRONTEND.md) for current frontend behavior and local preview commands. The React client has in-progress feature screens; legacy pages remain authoritative and served by default until parity gates pass.
 
 - [React frontend migration](modules/FRONTEND_REACT.md): current staged client architecture and security constraints.
+- [Cron jobs](modules/CRON_JOBS.md): scheduler, run queue, catch-up after downtime, sandbox and the Cron screen.
