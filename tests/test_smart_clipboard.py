@@ -302,9 +302,9 @@ class ClipboardMigrationTests(unittest.TestCase):
 
     def test_v4_entries_survive_the_migration_unchanged(self):
         self.make_v4_database()
-        self.assertEqual(app_db.init()['schemaVersion'], 5)
+        self.assertEqual(app_db.init()['schemaVersion'], app_db.SCHEMA_VERSION)
         with sqlite3.connect(self.path) as db:
-            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], 5)
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone()[0], app_db.SCHEMA_VERSION)
             columns = {row[1] for row in db.execute('PRAGMA table_info(clipboard_items)')}
         self.assertTrue({'title', 'pinned_at', 'folder_id', 'updated_at', 'organized_at'} <= columns)
         listing = app_db.clipboard_list()

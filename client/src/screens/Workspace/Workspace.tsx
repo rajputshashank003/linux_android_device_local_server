@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
 	Activity,
 	Bot,
+	CalendarClock,
 	ClipboardList,
 	Database as DatabaseIcon,
 	FolderOpen,
@@ -15,6 +16,7 @@ import { useFeatures } from '../../context/CapabilitiesContext';
 import { useIsEmbedded } from '../../components/ToolPanel/embedded';
 import { ActiveContext } from '../../context/ActiveContext';
 import Agent from '../Agent/Agent';
+import CronJobs from '../CronJobs/CronJobs';
 import { usePillTabs } from '../../components/PillTabs/usePillTabs';
 import Database from '../Database/Database';
 import DirectHosting from '../System/DirectHosting';
@@ -88,6 +90,15 @@ export const SECTIONS: Section[] = [
 		icon: ScrollText,
 		feature: 'logs',
 		render: () => <Logs />,
+	},
+	{
+		key: 'cron',
+		label: 'Cron',
+		title: 'Cron jobs',
+		description: 'Run requests, health checks and JavaScript on a schedule, right on this device.',
+		icon: CalendarClock,
+		feature: 'cronJobs',
+		render: () => <CronJobs />,
 	},
 	{
 		key: 'direct',

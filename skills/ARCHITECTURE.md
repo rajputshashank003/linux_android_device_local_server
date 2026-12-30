@@ -4,7 +4,7 @@
 
 1. Browser: landing.html is public. ui.html contains the authenticated file manager and in-page tabs. hosting.html and dev.html are standalone authenticated pages. main_navigation.html is injected at a marker.
 2. HTTP boundary: server.py uses ThreadingHTTPServer and FileHandler. It serves fixed repository pages, authenticates management/file routes, checks browser mutation origin, validates file paths and dispatches services.
-3. Feature services: agent.py, local_ai.py, rag.py, chat.py, dev_terminal.py, hosting.py, health.py, db_explorer.py, direct_host.py and server_logs.py.
+3. Feature services: agent.py, local_ai.py, rag.py, chat.py, dev_terminal.py, hosting.py, health.py, db_explorer.py, direct_host.py, server_logs.py and cron_jobs.py (a scheduler thread plus a small worker pool inside the server process; one server per machine runs it, by `cron-scheduler.lock`).
 4. Persistence: app_db.py owns SQLite. Agent tags use ignored JSON. Models, hosting runtime data/logs/config, supervisor state/logs and credentials live outside Shared.
 5. Termux operations: lan_host.py supervises managed server/LAN/mDNS/existing tunnel child processes. Shell scripts and boot hook provide operator startup and recovery.
 

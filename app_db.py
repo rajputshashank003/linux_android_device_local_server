@@ -10,7 +10,7 @@ import uuid
 from pathlib import Path
 
 DB_PATH = Path(os.environ.get('MYFOREVER_DB_PATH', str(Path.home() / '.local' / 'share' / 'myforever' / 'platform.sqlite3'))).expanduser()
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 MAX_CLIPBOARD_BYTES = 10 * 1024 * 1024
 # Unsorted entries kept (not pinned, not in a folder, no custom title). Organized entries are never trimmed.
 MAX_CLIPBOARD_HISTORY = 100
@@ -157,7 +157,13 @@ def init():
                 PRAGMA user_version=4;
             ''')
         _migrate_clipboard_v5(db)
+        _migrate_cron_v6(db)
     return {'ok': True, 'schemaVersion': SCHEMA_VERSION}
+
+
+def connection():
+    """A new connection to the application database (for feature modules such as cron_jobs.py)."""
+    return _connect()
 
 
 def _migrate_clipboard_v5(db):
@@ -184,6 +190,41 @@ def _migrate_clipboard_v5(db):
         db.execute('CREATE INDEX IF NOT EXISTS clipboard_items_folder ON clipboard_items(folder_id)')
         db.execute('CREATE INDEX IF NOT EXISTS clipboard_items_pinned ON clipboard_items(pinned_at)')
         db.execute('PRAGMA user_version=5')
+        db.commit()
+    except BaseException:
+        db.rollback(); raise
+
+
+def _migrate_cron_v6(db):
+    """Cron Jobs: scheduled jobs and their run history. Additive and atomic. Jobs are never hard-deleted (a deleted job
+    keeps `deleted_at`) and runs are never deleted, so the history stays complete. Runs with status 'queued' are the
+    run queue (started_at stays NULL until a worker starts them)."""
+    if db.in_transaction: db.commit()
+    db.execute('BEGIN IMMEDIATE')
+    try:
+        if db.execute('PRAGMA user_version').fetchone()[0] >= 6:
+            db.rollback(); return
+        db.execute('''CREATE TABLE IF NOT EXISTS cron_jobs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
+            kind TEXT NOT NULL CHECK(kind IN ('http','health','script')),
+            schedule TEXT NOT NULL, timezone TEXT NOT NULL DEFAULT 'UTC', config TEXT NOT NULL DEFAULT '{}',
+            enabled INTEGER NOT NULL DEFAULT 1, catch_up TEXT NOT NULL DEFAULT 'once',
+            retries INTEGER NOT NULL DEFAULT 0, retry_delay INTEGER NOT NULL DEFAULT 30,
+            alert INTEGER NOT NULL DEFAULT 1, alert_after INTEGER NOT NULL DEFAULT 1,
+            pause_after INTEGER NOT NULL DEFAULT 0, paused_reason TEXT NOT NULL DEFAULT '',
+            next_run_at REAL, last_run_at REAL, last_status TEXT NOT NULL DEFAULT '',
+            consecutive_failures INTEGER NOT NULL DEFAULT 0, alerted INTEGER NOT NULL DEFAULT 0,
+            health_state TEXT NOT NULL DEFAULT '', state_changed_at REAL, last_result TEXT NOT NULL DEFAULT '',
+            created_at REAL NOT NULL, updated_at REAL NOT NULL, deleted_at REAL)''')
+        db.execute('CREATE INDEX IF NOT EXISTS cron_jobs_due ON cron_jobs(deleted_at, enabled, next_run_at)')
+        db.execute('''CREATE TABLE IF NOT EXISTS cron_runs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, job_id INTEGER NOT NULL REFERENCES cron_jobs(id),
+            trigger TEXT NOT NULL, scheduled_for REAL, queued_at REAL, started_at REAL, finished_at REAL,
+            status TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 1, duration_ms INTEGER, http_status INTEGER,
+            summary TEXT NOT NULL DEFAULT '', output TEXT NOT NULL DEFAULT '', error TEXT NOT NULL DEFAULT '')''')
+        db.execute('CREATE INDEX IF NOT EXISTS cron_runs_job ON cron_runs(job_id, id DESC)')
+        db.execute('CREATE INDEX IF NOT EXISTS cron_runs_status ON cron_runs(status)')
+        db.execute('PRAGMA user_version=6')
         db.commit()
     except BaseException:
         db.rollback(); raise

@@ -1,3 +1,4 @@
+import type { CronSummary } from '../../utils/api_request/cron';
 import type { HealthSnapshot } from '../../utils/api_request/health';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'idle';
@@ -65,6 +66,8 @@ type InsightSource = {
 	health: HealthSnapshot | null;
 	sessions: Array<{ state?: string }> | null;
 	apps: Array<{ status?: string }> | null;
+	/** Cron Jobs status (null: feature off or not loaded). */
+	cron?: Pick<CronSummary, 'failing' | 'failingNames' | 'autoPaused'> | null;
 };
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -73,7 +76,7 @@ const plural = (count: number, one: string, many: string) => `${count} ${count =
  * What deserves attention right now, read only from the live status the page already has (never guessed):
  * problems first, then idle things worth starting. Empty while nothing has loaded.
  */
-export const insights_for = ({ health, sessions, apps }: InsightSource): Insight[] => {
+export const insights_for = ({ health, sessions, apps, cron }: InsightSource): Insight[] => {
 	const found: Insight[] = [];
 	if (health) {
 		const tunnel = tone_of(health.tunnel?.state);
@@ -114,6 +117,22 @@ export const insights_for = ({ health, sessions, apps }: InsightSource): Insight
 			title: failed ? `${plural(failed, 'app', 'apps')} failed` : `${plural(stopped, 'app', 'apps')} stopped`,
 			text: 'Start, restart or check the logs from Hosting.',
 			action: { label: 'Open deployments', href: '/host/existing' },
+		});
+	if (cron?.failing)
+		found.push({
+			key: 'cron',
+			tone: 'bad',
+			title: `${plural(cron.failing, 'cron job', 'cron jobs')} failing`,
+			text: `${cron.failingNames.join(', ')}${cron.failing > cron.failingNames.length ? ' and more' : ''}. The run history shows why.`,
+			action: { label: 'Open cron jobs', href: '/admin?section=cron' },
+		});
+	else if (cron?.autoPaused)
+		found.push({
+			key: 'cron',
+			tone: 'warn',
+			title: `${plural(cron.autoPaused, 'cron job', 'cron jobs')} paused after failures`,
+			text: 'Fix the job, then resume it.',
+			action: { label: 'Open cron jobs', href: '/admin?section=cron' },
 		});
 	if (health && !health.model?.activeModel)
 		found.push({

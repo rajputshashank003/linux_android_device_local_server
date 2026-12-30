@@ -15,6 +15,7 @@ YouNode was previously called MyForever, and its interface showed the name MyFil
 - File-grounded OpenRouter assistant, conversation-based Agentic Chat, optional local GGUF inference and SQLite-backed local document retrieval/PDF summaries.
 - Authenticated in-memory global chat, event/audit logs, health/resource snapshots, read-only SQLite explorer and a PTY-backed web terminal.
 - Administrator-managed application hosting: constrained PRoot-Distro OCI workflow and a separate Termux Node.js/Git source workflow. This is not a general Docker Engine.
+- Cron jobs: scheduled HTTP requests, health checks and sandboxed JavaScript with a persistent run queue, catch-up after downtime, alerts and a run history that is never deleted ([docs/cron-jobs.md](../docs/cron-jobs.md)).
 - Optional LAN proxy/mDNS and Termux-oriented supervisor/boot hook.
 
 Feature presence in source is not proof of live configuration, external reachability, model availability or a running deployment. Consult subsystem docs and tests.

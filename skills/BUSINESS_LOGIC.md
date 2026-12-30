@@ -10,5 +10,6 @@
 - Hosting image and Node-source workflows are separate. PRoot lacks kernel isolation/cgroups and does not support every Docker feature. Readiness is based on configured HTTP path. Ports and resources are finite.
 - Each hosting lifecycle action must affect only its selected ID under app locking. Public visibility requires the configured published-origin path.
 - Dev is real shell access as Termux user, guarded by admin auth plus ticketed WebSocket. Output/session resources are bounded.
+- Cron jobs: at most 50 active jobs; a job never overlaps itself; runs are queued (≤200 waiting) and run 2 at a time, one script at a time, one run when memory is low; missed runs are recorded and caught up as each job asks (once by default, each up to 24, or skip; health checks cannot replay every run); run history and deleted jobs are never removed.
 - Health reports observed measurements or unavailable; missing metrics are not zero.
 - Termux supervisor manages its owned processes but cannot reliably overcome Android force-stop, power loss, thermal shutdown or network outage.

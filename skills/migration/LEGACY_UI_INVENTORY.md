@@ -329,6 +329,9 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 
 ## Client paths found
 
+- `${job_path(id)}/${action}`
+- `${job_path(id)}/run`
+- `${job_path(id)}/runs${text ? `
 - `${scheme}://${window.location.host}/ws/chat`
 - `/api/agent/ask`
 - `/api/agent/files`
@@ -351,6 +354,17 @@ Static source scan only; this is not proof that every dynamic branch was exercis
 - `/api/conversations/delete`
 - `/api/conversations/rename`
 - `/api/conversations?${ownerQuery(owner)}`
+- `/api/cron/alerts`
+- `/api/cron/alerts/test`
+- `/api/cron/deleted`
+- `/api/cron/jobs`
+- `/api/cron/preview?${new URLSearchParams({ schedule, timezone, count: String(count) }).toString()}`
+- `/api/cron/queue`
+- `/api/cron/runs/${encodeURIComponent(String(id))}`
+- `/api/cron/runs/${encodeURIComponent(String(id))}/cancel`
+- `/api/cron/summary`
+- `/api/cron/test`
+- `/api/cron/timezones`
 - `/api/database/overview`
 - `/api/database/table?${query.toString()}`
 - `/api/delete`

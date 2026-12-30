@@ -70,6 +70,7 @@ const SECTION_LABELS: Record<string, string> = {
 	chat: 'Chat',
 	health: 'Health',
 	logs: 'Logs',
+	cron: 'Cron jobs',
 	direct: 'Direct hosting',
 	database: 'Database',
 };
